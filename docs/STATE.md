@@ -12,7 +12,7 @@ Last updated: 2026-11-22, after G1 and G2.
 - CT 104 `pdm-git` on hera, running, set up by `infra/hera/create-ct.sh` and `infra/container/run-base.sh`. `infra/container/check.sh` passes, also after a reboot of the CT. No Gitea yet (G3).
 - `scripts/lib.sh` has `pdm_quote` for sending arguments over SSH.
 - `scripts/Install-DotnetSdk.ps1`: installs the pinned .NET SDK per user (no admin) into `%LOCALAPPDATA%\Microsoft\dotnet`. Done on Luke's PC.
-- `addin/Spike`: the G1 test add-in, with build and register scripts. Installed on Luke's PC and loads in SOLIDWORKS (see below).
+- `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
 
 ## Container (CT 104)
@@ -39,7 +39,7 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 - Per user install works except one key: `HKLM\SOFTWARE\SolidWorks\Addins\{CLSID}` needs admin once per PC. Everything else is in HKCU and `%LOCALAPPDATA%\6147 PDM`.
 - Editing a read-only file fires ModifyNotify. "Check out?" then making the file writable and calling `SetReadOnlyState(false)` lets the student save without reopening.
 - Must carry into G7: the WM_GETDLGCODE keyboard fix for WPF text boxes; GLB export puts underscores in place of spaces in the name; writing a property does not mark the file dirty; returning 1 from FileSaveNotify blocks a save.
-- On Luke's PC now: spike CLSID `{4EA4D9BA-9AFC-4B50-9488-557FB3F9B2AD}` registered (COM in HKCU, add-in key in HKLM), files in `%LOCALAPPDATA%\6147 PDM\Spike`. It loads every time SOLIDWORKS starts until removed. Test files in `Documents\6147 Spike Test`.
+- Removed from Luke's PC after testing (keys and test files). Reinstall with `addin/Spike/README.md` if needed.
 
 ## Versions
 | Thing | Version | Status |

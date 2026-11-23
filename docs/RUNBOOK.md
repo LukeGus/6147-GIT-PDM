@@ -59,6 +59,6 @@ Config keys: `DOTNET_SDK_VERSION`, `SW_INSTALL_DIR` (interop DLLs come from its 
 ## Add-in registration on a PC
 SOLIDWORKS only loads add-ins listed in `HKLM\SOFTWARE\SolidWorks\Addins`. That one key needs admin, once per PC. Everything else is per user. Details: `docs/notes/spike-results.md`.
 
-The G1 spike (`addin/Spike/README.md`) is installed on Luke's PC. Close SOLIDWORKS, then:
+The G1 spike (`addin/Spike/README.md`) is not installed now. If you reinstall it, close SOLIDWORKS, then:
 - After a rebuild, copy new files (no admin): `powershell -File addin\Spike\Register-Spike.ps1 -CopyOnly`
 - Remove it (PowerShell as administrator, so the HKLM key goes too): `powershell -ExecutionPolicy Bypass -File "<repo>\addin\Spike\Register-Spike.ps1" -Unregister`
