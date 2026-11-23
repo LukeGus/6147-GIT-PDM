@@ -131,6 +131,20 @@ namespace Frc6147.Pdm.Core.Portal
         public Task<FileDetail> FileByPathAsync(string vaultPath, CancellationToken ct) =>
             GetAsync<FileDetail>("/files/by-path?path=" + Uri.EscapeDataString(vaultPath) + RepoArg("&"), ct);
 
+        // Next free part number for a subsystem (kind is part or assembly). The portal keeps it for this person for a few days.
+        public async Task<string> ReserveNumberAsync(string subsystem, string kind, string description, CancellationToken ct)
+        {
+            var req = await Request(HttpMethod.Post, "/numbers", ct).ConfigureAwait(false);
+            req.Content = new StringContent(JsonSerializer.Serialize(new { subsystem, kind, description }, PdmSettings.Json),
+                System.Text.Encoding.UTF8, "application/json");
+            using (var r = await Send(req, ct).ConfigureAwait(false))
+            {
+                await Ensure(r).ConfigureAwait(false);
+                using (var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync().ConfigureAwait(false)))
+                    return doc.RootElement.GetProperty("number").GetString();
+            }
+        }
+
         public async Task RefreshLocksAsync(CancellationToken ct)
         {
             using (var r = await Send(await Request(HttpMethod.Post, "/locks/refresh" + RepoArg("?"), ct).ConfigureAwait(false), ct).ConfigureAwait(false))

@@ -32,6 +32,7 @@ pdm [--profile NAME] [--vault PATH] COMMAND
   checkin -m TEXT [--keep] FILE...   check in files
   undo FILE...          undo check out
   send                  send check ins that waited while offline
+  number SUB part|assembly [DESC]   get the next part number
   locks                 who has what checked out
   prune                 free disk space from old versions
   credential get        git credential helper (git calls this)
@@ -157,7 +158,7 @@ Exit codes: 0 done, 1 something was refused, 2 bad command, 3 sign in needed, 4 
                         }, PdmSettings.Json));
                         return 0;
                     }
-                    Console.WriteLine((st.Online ? "Online" : "Offline") + ", " + s.Settings.GiteaHost + ", " + vault.Me + (st.QueuedCheckIns > 0 ? ", " + st.QueuedCheckIns + " check ins waiting" : ""));
+                    Console.WriteLine((st.Online ? "Online" : "Offline") + ", " + s.Settings.GiteaHost + ", " + vault.Me + (st.QueuedCheckIns > 0 ? ", " + Vault.Plural(st.QueuedCheckIns, "check in") + " waiting" : ""));
                     foreach (var f in rows) Console.WriteLine("  " + f.Words.PadRight(32) + f.Path);
                     if (rows.Count == 0) Console.WriteLine("  Everything is up to date.");
                     return 0;
@@ -171,6 +172,14 @@ Exit codes: 0 done, 1 something was refused, 2 bad command, 3 sign in needed, 4 
                     var comment = Take(args, "-m") ?? Take(args, "--comment");
                     var keep = args.Remove("--keep");
                     return Report(await vault.CheckInAsync(new CheckInRequest { Comment = comment, KeepCheckedOut = keep, Files = Paths(vault, args) }, progress, ct));
+                }
+                case "number":
+                {
+                    // pdm number DT part "Bracket"
+                    if (args.Count < 2) { Console.Error.WriteLine("Usage: pdm number SUBSYSTEM part|assembly [DESCRIPTION]"); return 2; }
+                    var n = await s.Portal.ReserveNumberAsync(args[0].ToUpperInvariant(), args[1].ToLowerInvariant(), args.Count > 2 ? args[2] : null, ct);
+                    Console.WriteLine(n);
+                    return 0;
                 }
                 case "locks":
                 {
