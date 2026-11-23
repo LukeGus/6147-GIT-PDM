@@ -19,7 +19,7 @@ http://:{{GITEA_PUBLIC_PORT}} {
 	}
 }
 
-# Portal. /api goes to the portal API. The web app comes in G6.
+# Portal. /api goes to the portal API, everything else is the web app (G6), a single page app.
 http://:{{PORTAL_PUBLIC_PORT}} {
 	handle /api/* {
 		request_body {
@@ -31,6 +31,20 @@ http://:{{PORTAL_PUBLIC_PORT}} {
 		}
 	}
 	handle {
-		respond "The 6147 PDM portal web app is not set up yet. The API is at /api." 503
+		root * {{PORTAL_WEB_DIR}}/current
+		encode zstd gzip
+		header {
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy same-origin
+		}
+		# Built files have a hash in the name, so they can be kept for a year.
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		# route keeps this order: the rewrite to index.html first, then its no-cache header.
+		route {
+			try_files {path} /index.html
+			header /index.html Cache-Control "no-cache"
+		}
+		file_server
 	}
 }

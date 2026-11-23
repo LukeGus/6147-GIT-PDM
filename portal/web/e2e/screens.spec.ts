@@ -1,0 +1,69 @@
+import { expect, test, type Page } from "@playwright/test";
+import { num, STATE } from "./env";
+
+// Screenshots for docs/STATE.md. Saved to docs/screenshots/g6, dark and light. Phone shots are in phone.spec.ts.
+const OUT = "../../docs/screenshots/g6";
+
+async function fileId(page: Page, n: string, name: RegExp) {
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Search everything" }).fill(n);
+  await page.getByRole("option", { name }).first().click();
+  await page.waitForURL(/\/files\/\d+/);
+  return page.url();
+}
+
+async function theme(page: Page, t: "dark" | "light") {
+  await page.evaluate((v) => localStorage.setItem("pdm.theme", v), t);
+}
+
+async function shoot(page: Page, name: string, ready: () => Promise<unknown>) {
+  await ready();
+  await page.locator(".who").waitFor();
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+}
+
+test.describe("admin screens", () => {
+  test.use({ storageState: STATE.admin });
+
+  test("desktop dark and light", async ({ page }) => {
+    const part = await fileId(page, num("0101"), /Side Plate\.SLDPRT/);
+    const asm = await fileId(page, num("0100"), /Intake\.SLDASM/);
+    for (const t of ["dark", "light"] as const) {
+      await theme(page, t);
+      await page.goto("/");
+      await shoot(page, `home-${t}`, () => expect(page.getByText("Rev A", { exact: true }).first()).toBeVisible());
+      await page.goto(part);
+      await shoot(page, `file-preview-${t}`, () => expect(page.locator(".viewer")).toHaveAttribute("data-state", "ready"));
+      await page.goto(asm);
+      await page.getByRole("tab", { name: "BOM" }).click();
+      await shoot(page, `file-bom-${t}`, () => expect(page.getByRole("button", { name: "Export BOM as CSV" })).toBeVisible());
+      await page.goto("/shop");
+      await shoot(page, `shop-${t}`, () => expect(page.getByRole("heading", { name: "CNC router" })).toBeVisible());
+      await page.goto("/checkouts");
+      await shoot(page, `checkouts-${t}`, () => expect(page.locator("tbody tr").first()).toBeVisible());
+    }
+    await theme(page, "dark");
+    await page.goto(part);
+    await page.getByRole("tab", { name: "History" }).click();
+    await shoot(page, "file-history-dark", () => expect(page.locator("tbody tr").first()).toBeVisible());
+    await page.goto("/browse");
+    await page.getByRole("link", { name: /^\d{4}$/ }).first().click();
+    await page.getByRole("link", { name: "Robot", exact: true }).click();
+    await page.getByRole("link", { name: "IN Intake" }).click();
+    await shoot(page, "browse-dark", () => expect(page.getByRole("row", { name: /Hex Shaft/ })).toBeVisible());
+    await page.goto("/numbers");
+    await shoot(page, "numbers-dark", () => expect(page.getByLabel("What is it?")).toBeVisible());
+    await page.goto("/deleted");
+    await shoot(page, "deleted-dark", () => expect(page.getByRole("link", { name: "Old Spacer" })).toBeVisible());
+    await page.goto("/admin");
+    await shoot(page, "admin-people-dark", () => expect(page.getByText(/system and test accounts/)).toBeVisible());
+    await page.getByRole("tab", { name: "Storage and test data" }).click();
+    await shoot(page, "admin-storage-dark", () => expect(page.getByRole("meter")).toBeVisible());
+    await page.goto("/checkouts");
+    await page.getByRole("button", { name: "Break check out" }).first().click();
+    await page.getByRole("dialog").waitFor();
+    await page.screenshot({ path: `${OUT}/break-dialog-dark.png` });
+    await page.keyboard.press("Escape");
+  });
+});

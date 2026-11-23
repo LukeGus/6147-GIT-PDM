@@ -1,0 +1,69 @@
+/* The only place colors, spacing, radius and type sizes are set. See docs/UI.md. */
+:root {
+  --bg: #1a1917;
+  --surface: #22211e;
+  --raised: #2b2a26;
+  --border: #3a3934;
+  --border-strong: #76746c;
+  --text: #eeede8;
+  --muted: #a3a19a;
+  --accent: #ffd105;
+  --on-accent: #212122;
+  --accent-hover: #e8bd00;
+  --link: #ffd105;
+  --focus: #ffd105;
+  --danger: #f2716b;
+  --success: #5cc97b;
+  --warning: #f59e4c;
+  --info: #6aa8f0;
+  --overlay: rgb(10 10 9 / 0.6);
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  --radius: 6px;
+
+  --t1: 12px;
+  --t2: 14px;
+  --t3: 16px;
+  --t4: 20px;
+  --t5: 24px;
+
+  --sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --icon: 16px;
+  --control: 36px;
+  --page: 1200px;
+
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --raised: #f0eee8;
+  --border: #dedbd2;
+  --border-strong: #8e8b82;
+  --text: #212122;
+  --muted: #62605a;
+  --link: #8a6500;
+  --focus: #a57a00;
+  --danger: #c2261f;
+  --success: #1e7a3a;
+  --warning: #b05a00;
+  --info: #1f5fb8;
+  --overlay: rgb(33 33 34 / 0.4);
+
+  color-scheme: light;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
+}

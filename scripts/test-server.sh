@@ -40,7 +40,7 @@ check "PDM hook is installed in $GITEA_ORG/$VAULT_REPO" ct "sudo test -x $(pdm_q
 echo "== From this PC"
 code() { curl -s -o /dev/null --connect-timeout 5 -w '%{http_code}' "$@"; }
 check "Gitea answers at $GITEA_URL" test "$(code "${GITEA_URL}api/healthz")" = 200
-check "portal web app placeholder answers on port $PORTAL_PUBLIC_PORT (until G6)" test "$(code "http://$CT_IP:$PORTAL_PUBLIC_PORT/")" = 503
+check "portal web app answers on port $PORTAL_PUBLIC_PORT" test "$(code "http://$CT_IP:$PORTAL_PUBLIC_PORT/")" = 200
 check "port $PORTAL_INTERNAL_PORT (portal API itself) is closed" test "$(code "http://$CT_IP:$PORTAL_INTERNAL_PORT/")" = 000
 check "port $GITEA_INTERNAL_PORT (Gitea itself) is closed" test "$(code "http://$CT_IP:$GITEA_INTERNAL_PORT/")" = 000
 check "port $POSTGRES_PORT (PostgreSQL) is closed" test "$(code "telnet://$CT_IP:$POSTGRES_PORT" </dev/null)" = 000
@@ -118,6 +118,15 @@ tok="$(curl -s -H "Accept: application/json" --data-urlencode "grant_type=author
     --data-urlencode "redirect_uri=$redirect" "$(jq -r .tokenUrl <<< "$cfg")" | jq -r '.access_token // empty')"
 check "add-in sign in (loopback port 53682, PKCE) gets a token" test -n "$tok"
 check "add-in token works on the portal API" test "$(curl -s -K - "$P/me" <<< "header = \"Authorization: Bearer $tok\"" | jq -r .login 2>/dev/null)" = "$GITEA_ADMIN_USER"
+
+echo "== Portal web app"
+web_hdr="$(curl -s -D - -o "$work/index.html" "$PORTAL_URL")"
+check "web app answers on $PORTAL_URL" grep -q '<div id="root">' "$work/index.html"
+check "index.html is not cached" grep -qi '^Cache-Control: no-cache' <<< "$web_hdr"
+check "a deep link like /browse/2027 gets the app" test "$(curl -s "${PORTAL_URL}browse/2027" | grep -c '<div id="root">')" = 1
+asset="$(grep -oE '/assets/index-[^"]+\.js' "$work/index.html" | head -1)"
+check "built files are kept for a year" grep -qi 'max-age=31536000' <<< "$(curl -s -D - -o /dev/null "${PORTAL_URL%/}$asset")"
+check "/api still goes to the API" test "$(curl -s "${PORTAL_URL}api/health" | jq -r .status 2>/dev/null)" = ok
 
 echo "== Live check-in indexed by the portal ($GITEA_ORG/$PORTAL_TEST_REPO)"
 TR="$PORTAL_TEST_REPO"

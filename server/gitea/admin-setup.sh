@@ -8,12 +8,14 @@ source "$here/../../scripts/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
 pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_USER GITEA_DATA_DIR GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_ADMIN_EMAIL \
-    GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_BOT_USER GITEA_TEST_USER_A GITEA_TEST_USER_B
+    GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_BOT_USER GITEA_TEST_USER_A GITEA_TEST_USER_B \
+    PORTAL_E2E_USER
 trap gitea_auth_clear EXIT
 
 pdm_ensure_secret GITEA_ADMIN_PASSWORD
 pdm_ensure_secret GITEA_TEST_A_PASSWORD
 pdm_ensure_secret GITEA_TEST_B_PASSWORD
+pdm_ensure_secret PORTAL_E2E_PASSWORD
 
 # Makes a Gitea account with a random password if it is missing. The real password is set later through the API.
 ensure_user() {
@@ -31,6 +33,7 @@ ensure_user "$GITEA_ADMIN_USER" admin
 ensure_user "$GITEA_BOT_USER" user
 ensure_user "$GITEA_TEST_USER_A" user
 ensure_user "$GITEA_TEST_USER_B" user
+ensure_user "$PORTAL_E2E_USER" user
 
 # Admin token: keep the saved one if it still works, else make a new one with the CLI.
 token_ok() {
@@ -64,6 +67,10 @@ set_user "$GITEA_ADMIN_USER" "$(pdm_secret GITEA_ADMIN_PASSWORD)" true false
 set_user "$GITEA_BOT_USER" "" false true
 set_user "$GITEA_TEST_USER_A" "$(pdm_secret GITEA_TEST_A_PASSWORD)" false true
 set_user "$GITEA_TEST_USER_B" "$(pdm_secret GITEA_TEST_B_PASSWORD)" false true
+# The Playwright tests sign in as this normal team member (G6).
+set_user "$PORTAL_E2E_USER" "$(pdm_secret PORTAL_E2E_PASSWORD)" false false
+gitea_api_ok PATCH "/admin/users/$PORTAL_E2E_USER" "$(jq -n --arg n "$PORTAL_E2E_USER" \
+    '{login_name: $n, source_id: 0, full_name: "Test Student"}')"
 pdm_log "Users and passwords set"
 
 # Remove old setup tokens (listing tokens needs the password, not a token).
@@ -99,17 +106,18 @@ ensure_team() {
     fi
     printf '%s' "$id"
 }
-ensure_team "$GITEA_TEAM_ALL" '{"description": "Everyone on the team", "permission": "write",
+team_id="$(ensure_team "$GITEA_TEAM_ALL" '{"description": "Everyone on the team", "permission": "write",
   "includes_all_repositories": true, "can_create_org_repo": false,
   "units_map": {"repo.code": "write", "repo.releases": "write", "repo.issues": "read", "repo.pulls": "read",
     "repo.wiki": "read", "repo.projects": "read", "repo.packages": "read", "repo.actions": "read",
-    "repo.ext_issues": "none", "repo.ext_wiki": "none"}}' >/dev/null
+    "repo.ext_issues": "none", "repo.ext_wiki": "none"}}')"
 admins_id="$(ensure_team "$GITEA_TEAM_ADMINS" '{"description": "Can break locks and delete for good", "permission": "admin",
   "includes_all_repositories": true, "can_create_org_repo": true,
   "units_map": {"repo.code": "admin", "repo.releases": "admin", "repo.issues": "admin", "repo.pulls": "admin",
     "repo.wiki": "admin", "repo.projects": "admin", "repo.packages": "admin", "repo.actions": "admin",
     "repo.ext_issues": "admin", "repo.ext_wiki": "admin"}}')"
 gitea_api_ok PUT "/teams/$admins_id/members/$GITEA_ADMIN_USER"
+gitea_api_ok PUT "/teams/$team_id/members/$PORTAL_E2E_USER"
 
 # Vault repo: private, empty until G4 seeds it.
 gitea_api GET "/repos/$GITEA_ORG/$VAULT_REPO"

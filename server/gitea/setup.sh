@@ -14,7 +14,7 @@ KEYS=(CT_IP GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VER
     GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER VAULT_BRANCH
     WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
     PG_MAX_CONNECTIONS GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET
-    GITEA_OAUTH2_JWT_SECRET PORTAL_INTERNAL_PORT PORTAL_MAX_SHOP_FILE_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER
+    GITEA_OAUTH2_JWT_SECRET PORTAL_INTERNAL_PORT PORTAL_MAX_SHOP_FILE_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER PORTAL_WEB_DIR
     PORTAL_TEST_DB_PASSWORD)
 for k in "${KEYS[@]}"; do [[ -n "${!k:-}" ]] || die "$k is not set"; done
 for k in GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD; do
@@ -166,6 +166,8 @@ if [[ "$(dpkg-query -W -f='${Version}' caddy 2>/dev/null)" != "$CADDY_VERSION" ]
     apt-get "${apt_opts[@]}" install --allow-change-held-packages "caddy=$CADDY_VERSION"
 fi
 apt-mark hold caddy >/dev/null
+# The web app is put here by portal/web/run-deploy.sh.
+install -d -m 755 -o root -g root "$PORTAL_WEB_DIR" "$PORTAL_WEB_DIR/releases"
 conf="$(render Caddyfile.template)"
 if put_file /etc/caddy/Caddyfile 644 root:root <<< "$conf"; then
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Caddyfile is not valid"
