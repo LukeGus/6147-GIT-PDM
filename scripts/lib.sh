@@ -169,6 +169,9 @@ pdm_secret() {
     printf '%s' "$val"
 }
 
+# Quotes each argument so it survives being sent as one SSH command line.
+pdm_quote() { local out="" a; for a in "$@"; do out+="$(printf '%q' "$a") "; done; printf '%s' "${out% }"; }
+
 pdm_ssh_hera() {
     pdm_require PVE_HOST PVE_SSH_USER
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$PVE_SSH_USER@$PVE_HOST" "$@"
