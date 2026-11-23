@@ -241,3 +241,12 @@ pdm_write_env() {
     : > "$file"
     for key in "$@"; do printf '%s=%q\n' "$key" "${!key}" >> "$file"; done
 }
+
+# Finds the per user .NET SDK from scripts/Install-DotnetSdk.ps1. Sets PDM_DOTNET and DOTNET_ROOT.
+pdm_dotnet() {
+    local base="${LOCALAPPDATA:-$HOME/AppData/Local}"
+    command -v cygpath >/dev/null 2>&1 && base="$(cygpath -u "$base")"
+    export DOTNET_ROOT="$base/Microsoft/dotnet" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+    [[ -x "$DOTNET_ROOT/dotnet.exe" || -x "$DOTNET_ROOT/dotnet" ]] || pdm_die "No .NET SDK in $DOTNET_ROOT. Run: powershell -File scripts\Install-DotnetSdk.ps1"
+    PDM_DOTNET="$DOTNET_ROOT/dotnet"
+}

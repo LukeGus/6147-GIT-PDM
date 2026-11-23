@@ -26,9 +26,8 @@ PORTAL_OAUTH_CLIENT_ID="$(jq -r '.[] | select(.name == "6147 Portal") | .client_
 ADDIN_OAUTH_CLIENT_ID="$(jq -r '.[] | select(.name == "6147 PDM add-in") | .client_id' <<< "$API_BODY")"
 [[ -n "$PORTAL_OAUTH_CLIENT_ID" && -n "$ADDIN_OAUTH_CLIENT_ID" ]] || pdm_die "OAuth apps missing. Run: bash portal/api/gitea-setup.sh"
 
-dotnet="$(pdm_expand_path "%LOCALAPPDATA%")/Microsoft/dotnet/dotnet"
-[[ -x "$dotnet" || -x "$dotnet.exe" ]] || dotnet="$HOME/AppData/Local/Microsoft/dotnet/dotnet"
-export DOTNET_ROOT="$(dirname "$dotnet")" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+pdm_dotnet
+dotnet="$PDM_DOTNET"
 
 sha="$(git -C "$PDM_ROOT" rev-parse --short=10 HEAD)"
 git -C "$PDM_ROOT" diff --quiet HEAD -- portal/api || sha="$sha-dirty"

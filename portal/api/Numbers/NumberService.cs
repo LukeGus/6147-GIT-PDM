@@ -72,10 +72,9 @@ public sealed class NumberService(PortalDb db, IOptions<PortalOptions> options, 
         var season = settings.Season;
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // One statement makes the row if needed and locks it until the transaction ends.
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO number_counters (season, subsystem, last_issued_at) VALUES ({season}, {sub.Code}, now()) ON CONFLICT DO NOTHING", ct);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM number_counters WHERE season = {season} AND subsystem = {sub.Code} FOR UPDATE", ct);
+            $"INSERT INTO number_counters (season, subsystem, last_issued_at) VALUES ({season}, {sub.Code}, now()) ON CONFLICT (season, subsystem) DO UPDATE SET last_issued_at = now()", ct);
 
         var taken = (await db.Reservations
             .Where(r => r.Season == season && r.Subsystem == sub.Code && r.ReleasedAt == null)
@@ -88,8 +87,6 @@ public sealed class NumberService(PortalDb db, IOptions<PortalOptions> options, 
             ReservedBy = user, ReservedAt = DateTimeOffset.UtcNow,
         };
         db.Reservations.Add(res);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE number_counters SET last_issued_at = now() WHERE season = {season} AND subsystem = {sub.Code}", ct);
         ActivityLog.Add(db, "number", user, repo, $"{user} got number {res.Number} for a new {kind}.", number: res.Number);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

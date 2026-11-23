@@ -9,3 +9,4 @@ server/gitea/*.template eol=lf
 *.psm1 eol=crlf
 *.sln eol=crlf
 *.csproj eol=crlf
+portal/api/deploy/*.template eol=lf

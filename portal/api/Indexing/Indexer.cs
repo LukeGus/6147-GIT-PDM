@@ -92,6 +92,7 @@ public sealed class Indexer(
         if (reset)
         {
             await Reset(db, repo, ct);
+            db.ChangeTracker.Clear();
             state = (await db.IndexStates.FindAsync([repo], ct))!;
         }
 
