@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- All PDM logic, no UI. Shared by the add-in, pdm.exe and the tests. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>Frc6147.Pdm.Core</AssemblyName>
+    <RootNamespace>Frc6147.Pdm.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" Version="9.7.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Frc6147.Pdm.Tests" />
+  </ItemGroup>
+</Project>

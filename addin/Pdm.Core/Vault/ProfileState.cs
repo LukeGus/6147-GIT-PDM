@@ -1,0 +1,33 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+
+namespace Frc6147.Pdm.Core.Vault
+{
+    // What this person picked on this PC: where the vault is, which folders download, last prune.
+    public sealed class ProfileState
+    {
+        public string VaultPath { get; set; }
+        public List<string> Folders { get; set; } = new List<string>();
+        public DateTimeOffset? LastPrune { get; set; }
+
+        public static string FileIn(string dataDir) => Path.Combine(dataDir, "profile.json");
+
+        public static ProfileState Load(string dataDir)
+        {
+            var f = FileIn(dataDir);
+            if (!File.Exists(f)) return new ProfileState();
+            try { return JsonSerializer.Deserialize<ProfileState>(File.ReadAllText(f), PdmSettings.Json) ?? new ProfileState(); }
+            catch (JsonException) { return new ProfileState(); }
+        }
+
+        public void Save(string dataDir)
+        {
+            var f = FileIn(dataDir);
+            File.WriteAllText(f + ".tmp", JsonSerializer.Serialize(this, PdmSettings.Json));
+            if (File.Exists(f)) File.Delete(f);
+            File.Move(f + ".tmp", f);
+        }
+    }
+}

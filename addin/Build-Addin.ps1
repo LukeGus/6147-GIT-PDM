@@ -1,0 +1,70 @@
+# Builds the add-in, pdm.exe and the tests, and puts a ready to install copy in addin\out.
+# Needs the per user .NET SDK (scripts\Install-DotnetSdk.ps1) and SOLIDWORKS for its interop DLLs.
+# Usage: powershell -File addin\Build-Addin.ps1 [-Configuration Release] [-NoAddin] [-OutDir out]
+#   -NoAddin   skip the SOLIDWORKS add-in (for a PC without SOLIDWORKS: pdm.exe and tests only)
+#   -OutDir    folder under addin\ for the staged copy (the tests use out\test)
+param(
+    [string]$Configuration = 'Release',
+    [switch]$NoAddin,
+    [string]$OutDir = 'out'
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $root 'scripts\Lib.psm1') -Force
+Import-PdmConfig | Out-Null
+
+$dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
+if (-not (Test-Path $dotnet)) { throw 'No .NET SDK found. Run scripts\Install-DotnetSdk.ps1 first.' }
+$env:DOTNET_ROOT = Split-Path -Parent $dotnet
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+
+& (Join-Path $PSScriptRoot 'tools\Get-Tools.ps1')
+
+$swDir = Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)
+$props = @("-p:SwInstallDir=$swDir", "-c", $Configuration)
+$projects = @('Pdm.Core\Pdm.Core.csproj', 'Pdm.Cli\Pdm.Cli.csproj', 'Pdm.Tests\Pdm.Tests.csproj')
+if (-not $NoAddin) { $projects += 'Pdm.AddIn\Pdm.AddIn.csproj' }
+foreach ($p in $projects) {
+    & $dotnet build (Join-Path $PSScriptRoot $p) @props
+    if ($LASTEXITCODE -ne 0) { throw "Build of $p failed ($LASTEXITCODE)" }
+}
+
+# Stage: add-in and pdm.exe side by side, tools under tools\, settings from config.
+$out = Join-Path $PSScriptRoot $OutDir
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "Pdm.Cli\bin\$Configuration\net48\*") $out
+if (-not $NoAddin) {
+    Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "Pdm.AddIn\bin\$Configuration\net48\*") $out
+}
+# SOLIDWORKS loads its own interop DLLs; ours must not be shipped next to the add-in.
+Get-ChildItem $out -Filter 'SolidWorks.Interop.*.dll' | Remove-Item -Force
+
+$tools = Join-Path $out 'tools'
+New-Item -ItemType Directory -Force -Path $tools | Out-Null
+Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "tools\cache\mingit-$(Get-PdmConfig MINGIT_VERSION)") (Join-Path $tools 'mingit')
+Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "tools\cache\git-lfs-$(Get-PdmConfig GIT_LFS_VERSION)") (Join-Path $tools 'git-lfs')
+# MinGit's own system config is never read (GIT_CONFIG_NOSYSTEM), but remove its helper so nothing can pick it up.
+$sys = Join-Path $tools 'mingit\etc\gitconfig'
+if (Test-Path $sys) { Remove-Item -Force $sys }
+
+$settings = [ordered]@{
+    giteaUrl               = Get-PdmConfig GITEA_URL
+    portalUrl              = Get-PdmConfig PORTAL_URL
+    org                    = Get-PdmConfig GITEA_ORG
+    repo                   = Get-PdmConfig VAULT_REPO
+    branch                 = Get-PdmConfig VAULT_BRANCH
+    vaultPath              = Get-PdmConfig VAULT_PATH
+    vaultFallback          = Get-PdmConfig VAULT_FALLBACK
+    lfsConcurrentTransfers = [int](Get-PdmConfig LFS_CONCURRENT_TRANSFERS)
+    lfsPruneDays           = [int](Get-PdmConfig LFS_PRUNE_DAYS)
+    logDir                 = Get-PdmConfig ADDIN_LOG_DIR
+    logKeepDays            = [int](Get-PdmConfig ADDIN_LOG_KEEP_DAYS)
+    userEmailDomain        = Get-PdmConfig USER_EMAIL_DOMAIN
+    teamNumber             = [int](Get-PdmConfig TEAM_NUMBER)
+    archiveDir             = Get-PdmConfig ARCHIVE_DIR
+}
+$json = $settings | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $out 'pdm.settings.json'), $json, (New-Object Text.UTF8Encoding $false))
+Write-PdmLog "Staged in $out"

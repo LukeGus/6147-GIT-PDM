@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Frc6147.Pdm.Core.Auth;
+
+namespace Frc6147.Pdm.Core.Portal
+{
+    public sealed class FileSummary
+    {
+        public long Id { get; set; }
+        public string Path { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public string Number { get; set; }
+        public string Description { get; set; }
+        public string State { get; set; } = "";
+        public string Revision { get; set; }
+        public bool Deleted { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+    }
+
+    public sealed class TreeFolder
+    {
+        public string Name { get; set; } = "";
+        public string Path { get; set; } = "";
+        public int Files { get; set; }
+    }
+
+    public sealed class TreeFile
+    {
+        public FileSummary File { get; set; }
+        public string CheckedOutBy { get; set; }
+        public DateTimeOffset? CheckedOutAt { get; set; }
+    }
+
+    public sealed class TreeDto
+    {
+        public string Path { get; set; } = "";
+        public List<TreeFolder> Folders { get; set; } = new List<TreeFolder>();
+        public List<TreeFile> Files { get; set; } = new List<TreeFile>();
+    }
+
+    public sealed class VersionDto
+    {
+        public string Commit { get; set; } = "";
+        public string Author { get; set; } = "";
+        public string Comment { get; set; } = "";
+        public DateTimeOffset Date { get; set; }
+        public string LfsOid { get; set; }
+    }
+
+    public sealed class FileDetail
+    {
+        public FileSummary File { get; set; }
+        public VersionDto Latest { get; set; }
+        public string RevisingBy { get; set; }
+        public DateTimeOffset? RevisingSince { get; set; }
+    }
+
+    public sealed class MeDto
+    {
+        public string Login { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public bool Team { get; set; }
+        public bool Admin { get; set; }
+    }
+
+    // Server state the portal knows and Git does not: released, revising.
+    public sealed class PortalFileState
+    {
+        public string State { get; set; } = "WorkInProgress";
+        public string Revision { get; set; }
+        public string Number { get; set; }
+        public string Description { get; set; }
+        public long Id { get; set; }
+    }
+
+    // Talks to the 6147 portal API with the Gitea token as Bearer.
+    public sealed class PortalClient
+    {
+        public const string ClientHeader = "X-Pdm-Client";
+        private readonly PdmSettings _s;
+        private readonly AuthService _auth;
+        private readonly HttpClient _http;
+        private readonly string _client;
+
+        public PortalClient(PdmSettings s, AuthService auth, HttpClient http, string client)
+        {
+            _s = s;
+            _auth = auth;
+            _http = http;
+            _client = client;
+        }
+
+        public string Base => _s.PortalUrl.TrimEnd('/') + "/api";
+
+        public static string ClientName(string kind) =>
+            kind + "/" + typeof(PortalClient).Assembly.GetName().Version.ToString(3);
+
+        public async Task<HttpRequestMessage> Request(HttpMethod m, string path, CancellationToken ct)
+        {
+            var t = await _auth.GetValidAsync(ct).ConfigureAwait(false);
+            var req = new HttpRequestMessage(m, Base + path);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", t.AccessToken);
+            req.Headers.TryAddWithoutValidation(ClientHeader, _client);
+            return req;
+        }
+
+        public async Task<T> GetAsync<T>(string path, CancellationToken ct)
+        {
+            using (var r = await Send(await Request(HttpMethod.Get, path, ct).ConfigureAwait(false), ct).ConfigureAwait(false))
+            {
+                if (r.StatusCode == HttpStatusCode.NotFound) return default(T);
+                await Ensure(r).ConfigureAwait(false);
+                return JsonSerializer.Deserialize<T>(await r.Content.ReadAsStringAsync().ConfigureAwait(false), PdmSettings.Json);
+            }
+        }
+
+        public Task<MeDto> MeAsync(CancellationToken ct) => GetAsync<MeDto>("/me", ct);
+
+        public Task<TreeDto> TreeAsync(string folder, CancellationToken ct) =>
+            GetAsync<TreeDto>("/tree?path=" + Uri.EscapeDataString(folder ?? "") + RepoArg("&"), ct);
+
+        public Task<FileDetail> FileByPathAsync(string vaultPath, CancellationToken ct) =>
+            GetAsync<FileDetail>("/files/by-path?path=" + Uri.EscapeDataString(vaultPath) + RepoArg("&"), ct);
+
+        public async Task RefreshLocksAsync(CancellationToken ct)
+        {
+            using (var r = await Send(await Request(HttpMethod.Post, "/locks/refresh" + RepoArg("?"), ct).ConfigureAwait(false), ct).ConfigureAwait(false))
+                await Ensure(r).ConfigureAwait(false);
+        }
+
+        // Returns false when the portal has not indexed that version yet (404), so the caller can try later.
+        public async Task<bool> UploadPreviewAsync(string oid, string name, string file, CancellationToken ct)
+        {
+            var req = await Request(HttpMethod.Put, "/blobs/" + oid + "/" + name, ct).ConfigureAwait(false);
+            using (var fs = File.OpenRead(file))
+            {
+                req.Content = new StreamContent(fs);
+                req.Content.Headers.ContentType = new MediaTypeHeaderValue(name.EndsWith(".png") ? "image/png" : "model/gltf-binary");
+                using (var r = await Send(req, ct).ConfigureAwait(false))
+                {
+                    if (r.StatusCode == HttpStatusCode.NotFound) return false;
+                    await Ensure(r).ConfigureAwait(false);
+                    return true;
+                }
+            }
+        }
+
+        // Released and revising files, walking the portal's folder tree from the top.
+        public async Task<Dictionary<string, PortalFileState>> FileStatesAsync(CancellationToken ct)
+        {
+            var result = new Dictionary<string, PortalFileState>(StringComparer.OrdinalIgnoreCase);
+            var queue = new Queue<string>();
+            queue.Enqueue("");
+            var seen = 0;
+            while (queue.Count > 0 && seen < 2000)
+            {
+                var batch = new List<string>();
+                while (queue.Count > 0 && batch.Count < 6) batch.Add(queue.Dequeue());
+                var trees = await Task.WhenAll(batch.Select(f => TreeAsync(f, ct))).ConfigureAwait(false);
+                foreach (var t in trees.Where(t => t != null))
+                {
+                    seen++;
+                    foreach (var f in t.Files)
+                        result[f.File.Path] = new PortalFileState
+                        {
+                            State = f.File.State, Revision = f.File.Revision, Number = f.File.Number,
+                            Description = f.File.Description, Id = f.File.Id,
+                        };
+                    foreach (var sub in t.Folders.Where(x => x.Files > 0)) queue.Enqueue(sub.Path);
+                }
+            }
+            return result;
+        }
+
+        private string RepoArg(string sep) => sep + "repo=" + Uri.EscapeDataString(_s.Repo);
+
+        private async Task<HttpResponseMessage> Send(HttpRequestMessage req, CancellationToken ct)
+        {
+            try { return await _http.SendAsync(req, ct).ConfigureAwait(false); }
+            catch (HttpRequestException ex) { throw new OfflineException(ex); }
+            catch (TaskCanceledException ex) when (!ct.IsCancellationRequested) { throw new OfflineException(ex); }
+        }
+
+        private static async Task Ensure(HttpResponseMessage r)
+        {
+            if (r.IsSuccessStatusCode) return;
+            if (r.StatusCode == HttpStatusCode.Unauthorized) throw new SignInNeededException("Your sign in ran out. Sign in again.");
+            var body = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            string detail = null;
+            try
+            {
+                using (var doc = JsonDocument.Parse(body))
+                    if (doc.RootElement.TryGetProperty("detail", out var d)) detail = d.GetString();
+            }
+            catch (JsonException) { }
+            throw new PdmException(detail ?? "The portal answered with an error (" + (int)r.StatusCode + ").");
+        }
+    }
+}

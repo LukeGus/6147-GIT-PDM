@@ -1,0 +1,491 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Frc6147.Pdm.Core;
+using Frc6147.Pdm.Core.Auth;
+using Frc6147.Pdm.Core.Git;
+using Frc6147.Pdm.Core.Portal;
+using Frc6147.Pdm.Core.Vault;
+
+namespace Frc6147.Pdm.Tests
+{
+    public static class Repo
+    {
+        public static string Root
+        {
+            get
+            {
+                var d = new DirectoryInfo(AppContext.BaseDirectory);
+                while (d != null && !Directory.Exists(Path.Combine(d.FullName, "vault-seed"))) d = d.Parent;
+                return d?.FullName ?? throw new InvalidOperationException("Repo root not found");
+            }
+        }
+
+        // A folder that looks like a vault: settings and schemas from the seed, season filled in.
+        public static string FakeVault()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "pdm-unit-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var pdm = Path.Combine(dir, ".pdm", "schema");
+            Directory.CreateDirectory(pdm);
+            var seed = Path.Combine(Root, "vault-seed", "content", ".pdm");
+            File.WriteAllText(Path.Combine(dir, ".pdm", "settings.json"), File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027"));
+            foreach (var f in Directory.GetFiles(Path.Combine(seed, "schema"))) File.Copy(f, Path.Combine(pdm, Path.GetFileName(f)));
+            return dir;
+        }
+    }
+
+    public class StatusMergeTests
+    {
+        private static StatusInputs Inputs() => new StatusInputs
+        {
+            Me = "luke",
+            LockableExts = new HashSet<string>(new[] { "sldprt", "sldasm" }, StringComparer.OrdinalIgnoreCase),
+            Tracked = new List<string> { "a/One.SLDPRT", "a/Two.SLDPRT", "a/Three.SLDPRT", "a/Four.SLDPRT", "a/Five.SLDPRT", "a/README.txt", ".pdm/settings.json" },
+        };
+
+        [Fact]
+        public void EveryStateComesOut()
+        {
+            var i = Inputs();
+            i.Local.Add(new StatusEntry { Code = "M", Path = "a/One.SLDPRT" });
+            i.Local.Add(new StatusEntry { Code = "?", Path = "a/New.SLDPRT" });
+            i.Server.Add(new StatusEntry { Code = "M", Path = "a/Two.SLDPRT" });
+            i.Server.Add(new StatusEntry { Code = "D", Path = "a/Three.SLDPRT" });
+            i.Server.Add(new StatusEntry { Code = "A", Path = "a/Brand.SLDPRT" });
+            i.Locks.Add(new LockInfo { Path = "a/One.SLDPRT", Owner = "Luke" });
+            i.Locks.Add(new LockInfo { Path = "a/Four.SLDPRT", Owner = "alex" });
+            i.Portal["a/Five.SLDPRT"] = new PortalFileState { State = "Released", Revision = "B" };
+            i.Pointers.Add("a/Five.SLDPRT");
+            var m = StatusMerge.Merge(i);
+
+            Assert.Equal(StatusKind.CheckedOutByMe, m["a/One.SLDPRT"].Kind);
+            Assert.Equal("Checked out by you, changed", m["a/One.SLDPRT"].Words);
+            Assert.Equal(StatusKind.OutOfDate, m["a/Two.SLDPRT"].Kind);
+            Assert.Equal("Newer version on the server", m["a/Two.SLDPRT"].Words);
+            Assert.Equal(StatusKind.DeletedOnServer, m["a/Three.SLDPRT"].Kind);
+            Assert.Equal(StatusKind.CheckedOutByOther, m["a/Four.SLDPRT"].Kind);
+            Assert.Equal("alex has this checked out", m["a/Four.SLDPRT"].Words);
+            Assert.Equal(StatusKind.Released, m["a/Five.SLDPRT"].Kind);
+            Assert.Equal("Released, rev B", m["a/Five.SLDPRT"].Words);
+            Assert.Equal(StatusKind.New, m["a/New.SLDPRT"].Kind);
+            Assert.Equal(StatusKind.OutOfDate, m["a/Brand.SLDPRT"].Kind);
+            Assert.True(m["a/Brand.SLDPRT"].NewOnServer);
+            Assert.False(m.ContainsKey("a/README.txt"));
+            Assert.False(m.ContainsKey(".pdm/settings.json"));
+        }
+
+        [Fact]
+        public void PlainFilesAreUpToDateOrNotDownloaded()
+        {
+            var i = Inputs();
+            i.Pointers.Add("a/Two.SLDPRT");
+            i.Portal["a/Three.SLDPRT"] = new PortalFileState { State = "Revising" };
+            var m = StatusMerge.Merge(i);
+            Assert.Equal(StatusKind.UpToDate, m["a/One.SLDPRT"].Kind);
+            Assert.Equal("Up to date", m["a/One.SLDPRT"].Words);
+            Assert.Equal(StatusKind.NotDownloaded, m["a/Two.SLDPRT"].Kind);
+            Assert.Equal(StatusKind.Revising, m["a/Three.SLDPRT"].Kind);
+        }
+
+        [Fact]
+        public void QueuedBeatsMineAndOthersBeatEverything()
+        {
+            var i = Inputs();
+            i.Locks.Add(new LockInfo { Path = "a/One.SLDPRT", Owner = "luke" });
+            i.Queued.Add("a/One.SLDPRT");
+            i.Locks.Add(new LockInfo { Path = "a/Two.SLDPRT", Owner = "sam" });
+            i.Server.Add(new StatusEntry { Code = "M", Path = "a/Two.SLDPRT" });
+            var m = StatusMerge.Merge(i);
+            Assert.Equal(StatusKind.WaitingToCheckIn, m["a/One.SLDPRT"].Kind);
+            Assert.Equal(StatusKind.CheckedOutByOther, m["a/Two.SLDPRT"].Kind);
+        }
+
+        [Fact]
+        public void ParsesPorcelainV2()
+        {
+            var z = "1 .M N... 100644 100644 100644 aaa bbb a/One Part.SLDPRT\0" +
+                    "1 A. N... 000000 100644 100644 000 bbb a/Added.SLDPRT\0" +
+                    "2 R. N... 100644 100644 100644 aaa bbb R100 a/New Name.SLDPRT\0a/Old Name.SLDPRT\0" +
+                    "? a/Untracked file.SLDASM\0";
+            var e = StatusMerge.ParsePorcelainV2(z);
+            Assert.Equal(4, e.Count);
+            Assert.Equal("M", e[0].Code);
+            Assert.Equal("a/One Part.SLDPRT", e[0].Path);
+            Assert.Equal("A", e[1].Code);
+            Assert.Equal("R", e[2].Code);
+            Assert.Equal("a/New Name.SLDPRT", e[2].Path);
+            Assert.Equal("a/Old Name.SLDPRT", e[2].OldPath);
+            Assert.Equal("?", e[3].Code);
+            Assert.Equal("a/Untracked file.SLDASM", e[3].Path);
+        }
+
+        [Fact]
+        public void ParsesNameStatus()
+        {
+            var e = StatusMerge.ParseNameStatus("M\0a/x.SLDPRT\0D\0a/gone.SLDPRT\0R100\0a/old.SLDPRT\0a/new.SLDPRT\0A\0a/add.SLDPRT\0");
+            Assert.Equal(new[] { "M", "D", "R", "A" }, e.Select(x => x.Code));
+            Assert.Equal("a/new.SLDPRT", e[2].Path);
+            Assert.Equal("a/old.SLDPRT", e[2].OldPath);
+        }
+
+        [Fact]
+        public void ParsesLocksBothShapes()
+        {
+            var list = StatusMerge.ParseLocks("[{\"id\":\"1\",\"path\":\"a/x.SLDPRT\",\"owner\":{\"name\":\"alex\"},\"locked_at\":\"2026-11-20T10:00:00Z\"}]");
+            Assert.Single(list);
+            Assert.Equal("alex", list[0].Owner);
+            Assert.Equal(2026, list[0].LockedAt.Year);
+            var v = StatusMerge.ParseLocks("{\"ours\":[{\"id\":\"1\",\"path\":\"a\",\"owner\":{\"name\":\"me\"}}],\"theirs\":[{\"id\":\"2\",\"path\":\"b\",\"owner\":{\"name\":\"you\"}}]}");
+            Assert.Equal(new[] { "me", "you" }, v.Select(x => x.Owner));
+            Assert.Empty(StatusMerge.ParseLocks(""));
+        }
+    }
+
+    public class HookMessageTests
+    {
+        [Fact]
+        public void PullsTheServerMessageOutOfPushOutput()
+        {
+            var err = "Enumerating objects: 5, done.\nremote: \nremote: Your check-in was stopped. Nothing was changed on the server.\n" +
+                      "remote:   Bracket.SLDPRT is checked out by alex. Ask alex to check it in first.\n" +
+                      "remote: Your changes are still on your computer.\nremote: \nTo http://x/y.git\n ! [remote rejected] HEAD -> main (pre-receive hook declined)\n";
+            var m = HookMessage.From(err);
+            Assert.StartsWith("Your check-in was stopped.", m);
+            Assert.Contains("Bracket.SLDPRT is checked out by alex.", m);
+            Assert.Contains("Your changes are still on your computer.", m);
+            Assert.DoesNotContain("remote rejected", m);
+            Assert.Null(HookMessage.From("everything fine"));
+        }
+
+        [Fact]
+        public void ReadsGitLfsLockRefusal()
+        {
+            var err = "Unable to push locked files:\n* 2027/Robot/DT Drivetrain/Plate.SLDPRT - alex\nERROR: Cannot update locked files.\nerror: failed to push some refs";
+            var m = HookMessage.FromLfs(err);
+            Assert.Contains("Plate.SLDPRT is checked out by alex. Ask alex to check it in first.", m);
+        }
+
+        [Fact]
+        public void KnowsWhenSomeonePushedFirst()
+        {
+            Assert.True(HookMessage.IsBehind(" ! [rejected]        HEAD -> main (fetch first)\n"));
+            Assert.False(HookMessage.IsBehind("remote: Your check-in was stopped.\n ! [remote rejected] HEAD -> main"));
+        }
+    }
+
+    public class PathTests
+    {
+        [Fact]
+        public void LockableExtensionsFromGitattributes()
+        {
+            var text = File.ReadAllText(Path.Combine(Repo.Root, "vault-seed", "content", ".gitattributes"));
+            var e = VaultPaths.LockableExtensions(text);
+            foreach (var x in new[] { "sldprt", "sldasm", "slddrw", "step", "x_t", "3mf", "glb", "zip" }) Assert.Contains(x, e);
+            Assert.DoesNotContain("json", e);
+            Assert.True(VaultPaths.IsLockable(e, "a/b/Part.sldPRT"));
+            Assert.False(VaultPaths.IsLockable(e, "a/README.txt"));
+        }
+
+        [Fact]
+        public void VaultPathsAndKinds()
+        {
+            Assert.Equal("2027/Robot/x y.SLDPRT", VaultPaths.ToVault(@"C:\6147 Vault", @"c:\6147 vault\2027\Robot\x y.SLDPRT"));
+            Assert.Null(VaultPaths.ToVault(@"C:\6147 Vault", @"C:\6147 Vault2\x.SLDPRT"));
+            Assert.Null(VaultPaths.ToVault(@"C:\6147 Vault", @"D:\x.SLDPRT"));
+            Assert.Equal(@"C:\6147 Vault\2027\x.SLDPRT", VaultPaths.ToFull(@"C:\6147 Vault", "2027/x.SLDPRT"));
+            Assert.Equal("assembly", VaultPaths.Kind("x.SldAsm"));
+            Assert.Equal("other", VaultPaths.Kind("x.step"));
+            Assert.Equal(".pdm/meta/2027/x.SLDPRT.json", VaultPaths.MetaFor("2027/x.SLDPRT"));
+            Assert.True(VaultPaths.IsHidden("Library/README.txt"));
+            Assert.True(VaultPaths.IsHidden("a/~$Part.SLDPRT"));
+            Assert.False(VaultPaths.IsHidden("a/Part.SLDPRT"));
+        }
+
+        [Fact]
+        public void FetchIncludeRoundTrip()
+        {
+            var v = VaultPaths.FetchInclude(new[] { "Library", @"2027\Robot\DT Drivetrain\", "Library" });
+            Assert.Equal("Library,Library/**,2027/Robot/DT Drivetrain,2027/Robot/DT Drivetrain/**", v);
+            Assert.Equal(new[] { "Library", "2027/Robot/DT Drivetrain" }, VaultPaths.FoldersFromFetchInclude(v));
+            Assert.Equal("", VaultPaths.FetchInclude(new string[0]));
+            Assert.Throws<PdmException>(() => VaultPaths.FetchInclude(new[] { "a,b" }));
+        }
+
+        [Fact]
+        public void PointerFilesAreSpotted()
+        {
+            var f = Path.GetTempFileName();
+            File.WriteAllText(f, "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12\n");
+            Assert.True(VaultPaths.IsLfsPointer(f));
+            File.WriteAllBytes(f, new byte[] { 1, 2, 3 });
+            Assert.False(VaultPaths.IsLfsPointer(f));
+            File.Delete(f);
+        }
+
+        [Fact]
+        public void FallbackWhenMainPathIsNotWritable()
+        {
+            var s = new PdmSettings { VaultPath = @"Z:\no\such\drive\6147 Vault", VaultFallback = @"%TEMP%\6147 Vault" };
+            var (path, note) = VaultSetup.ChoosePath(s);
+            Assert.Equal(Path.Combine(Path.GetTempPath().TrimEnd('\\'), "6147 Vault"), path.TrimEnd('\\'));
+            Assert.Contains("does not let you", note);
+        }
+
+        [Fact]
+        public void HelperCommandQuotesPathsWithSpaces()
+        {
+            Assert.Equal("!'C:/Users/A B/AppData/Local/6147 PDM/pdm.exe' --profile 'default' credential",
+                VaultSetup.HelperCommand("default", @"C:\Users\A B\AppData\Local\6147 PDM\pdm.exe"));
+        }
+    }
+
+    public class DataCardTests
+    {
+        private readonly VaultRules _rules = VaultRules.Load(Repo.FakeVault());
+
+        [Fact]
+        public void FillsNumberDescriptionDesignerSubsystem()
+        {
+            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+            var f = DataCard.Fill(_rules, p, new Dictionary<string, string>(), "Luke G");
+            Assert.Equal("6147-27-DT-0104", f["Number"]);
+            Assert.Equal("Bracket", f["Description"]);
+            Assert.Equal("Luke G", f["Designer"]);
+            Assert.Equal("DT", f["Subsystem"]);
+            var none = DataCard.Fill(_rules, p, new Dictionary<string, string>(f), "Luke G");
+            Assert.Empty(none);
+        }
+
+        [Fact]
+        public void ChecksRequiredFieldsAndNumber()
+        {
+            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+            var ok = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "L", ["Subsystem"] = "DT" };
+            Assert.Empty(DataCard.Check(_rules, p, ok, null));
+            var wrong = new Dictionary<string, string>(ok) { ["Number"] = "6147-27-DT-0105" };
+            Assert.Contains(DataCard.Check(_rules, p, wrong, null), x => x.Contains("must start with its number 6147-27-DT-0105"));
+            var bad = new Dictionary<string, string>(ok) { ["Number"] = "12-34" };
+            Assert.Contains(DataCard.Check(_rules, p, bad, null), x => x.Contains("does not look like 6147-27-DT-0104"));
+            var empty = new Dictionary<string, string>(ok) { ["Description"] = " " };
+            Assert.Contains(DataCard.Check(_rules, p, empty, null), x => x.EndsWith("fill in Description."));
+            var noNumber = DataCard.Check(_rules, "2027/Robot/Bracket.SLDPRT", new Dictionary<string, string>(), null);
+            Assert.Contains(noNumber, x => x.Contains("must start with a part number"));
+        }
+    }
+
+    public class MetaTests
+    {
+        [Fact]
+        public void BuiltMetaMatchesTheSchemaAndTheGoodExample()
+        {
+            var v = Repo.FakeVault();
+            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+            var info = new CadInfo
+            {
+                SwVersion = 2026,
+                Properties = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "Alex" },
+                Configurations = { new CadConfiguration { Name = "Default", Properties = { ["Material"] = "6061-T6", ["Process"] = "CNC router" }, Mass = 0.084, Material = "6061-T6" } },
+                Mass = 0.084,
+                Material = "6061-T6",
+            };
+            var meta = MetaFile.Build(p, "6147-27-DT-0104", 2026, info, v);
+            Assert.Null(MetaFile.Write(v, p, meta));
+            var written = File.ReadAllText(Path.Combine(v, ".pdm", "meta", "2027", "Robot", "DT Drivetrain", "6147-27-DT-0104 Bracket.SLDPRT.json"));
+            Assert.DoesNotContain("\r", written);
+            var good = JsonNode.Parse(File.ReadAllText(Path.Combine(Repo.Root, "vault-seed", "tests", "meta-good", "part.json")));
+            Assert.True(JsonNode.DeepEquals(good, JsonNode.Parse(written)), written);
+        }
+
+        [Fact]
+        public void AssemblyReferencesUseVaultPathsAndQuantity()
+        {
+            var v = Repo.FakeVault();
+            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0100 Gearbox.SLDASM";
+            var info = new CadInfo { SwVersion = 2026 };
+            info.References.Add(new CadReference { FullPath = Path.Combine(v, "2027", "Robot", "DT Drivetrain", "6147-27-DT-0101 Plate.SLDPRT"), Configuration = "Default", Quantity = 2 });
+            info.References.Add(new CadReference { FullPath = @"D:\Outside\x.SLDPRT", Quantity = 1 });
+            var meta = MetaFile.Build(p, "6147-27-DT-0100", 2026, info, v);
+            Assert.Null(MetaFile.Check(v, p, meta));
+            var refs = meta["references"].AsArray();
+            Assert.Single(refs);
+            Assert.Equal("2027/Robot/DT Drivetrain/6147-27-DT-0101 Plate.SLDPRT", (string)refs[0]["path"]);
+            Assert.Equal(2, (int)refs[0]["quantity"]);
+        }
+
+        [Fact]
+        public void DrawingsHaveNoConfigurationsOrQuantity()
+        {
+            var v = Repo.FakeVault();
+            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDDRW";
+            var info = new CadInfo { SwVersion = 2026, Configurations = { new CadConfiguration { Name = "Sheet1" } } };
+            info.References.Add(new CadReference { FullPath = Path.Combine(v, "2027", "Robot", "DT Drivetrain", "6147-27-DT-0104 Bracket.SLDPRT"), Quantity = 1 });
+            var meta = MetaFile.Build(p, "6147-27-DT-0104", 2026, info, v);
+            Assert.Null(MetaFile.Check(v, p, meta));
+            Assert.Empty(meta["configurations"].AsArray());
+            Assert.Null(meta["references"][0]["quantity"]);
+        }
+
+        [Fact]
+        public void BadMetaIsRefused()
+        {
+            var v = Repo.FakeVault();
+            var meta = MetaFile.Build("a/x.SLDPRT", null, 1900, null, v);
+            Assert.NotNull(MetaFile.Check(v, "a/x.SLDPRT", meta));
+        }
+    }
+
+    public class AuthTests
+    {
+        [Fact]
+        public void PkceChallengeIsS256OfVerifier()
+        {
+            // Example from RFC 7636 appendix B.
+            Assert.Equal("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Pkce.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
+            var v = Pkce.Verifier();
+            Assert.InRange(v.Length, 43, 128);
+            Assert.DoesNotContain("=", v);
+        }
+
+        [Fact]
+        public void RedirectGetsThePort()
+        {
+            Assert.Equal("http://127.0.0.1:53682/callback", Pkce.RedirectWithPort("http://127.0.0.1/callback", 53682));
+        }
+
+        [Fact]
+        public async Task LoopbackServerReadsTheCallback()
+        {
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            var port = ((IPEndPoint)l.LocalEndpoint).Port;
+            var wait = LoopbackServer.WaitForCallbackAsync(l, CancellationToken.None);
+            using (var http = new System.Net.Http.HttpClient())
+            {
+                var page = await http.GetStringAsync("http://127.0.0.1:" + port + "/callback?code=abc%20d&state=s1");
+                Assert.Contains("You are signed in", page);
+            }
+            var q = await wait;
+            l.Stop();
+            Assert.Equal("abc d", q["code"]);
+            Assert.Equal("s1", q["state"]);
+        }
+
+        [Fact]
+        public void CredentialHelperOnlyAnswersForOurServer()
+        {
+            var s = new PdmSettings { GiteaUrl = "http://10.10.10.11:3000/", PortalUrl = "http://10.10.10.11/", Repo = "vault" };
+            var store = new MemoryTokenStore(new TokenSet { Login = "alex", AccessToken = "tok123" });
+            var auth = new AuthService(s, store, new System.Net.Http.HttpClient());
+            var ours = CredentialHelper.Parse(new StringReader("protocol=http\nhost=10.10.10.11:3000\n\n"));
+            var answer = CredentialHelper.Answer("get", ours, s, auth);
+            Assert.Contains("username=alex\n", answer);
+            Assert.Contains("password=tok123\n", answer);
+            var other = CredentialHelper.Parse(new StringReader("protocol=https\nhost=github.com\n"));
+            Assert.Equal("", CredentialHelper.Answer("get", other, s, auth));
+            Assert.Equal("", CredentialHelper.Answer("store", ours, s, auth));
+        }
+
+        [Fact]
+        public void ExpiredTokenWithoutRefreshNeedsSignIn()
+        {
+            var s = new PdmSettings { GiteaUrl = "http://127.0.0.1:9/", PortalUrl = "http://127.0.0.1:9/", Repo = "vault" };
+            var store = new MemoryTokenStore(new TokenSet { Login = "a", AccessToken = "x", ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
+            var auth = new AuthService(s, store, new System.Net.Http.HttpClient());
+            Assert.Throws<SignInNeededException>(() => auth.GetValidAsync(CancellationToken.None).GetAwaiter().GetResult());
+        }
+
+        [Fact]
+        public void WindowsCredentialStoreRoundTrip()
+        {
+            var store = new WindowsTokenStore("unit-" + Guid.NewGuid().ToString("N").Substring(0, 8), "example.invalid");
+            try
+            {
+                store.Save(new TokenSet { Login = "alex", FullName = "Alex P", AccessToken = new string('a', 900), RefreshToken = new string('r', 900), ExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+                var t = store.Load();
+                Assert.Equal("alex", t.Login);
+                Assert.Equal(900, t.AccessToken.Length);
+                Assert.Equal(900, t.RefreshToken.Length);
+            }
+            finally { store.Delete(); }
+            Assert.Null(store.Load());
+        }
+    }
+
+    public class LogAndWordsTests
+    {
+        [Fact]
+        public void ScrubRemovesSecrets()
+        {
+            var s = Log.Scrub("Authorization: Bearer abc.def password=hunter2 http://alex:tok@10.10.10.11:3000/x access_token\":\"eyJabc.eyJdef.sig\"");
+            Assert.DoesNotContain("abc.def", s);
+            Assert.DoesNotContain("hunter2", s);
+            Assert.DoesNotContain("alex:tok", s);
+            Assert.DoesNotContain("eyJabc", s);
+            Assert.Contains("10.10.10.11:3000/x", s);
+        }
+
+        [Fact]
+        public void ProgressWords()
+        {
+            Assert.Equal("Getting the file list, 45%", Core.Vault.ProgressWords.FromGit("Receiving objects:  45% (123/273)"));
+            var p = Core.Vault.ProgressWords.FromLfs("download 12/40 1048576/4194304 a/b.SLDPRT", "Downloading");
+            Assert.Equal("Downloading 12 of 40 files", p.Text);
+            Assert.Equal(12, p.Done);
+            Assert.Equal("Downloading 1 of 1 file", Core.Vault.ProgressWords.FromLfs("download 1/1 1/1 x", "Downloading").Text);
+        }
+
+        [Fact]
+        public void SinceWords()
+        {
+            var now = new DateTimeOffset(2026, 11, 26, 15, 0, 0, TimeSpan.Zero).ToLocalTime();
+            Assert.Equal("since yesterday", TimeWords.Since(now.AddDays(-1), now));
+            Assert.StartsWith("since ", TimeWords.Since(now.AddDays(-3), now));
+            Assert.Equal("since " + now.AddDays(-3).DayOfWeek, TimeWords.Since(now.AddDays(-3), now));
+        }
+
+        [Fact]
+        public void GitQuoting()
+        {
+            Assert.Equal("plain", GitRunner.Quote("plain"));
+            Assert.Equal("\"a b\"", GitRunner.Quote("a b"));
+            Assert.Equal("\"\"", GitRunner.Quote(""));
+            Assert.Equal("\"a \\\"q\\\" b\"", GitRunner.Quote("a \"q\" b"));
+            Assert.Equal("\"c:\\x y\\\\\"", GitRunner.Quote("c:\\x y\\"));
+        }
+    }
+
+    public class QueueTests
+    {
+        [Fact]
+        public void OfflineQueueSurvivesARestart()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "pdm-q-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(Path.Combine(root, ".git"));
+            var q = new OfflineQueue();
+            q.Entries.Add(new OfflineQueue.Entry { Comment = "c", Files = { "a/x.SLDPRT" }, Keep = true, Commit = "abc" });
+            q.Save(root);
+            var back = OfflineQueue.Load(root);
+            Assert.Single(back.Entries);
+            Assert.True(back.Entries[0].Keep);
+            back.Entries.Clear();
+            back.Save(root);
+            Assert.False(File.Exists(OfflineQueue.FileIn(root)));
+        }
+
+        [Fact]
+        public void LfsOidIsSha256OfContent()
+        {
+            var f = Path.GetTempFileName();
+            File.WriteAllText(f, "abc");
+            Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", PreviewQueue.LfsOid(f));
+            File.Delete(f);
+        }
+    }
+}

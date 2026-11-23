@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- pdm.exe: the add-in's features from a terminal. Also the git credential helper. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>pdm</AssemblyName>
+    <RootNamespace>Frc6147.Pdm.Cli</RootNamespace>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pdm.Core\Pdm.Core.csproj" />
+  </ItemGroup>
+</Project>

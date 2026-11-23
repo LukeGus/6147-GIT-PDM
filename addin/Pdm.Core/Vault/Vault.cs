@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Frc6147.Pdm.Core.Auth;
+using Frc6147.Pdm.Core.Git;
+using Frc6147.Pdm.Core.Portal;
+
+namespace Frc6147.Pdm.Core.Vault
+{
+    public sealed class OpProgress
+    {
+        public string Text { get; set; } = "";
+        public int Done { get; set; }
+        public int Total { get; set; }
+        public OpProgress(string text, int done = 0, int total = 0) { Text = text; Done = done; Total = total; }
+    }
+
+    public sealed class VaultStatus
+    {
+        public Dictionary<string, FileStatus> Files { get; set; } = new Dictionary<string, FileStatus>(StringComparer.OrdinalIgnoreCase);
+        public bool Online { get; set; }
+        public int QueuedCheckIns { get; set; }
+        public DateTimeOffset At { get; set; } = DateTimeOffset.Now;
+        public string Problem { get; set; }
+
+        // Every folder in the vault, also ones that only hold a README.txt.
+        public List<string> Folders { get; set; } = new List<string>();
+
+        public FileStatus Get(string vaultPath) => vaultPath != null && Files.TryGetValue(vaultPath, out var s) ? s : null;
+    }
+
+    // One clone of the vault on this PC, for one signed in person.
+    public sealed partial class Vault
+    {
+        public PdmSettings Settings { get; }
+        public string Root { get; }
+        public string DataDir { get; }
+        public string Profile { get; }
+        public GitRunner Git { get; }
+        public AuthService Auth { get; }
+        public PortalClient Portal { get; }
+        public ICadHost Host { get; set; }
+        public bool Online { get; private set; } = true;
+
+        public event Action<bool> OnlineChanged;
+
+        private HashSet<string> _lockable;
+        private Dictionary<string, PortalFileState> _portalStates = new Dictionary<string, PortalFileState>(StringComparer.OrdinalIgnoreCase);
+        private readonly SemaphoreSlim _busy = new SemaphoreSlim(1, 1);
+
+        public Vault(PdmSettings settings, string root, string dataDir, string profile, GitRunner git, AuthService auth, PortalClient portal, ICadHost host)
+        {
+            Settings = settings;
+            Root = Path.GetFullPath(root);
+            DataDir = dataDir;
+            Profile = string.IsNullOrEmpty(profile) ? "default" : profile;
+            Git = git;
+            Auth = auth;
+            Portal = portal;
+            Host = host ?? new NoCadHost();
+        }
+
+        public string Me => Auth.Current?.Login ?? "";
+        public string Origin => "origin/" + Settings.Branch;
+
+        public static bool IsClone(string path) => Directory.Exists(Path.Combine(path, ".git"));
+
+        public HashSet<string> LockableExts
+        {
+            get
+            {
+                if (_lockable != null) return _lockable;
+                var f = Path.Combine(Root, ".gitattributes");
+                return _lockable = VaultPaths.LockableExtensions(File.Exists(f) ? File.ReadAllText(f) : "");
+            }
+        }
+
+        public bool IsLockable(string vaultPath) => VaultPaths.IsLockable(LockableExts, vaultPath);
+
+        public string Full(string vaultPath) => VaultPaths.ToFull(Root, vaultPath);
+        public string ToVault(string fullPath) => VaultPaths.ToVault(Root, fullPath);
+
+        // One Git job at a time per vault, so two buttons never race.
+        public async Task<T> Exclusive<T>(Func<Task<T>> work, CancellationToken ct)
+        {
+            await _busy.WaitAsync(ct).ConfigureAwait(false);
+            try { return await work().ConfigureAwait(false); }
+            finally { _busy.Release(); }
+        }
+
+        internal Task<GitResult> G(params string[] args) => Git.RunAsync(Root, args);
+        internal Task<GitResult> G(CancellationToken ct, params string[] args) => Git.RunAsync(Root, args, ct);
+        internal Task<GitResult> GCheck(CancellationToken ct, params string[] args) => Git.CheckAsync(Root, args, ct);
+
+        internal void SetOnline(bool on)
+        {
+            if (Online == on) return;
+            Online = on;
+            Log.Info(on ? "Server reachable" : "Server not reachable, working offline");
+            try { OnlineChanged?.Invoke(on); } catch (Exception ex) { Log.Error("OnlineChanged", ex); }
+        }
+
+        // Fetch from the server. Returns false (and goes offline) when it can't be reached.
+        public async Task<bool> FetchAsync(CancellationToken ct, IProgress<OpProgress> progress = null)
+        {
+            var opt = new GitOptions();
+            if (progress != null) opt.OnErrLine = l => { var t = ProgressWords.FromGit(l); if (t != null) progress.Report(new OpProgress(t)); };
+            var r = await Git.RunAsync(Root, new[] { "fetch", "--prune", "--progress", "origin" }, ct, opt).ConfigureAwait(false);
+            if (r.Ok) { SetOnline(true); return true; }
+            var ex = new GitException(new[] { "fetch" }, r);
+            if (ex.Offline) { SetOnline(false); return false; }
+            throw ex;
+        }
+
+        public async Task<VaultStatus> StatusAsync(bool fetch, CancellationToken ct)
+        {
+            var st = new VaultStatus();
+            if (fetch)
+            {
+                try { await FetchAsync(ct).ConfigureAwait(false); }
+                catch (PdmException ex) { st.Problem = ex.Message; }
+            }
+            st.Online = Online;
+            var inputs = new StatusInputs { Me = Me, LockableExts = LockableExts };
+
+            var ls = await GCheck(ct, "ls-files", "-z").ConfigureAwait(false);
+            inputs.Tracked = ls.Out.Split('\0').Where(s => s.Length > 0).ToList();
+            var status = await GCheck(ct, "status", "--porcelain=v2", "-z", "--untracked-files=all").ConfigureAwait(false);
+            inputs.Local = StatusMerge.ParsePorcelainV2(status.Out);
+            if (await HasRef(Origin, ct).ConfigureAwait(false))
+            {
+                var diff = await GCheck(ct, "diff", "--name-status", "-z", "--no-renames", "HEAD..." + Origin).ConfigureAwait(false);
+                inputs.Server = StatusMerge.ParseNameStatus(diff.Out);
+            }
+            inputs.Locks = await LocksAsync(ct).ConfigureAwait(false);
+            inputs.Pointers = await PointersAsync(ct).ConfigureAwait(false);
+            var queue = OfflineQueue.Load(Root);
+            inputs.Queued = new HashSet<string>(queue.Entries.SelectMany(e => e.Files), StringComparer.OrdinalIgnoreCase);
+            st.QueuedCheckIns = queue.Entries.Count;
+
+            if (Online && Portal != null)
+            {
+                try { _portalStates = await Portal.FileStatesAsync(ct).ConfigureAwait(false); }
+                catch (PdmException ex) { Log.Warn("Portal states: " + ex.Message); }
+            }
+            inputs.Portal = _portalStates;
+            st.Files = StatusMerge.Merge(inputs);
+            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in inputs.Tracked.Concat(inputs.Local.Select(e => e.Path)).Concat(inputs.Server.Select(e => e.Path)))
+                for (var f = VaultPaths.Folder(p); f.Length > 0 && folders.Add(f); f = VaultPaths.Folder(f)) { }
+            st.Folders = folders.ToList();
+            return st;
+        }
+
+        public async Task<bool> HasRef(string name, CancellationToken ct) =>
+            (await G(ct, "rev-parse", "--verify", "--quiet", name).ConfigureAwait(false)).Ok;
+
+        // Server locks. Saved to a cache so the pane still shows who has what while offline.
+        public async Task<List<LockInfo>> LocksAsync(CancellationToken ct)
+        {
+            var cache = Path.Combine(Root, ".git", "pdm-locks.json");
+            if (Online)
+            {
+                var r = await G(ct, "lfs", "locks", "--json").ConfigureAwait(false);
+                if (r.Ok)
+                {
+                    try { File.WriteAllText(cache, r.Out); } catch (IOException) { }
+                    return StatusMerge.ParseLocks(r.Out);
+                }
+                if (new GitException(new[] { "lfs" }, r).Offline) SetOnline(false);
+                else Log.Warn("Could not list check outs: " + r.Err.Trim());
+            }
+            try { return File.Exists(cache) ? StatusMerge.ParseLocks(File.ReadAllText(cache)) : new List<LockInfo>(); }
+            catch (Exception) { return new List<LockInfo>(); }
+        }
+
+        // LFS files that are only pointers here: "oid - path" in git lfs ls-files.
+        private async Task<HashSet<string>> PointersAsync(CancellationToken ct)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var r = await G(ct, "lfs", "ls-files").ConfigureAwait(false);
+            if (!r.Ok) return set;
+            foreach (var line in r.Out.Split('\n'))
+            {
+                var l = line.TrimEnd('\r');
+                var sp = l.IndexOf(' ');
+                if (sp < 0 || l.Length < sp + 3) continue;
+                if (l[sp + 1] == '-') set.Add(l.Substring(sp + 3));
+            }
+            return set;
+        }
+
+        // Lockable files are read-only unless I hold the lock. git-lfs mostly does this; this pass makes sure.
+        public void FixReadOnly(IEnumerable<string> vaultPaths, ICollection<string> mine)
+        {
+            foreach (var p in vaultPaths)
+            {
+                if (!IsLockable(p)) continue;
+                var f = Full(p);
+                try
+                {
+                    var fi = new FileInfo(f);
+                    if (!fi.Exists) continue;
+                    var shouldBeRO = !mine.Contains(p, StringComparer.OrdinalIgnoreCase);
+                    if (fi.IsReadOnly != shouldBeRO) fi.IsReadOnly = shouldBeRO;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Warn("Read-only flag on " + p + ": " + ex.Message); }
+            }
+        }
+
+        // Runs git lfs with a progress file, so we can say "Downloading 12 of 40 files".
+        internal async Task<GitResult> LfsWithProgress(CancellationToken ct, IProgress<OpProgress> progress, string verb, params string[] args)
+        {
+            var file = Path.Combine(DataDir, "lfs-progress-" + Guid.NewGuid().ToString("N") + ".txt");
+            var opt = new GitOptions();
+            opt.Env["GIT_LFS_PROGRESS"] = file;
+            using (var watch = new LfsProgressWatcher(file, verb, progress))
+            {
+                try { return await Git.RunAsync(Root, args, ct, opt).ConfigureAwait(false); }
+                finally { watch.Stop(); try { File.Delete(file); } catch { } }
+            }
+        }
+    }
+
+    // Turns git and git-lfs progress lines into short plain words.
+    public static class ProgressWords
+    {
+        public static string FromGit(string line)
+        {
+            if (line == null) return null;
+            var l = line.Trim();
+            if (l.StartsWith("remote:")) l = l.Substring(7).Trim();
+            var pct = System.Text.RegularExpressions.Regex.Match(l, @"(\d+)%");
+            string p = pct.Success ? ", " + pct.Groups[1].Value + "%" : "";
+            if (l.StartsWith("Receiving objects")) return "Getting the file list" + p;
+            if (l.StartsWith("Resolving deltas")) return "Unpacking the file list" + p;
+            if (l.StartsWith("Counting objects") || l.StartsWith("Enumerating objects") || l.StartsWith("Compressing objects")) return "Preparing" + p;
+            if (l.StartsWith("Writing objects")) return "Sending" + p;
+            if (l.StartsWith("Updating files")) return "Updating files" + p;
+            return null;
+        }
+
+        // A GIT_LFS_PROGRESS line: "download 12/40 1048576/4194304 path"
+        public static OpProgress FromLfs(string line, string verb)
+        {
+            var parts = (line ?? "").Split(new[] { ' ' }, 4);
+            if (parts.Length < 2) return null;
+            var nm = parts[1].Split('/');
+            if (nm.Length != 2 || !int.TryParse(nm[0], out var done) || !int.TryParse(nm[1], out var total)) return null;
+            return new OpProgress(verb + " " + done + " of " + total + (total == 1 ? " file" : " files"), done, total);
+        }
+    }
+
+    internal sealed class LfsProgressWatcher : IDisposable
+    {
+        private readonly Timer _timer;
+        private readonly string _file;
+        private readonly string _verb;
+        private readonly IProgress<OpProgress> _progress;
+        private string _last;
+
+        public LfsProgressWatcher(string file, string verb, IProgress<OpProgress> progress)
+        {
+            _file = file;
+            _verb = verb;
+            _progress = progress;
+            if (progress != null) _timer = new Timer(_ => Tick(), null, 300, 300);
+        }
+
+        private void Tick()
+        {
+            try
+            {
+                if (!File.Exists(_file)) return;
+                string last = null;
+                using (var fs = new FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs))
+                {
+                    string line;
+                    while ((line = r.ReadLine()) != null) if (line.Length > 0) last = line;
+                }
+                if (last == null || last == _last) return;
+                _last = last;
+                var p = ProgressWords.FromLfs(last, _verb);
+                if (p != null) _progress.Report(p);
+            }
+            catch (IOException) { }
+        }
+
+        public void Stop()
+        {
+            _timer?.Dispose();
+            if (_progress != null) Tick();
+        }
+
+        public void Dispose() => Stop();
+    }
+}
