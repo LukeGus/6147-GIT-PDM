@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:frc6147:pdm:meta:1",
+  "title": "6147 PDM meta file (.pdm/meta/<vault path>.json), written by the add-in at check-in",
+  "type": "object",
+  "required": ["schemaVersion", "path", "number", "kind", "swVersion", "properties", "configurations", "references"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "path": {
+      "description": "The CAD file's path in the vault, with / between parts. Must match where the meta file is.",
+      "$ref": "#/$defs/vaultPath"
+    },
+    "number": {
+      "description": "Part number, for example 6147-27-DT-0104. null for files without one yet.",
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "kind": { "enum": ["part", "assembly", "drawing"] },
+    "swVersion": {
+      "description": "SOLIDWORKS major version the file was last saved in, for example 2026.",
+      "type": "integer", "minimum": 1995, "maximum": 2099
+    },
+    "properties": {
+      "description": "File level custom properties, name to value, as SOLIDWORKS stores them (text).",
+      "$ref": "#/$defs/propertyValues"
+    },
+    "configurations": {
+      "description": "Configurations with their own properties. Empty for drawings.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "properties"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "properties": { "$ref": "#/$defs/propertyValues" },
+          "mass": { "$ref": "#/$defs/mass" },
+          "material": { "$ref": "#/$defs/material" }
+        }
+      }
+    },
+    "references": {
+      "description": "Children of an assembly (with quantity), or the model a drawing shows.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "$ref": "#/$defs/vaultPath" },
+          "configuration": { "type": "string", "minLength": 1 },
+          "quantity": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "mass": { "$ref": "#/$defs/mass" },
+    "material": { "$ref": "#/$defs/material" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "part" } } },
+      "then": { "properties": { "path": { "type": "string", "pattern": "\\.[sS][lL][dD][pP][rR][tT]$" } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "assembly" } } },
+      "then": { "properties": { "path": { "type": "string", "pattern": "\\.[sS][lL][dD][aA][sS][mM]$" } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "drawing" } } },
+      "then": {
+        "properties": {
+          "path": { "type": "string", "pattern": "\\.[sS][lL][dD][dD][rR][wW]$" },
+          "configurations": { "type": "array", "maxItems": 0 },
+          "references": { "type": "array", "items": { "type": "object", "properties": { "quantity": false } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "vaultPath": {
+      "description": "Path inside the vault, with / between parts, no leading /.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/\\\\:*?\"<>|]+(/[^/\\\\:*?\"<>|]+)*$"
+    },
+    "propertyValues": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "mass": {
+      "description": "Mass in kilograms.",
+      "type": "number", "minimum": 0
+    },
+    "material": { "type": "string", "minLength": 1 }
+  }
+}

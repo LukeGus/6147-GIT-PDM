@@ -1,0 +1,8 @@
+# SOLIDWORKS temp and lock files
+~$*
+*.swbak
+*.bak
+
+# Windows folder files
+Thumbs.db
+desktop.ini

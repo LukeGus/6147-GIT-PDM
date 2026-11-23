@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the PDM server from your PC. Prints OK or FAIL for each check. Run: bash scripts/test-server.sh
-# Grows with later prompts. Uses the lock test repo (LOCK_TEST_REPO), never the vault's content.
+# Grows with later prompts. Uses the test repos (LOCK_TEST_REPO, SEED_TEST_REPO) and only reads the vault.
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
@@ -66,6 +66,12 @@ grep -E '^(OK|FAIL) ' <<< "$lock_out"
 n="$(grep -c '^FAIL ' <<< "$lock_out")"
 fails=$((fails + n))
 grep -qE '^(All lock checks passed|[0-9]+ lock check)' <<< "$lock_out" || { fail "lock test did not finish"; tail -5 <<< "$lock_out"; }
+
+echo "== Vault seed and CAD file rules (vault-seed/test-vault.sh)"
+seed_out="$(bash "$PDM_ROOT/vault-seed/test-vault.sh" 2>&1)"
+grep -E '^(OK|FAIL) ' <<< "$seed_out"
+fails=$((fails + $(grep -c '^FAIL ' <<< "$seed_out")))
+grep -qE '^(All checks passed|[0-9]+ check\(s\) failed)' <<< "$seed_out" || { fail "vault test did not finish"; tail -5 <<< "$seed_out"; }
 
 echo "== LFS upload and download of a $LFS_TEST_SIZE_MB MB file"
 A="$GITEA_TEST_USER_A"

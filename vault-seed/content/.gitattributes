@@ -1,0 +1,33 @@
+# 6147 vault: which files Git LFS stores and locks. Changes here affect every PC, so ask an admin first.
+# Text files: Git picks line endings.
+* text=auto
+
+# CAD and export files: stored in Git LFS, never merged, read-only until checked out.
+# Each letter is written as [xX] so .SLDPRT and .sldprt both match.
+*.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][lL][dD][aA][sS][mM] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][lL][dD][dD][rR][wW] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][lL][dD][dD][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[dD][rR][wW][dD][oO][tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[pP][rR][tT][dD][oO][tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[aA][sS][mM][dD][oO][tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][lL][dD][mM][aA][tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][lL][dD][lL][fF][pP] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][tT][eE][pP] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][tT][pP] filter=lfs diff=lfs merge=lfs -text lockable
+*.[iI][gG][eE][sS] filter=lfs diff=lfs merge=lfs -text lockable
+*.[iI][gG][sS] filter=lfs diff=lfs merge=lfs -text lockable
+*.[xX]_[tT] filter=lfs diff=lfs merge=lfs -text lockable
+*.[xX]_[bB] filter=lfs diff=lfs merge=lfs -text lockable
+*.[sS][tT][lL] filter=lfs diff=lfs merge=lfs -text lockable
+*.3[mM][fF] filter=lfs diff=lfs merge=lfs -text lockable
+*.[dD][xX][fF] filter=lfs diff=lfs merge=lfs -text lockable
+*.[dD][wW][gG] filter=lfs diff=lfs merge=lfs -text lockable
+*.[pP][dD][fF] filter=lfs diff=lfs merge=lfs -text lockable
+*.[pP][nN][gG] filter=lfs diff=lfs merge=lfs -text lockable
+*.[jJ][pP][gG] filter=lfs diff=lfs merge=lfs -text lockable
+*.[gG][lL][bB] filter=lfs diff=lfs merge=lfs -text lockable
+*.[zZ][iI][pP] filter=lfs diff=lfs merge=lfs -text lockable
+
+# PDM settings, schemas and meta files: plain text with LF line endings.
+.pdm/**/*.json text eol=lf

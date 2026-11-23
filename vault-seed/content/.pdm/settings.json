@@ -1,0 +1,42 @@
+{
+  "$schema": "schema/settings.schema.json",
+  "schemaVersion": 1,
+  "team": 6147,
+  "season": 2027,
+  "swVersion": 2026,
+  "subsystems": [
+    { "code": "RB", "name": "Robot", "folder": "@SEASON@ Robot/000 Robot" },
+    { "code": "DT", "name": "Drivetrain", "folder": "@SEASON@ Robot/DT Drivetrain" },
+    { "code": "IN", "name": "Intake", "folder": "@SEASON@ Robot/IN Intake" }
+  ],
+  "numbering": {
+    "format": "{team}-{yy}-{sub}-{seq4}",
+    "assemblyStep": 100,
+    "fileName": "{number} {description}",
+    "reserveDays": 7
+  },
+  "properties": [
+    { "name": "Number", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": true, "requiredAtRelease": true },
+    { "name": "Description", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "user", "requiredAtCheckIn": true, "requiredAtRelease": true },
+    { "name": "Material", "type": "list", "list": "Material", "level": "configuration", "appliesTo": ["part"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": true },
+    { "name": "Designer", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": true, "requiredAtRelease": true },
+    { "name": "Subsystem", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": true, "requiredAtRelease": true },
+    { "name": "Process", "type": "list", "list": "Process", "level": "configuration", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": true },
+    { "name": "Vendor", "type": "list", "list": "Vendor", "level": "file", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false },
+    { "name": "Vendor PN", "type": "text", "level": "configuration", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false },
+    { "name": "Finish", "type": "text", "level": "configuration", "appliesTo": ["part"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false },
+    { "name": "Revision", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": false, "requiredAtRelease": true },
+    { "name": "State", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": false, "requiredAtRelease": false },
+    { "name": "Notes", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false }
+  ],
+  "lists": {
+    "Process": ["CNC router", "3D print", "Lathe", "Mill", "Laser", "Hand made", "COTS"],
+    "Material": ["6061-T6", "7075-T6", "Polycarbonate", "HDPE", "PLA", "PETG", "Nylon"],
+    "Vendor": ["REV Robotics", "WCP", "AndyMark", "CTRE", "The Thrifty Bot", "Swyft Robotics", "VEXpro", "McMaster-Carr", "Other"]
+  },
+  "revisions": {
+    "scheme": "letters",
+    "first": "A",
+    "skip": ["I", "O", "Q", "S", "X", "Z"]
+  }
+}

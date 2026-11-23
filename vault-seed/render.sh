@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Copies the seed (vault-seed/content) into OUT_DIR with values from config filled in:
+#   @SEASON@ in names and text becomes SEASON, and settings.json gets TEAM_NUMBER, SEASON and PART_NUMBER_FORMAT.
+# Use: bash vault-seed/render.sh OUT_DIR   (OUT_DIR must be empty or missing)
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../scripts/lib.sh"
+pdm_load_config
+pdm_require TEAM_NUMBER SEASON PART_NUMBER_FORMAT
+
+out="${1:-}"
+[[ -n "$out" ]] || pdm_die "Usage: render.sh OUT_DIR"
+[[ ! -e "$out" || -z "$(ls -A "$out")" ]] || pdm_die "$out is not empty"
+mkdir -p "$out"
+
+src="$here/content"
+while IFS= read -r -d '' f; do
+    rel="${f#"$src"/}"
+    dest="$out/${rel//@SEASON@/$SEASON}"
+    mkdir -p "$(dirname "$dest")"
+    # Seed files are all text. Strip CR so the vault gets the same bytes from any PC.
+    sed -e 's/\r$//' -e "s/@SEASON@/$SEASON/g" "$f" > "$dest"
+done < <(find "$src" -type f -print0)
+
+# sed keeps the hand-made layout of settings.json; jq checks the result.
+s="$out/.pdm/settings.json"
+fmt="$(sed 's/[&|\\]/\\&/g' <<< "$PART_NUMBER_FORMAT")"
+sed -i -E -e "s|^(  \"team\": )[0-9]+,|\1$TEAM_NUMBER,|" -e "s|^(  \"season\": )[0-9]+,|\1$SEASON,|" \
+    -e "s|^(    \"format\": )\"[^\"]*\",|\1\"$fmt\",|" "$s"
+jq -e --argjson team "$TEAM_NUMBER" --argjson season "$SEASON" --arg fmt "$PART_NUMBER_FORMAT" \
+    '.team == $team and .season == $season and .numbering.format == $fmt' "$s" >/dev/null ||
+    pdm_die "Could not fill team, season and number format into settings.json"
+if grep -rlq '@SEASON@' "$out"; then pdm_die "A @SEASON@ token was left in $out"; fi

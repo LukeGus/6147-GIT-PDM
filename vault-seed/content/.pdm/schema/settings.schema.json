@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:frc6147:pdm:settings:1",
+  "title": "6147 PDM vault settings (.pdm/settings.json)",
+  "type": "object",
+  "required": ["schemaVersion", "team", "season", "swVersion", "subsystems", "numbering", "properties", "lists", "revisions"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "team": { "type": "integer", "minimum": 1, "maximum": 99999 },
+    "season": { "type": "integer", "minimum": 2000, "maximum": 2099 },
+    "swVersion": {
+      "description": "The team's SOLIDWORKS major version, for example 2026. The add-in warns about files saved in a newer one.",
+      "type": "integer", "minimum": 2020, "maximum": 2099
+    },
+    "subsystems": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["code", "name", "folder"],
+        "additionalProperties": false,
+        "properties": {
+          "code": { "type": "string", "pattern": "^[A-Z]{2}$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "folder": { "$ref": "#/$defs/vaultFolder" }
+        }
+      }
+    },
+    "numbering": {
+      "type": "object",
+      "required": ["format", "assemblyStep", "fileName", "reserveDays"],
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "description": "Tokens: {team}, {yy} (last two digits of the season), {sub} (subsystem code), {seq4} (four digit sequence).",
+          "type": "string", "pattern": "\\{seq4\\}"
+        },
+        "assemblyStep": {
+          "description": "Assemblies take the next free number that is a multiple of this (100 gives 0100, 0200, ...).",
+          "type": "integer", "minimum": 1, "maximum": 1000
+        },
+        "fileName": {
+          "description": "How files are named. Tokens: {number}, {description}.",
+          "type": "string", "pattern": "\\{number\\}"
+        },
+        "reserveDays": {
+          "description": "Days a number stays reserved before it goes back if no file uses it.",
+          "type": "integer", "minimum": 1, "maximum": 365
+        }
+      }
+    },
+    "properties": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "level", "appliesTo", "filledBy", "requiredAtCheckIn", "requiredAtRelease"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "type": { "enum": ["text", "list", "number"] },
+          "list": { "type": "string", "minLength": 1 },
+          "level": { "enum": ["file", "configuration"] },
+          "appliesTo": {
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": { "enum": ["part", "assembly", "drawing"] }
+          },
+          "filledBy": { "enum": ["user", "addin"] },
+          "requiredAtCheckIn": { "type": "boolean" },
+          "requiredAtRelease": { "type": "boolean" }
+        },
+        "if": { "properties": { "type": { "const": "list" } } },
+        "then": { "required": ["list"] },
+        "else": { "not": { "required": ["list"] } }
+      }
+    },
+    "lists": {
+      "type": "object",
+      "required": ["Process", "Material", "Vendor"],
+      "additionalProperties": { "$ref": "#/$defs/valueList" },
+      "properties": {
+        "Process": { "$ref": "#/$defs/valueList" },
+        "Material": { "$ref": "#/$defs/valueList" },
+        "Vendor": { "$ref": "#/$defs/valueList" }
+      }
+    },
+    "revisions": {
+      "type": "object",
+      "required": ["scheme", "first", "skip"],
+      "additionalProperties": false,
+      "properties": {
+        "scheme": { "const": "letters" },
+        "first": { "type": "string", "pattern": "^[A-Z]$" },
+        "skip": {
+          "type": "array", "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z]$" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vaultFolder": {
+      "description": "Folder inside the vault, with / between parts, no leading or trailing /.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/\\\\:*?\"<>|]+(/[^/\\\\:*?\"<>|]+)*$"
+    },
+    "valueList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 60 }
+    }
+  }
+}
