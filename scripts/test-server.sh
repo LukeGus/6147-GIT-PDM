@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Checks the PDM server from your PC. Prints OK or FAIL for each check. Run: bash scripts/test-server.sh
+# Grows with later prompts. Uses the lock test repo (LOCK_TEST_REPO), never the vault's content.
+set -uo pipefail
+source "$(dirname "$0")/lib.sh"
+source "$PDM_ROOT/scripts/gitea-api.sh"
+pdm_load_config
+pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_VERSION CADDY_VERSION GITEA_INTERNAL_PORT POSTGRES_PORT \
+    PORTAL_PUBLIC_PORT GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_DATA_DIR \
+    GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER GITEA_TEST_USER_A LOCK_TEST_REPO LFS_TEST_SIZE_MB
+
+fails=0
+ok() { printf 'OK    %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
+check() { local label="$1"; shift; if "$@"; then ok "$label"; else fail "$label"; fi; }
+ct() { PDM_CT_USER="$CT_ADMIN_USER" pdm_ssh_ct "$@"; }
+work="$(mktemp -d)"
+trap 'gitea_auth_clear; rm -rf "$work"' EXIT
+
+echo "== Services in the container"
+for s in postgresql gitea caddy; do
+    check "$s is running" ct "systemctl is-active --quiet $s"
+done
+listen="$(ct "sudo ss -ltnH")"
+only_local() { ! awk '{print $4}' <<< "$listen" | grep -E ":$1\$" | grep -vqE "^(127\.0\.0\.1|\[::1\]):"; }
+check "Gitea listens on localhost only (port $GITEA_INTERNAL_PORT)" only_local "$GITEA_INTERNAL_PORT"
+check "PostgreSQL listens on localhost only (port $POSTGRES_PORT)" only_local "$POSTGRES_PORT"
+v="$(ct "/usr/local/bin/gitea --version" | awk '{print $3}')"
+if [[ "$v" == "$GITEA_VERSION" ]]; then ok "gitea binary is $v"; else fail "gitea binary is '$v', config says $GITEA_VERSION"; fi
+v="$(ct "dpkg-query -W -f='\${Version}' caddy")"
+if [[ "$v" == "$CADDY_VERSION" ]]; then ok "caddy is $v (held)"; else fail "caddy is '$v', config says $CADDY_VERSION"; fi
+dbs="$(ct "sudo -u postgres psql -p $POSTGRES_PORT -tAc \"SELECT datname || ' ' || pg_get_userbyid(datdba) FROM pg_database\"" 2>/dev/null)"
+check "database $GITEA_DB_NAME owned by $GITEA_DB_USER" grep -qx "$GITEA_DB_NAME $GITEA_DB_USER" <<< "$dbs"
+check "database $PORTAL_DB_NAME owned by $PORTAL_DB_USER" grep -qx "$PORTAL_DB_NAME $PORTAL_DB_USER" <<< "$dbs"
+hook="$GITEA_DATA_DIR/data/gitea-repositories/${GITEA_ORG,,}/${VAULT_REPO,,}.git/hooks/pre-receive.d/pdm"
+check "PDM hook is installed in $GITEA_ORG/$VAULT_REPO" ct "sudo test -x $(pdm_quote "$hook")"
+
+echo "== From this PC"
+code() { curl -s -o /dev/null --connect-timeout 5 -w '%{http_code}' "$@"; }
+check "Gitea answers at $GITEA_URL" test "$(code "${GITEA_URL}api/healthz")" = 200
+check "portal port $PORTAL_PUBLIC_PORT answers (placeholder until G5)" test "$(code "http://$CT_IP:$PORTAL_PUBLIC_PORT/")" = 503
+check "port $GITEA_INTERNAL_PORT (Gitea itself) is closed" test "$(code "http://$CT_IP:$GITEA_INTERNAL_PORT/")" = 000
+check "port $POSTGRES_PORT (PostgreSQL) is closed" test "$(code "telnet://$CT_IP:$POSTGRES_PORT" </dev/null)" = 000
+check "pages need a login (explore redirects)" test "$(code "${GITEA_URL}explore/repos")" = 303
+check "API needs a login" test "$(code "${GITEA_URL}api/v1/repos/search")" = 403
+check "sign up is turned off" bash -c "curl -s $(pdm_quote "${GITEA_URL}user/sign_up") | grep -q 'Registration is disabled'"
+
+gitea_auth_token "$(pdm_secret GITEA_ADMIN_TOKEN)"
+gitea_api GET /version
+v="$(jq -r .version <<< "$API_BODY" 2>/dev/null)"
+if [[ "$API_CODE" == 200 && "$v" == "$GITEA_VERSION" ]]; then ok "Gitea API answers with the admin token, version $v"; else fail "Gitea API: $API_CODE '$v'"; fi
+gitea_api GET "/orgs/$GITEA_ORG"
+check "org $GITEA_ORG is private" test "$(jq -r .visibility <<< "$API_BODY" 2>/dev/null)" = private
+gitea_api GET "/orgs/$GITEA_ORG/teams?limit=50"
+for t in "$GITEA_TEAM_ALL" "$GITEA_TEAM_ADMINS"; do
+    check "team $t exists" bash -c "jq -e --arg n $(pdm_quote "$t") 'any(.[]; .name == \$n)' >/dev/null" <<< "$API_BODY"
+done
+gitea_api GET "/repos/$GITEA_ORG/$VAULT_REPO"
+check "repo $GITEA_ORG/$VAULT_REPO is private" test "$(jq -r .private <<< "$API_BODY" 2>/dev/null)" = true
+gitea_api GET "/repos/$GITEA_ORG/$VAULT_REPO/branch_protections/$VAULT_BRANCH"
+check "$VAULT_BRANCH is protected, push on, force push off" test "$API_CODE $(jq -r '"\(.enable_push) \(.enable_force_push)"' <<< "$API_BODY" 2>/dev/null)" = "200 true false"
+
+echo "== Lock enforcement (server/hooks/test-locks.sh --hook)"
+lock_out="$(bash "$PDM_ROOT/server/hooks/test-locks.sh" --hook 2>&1)"
+grep -E '^(OK|FAIL) ' <<< "$lock_out"
+n="$(grep -c '^FAIL ' <<< "$lock_out")"
+fails=$((fails + n))
+grep -qE '^(All lock checks passed|[0-9]+ lock check)' <<< "$lock_out" || { fail "lock test did not finish"; tail -5 <<< "$lock_out"; }
+
+echo "== LFS upload and download of a $LFS_TEST_SIZE_MB MB file"
+A="$GITEA_TEST_USER_A"
+pw="$(pdm_secret GITEA_TEST_A_PASSWORD)"
+remote="${GITEA_URL}$GITEA_ORG/$LOCK_TEST_REPO.git"
+now() { date +%s%N; }
+secs() { awk -v a="$1" -v b="$2" 'BEGIN {printf "%.1f", (b - a) / 1e9}'; }
+rate() { awk -v a="$1" -v b="$2" -v mb="$LFS_TEST_SIZE_MB" 'BEGIN {printf "%.1f", mb / ((b - a) / 1e9)}'; }
+(
+    cd "$work" || exit 1
+    gitea_git "$A" "$pw" clone -q "$remote" up 2>/dev/null && gitea_git "$A" "$pw" -C up lfs install --local >/dev/null || exit 1
+    head -c $((LFS_TEST_SIZE_MB * 1024 * 1024)) /dev/urandom > up/big.bin
+    sha256sum up/big.bin | cut -d' ' -f1 > sum.txt
+    gitea_git "$A" "$pw" -C up add big.bin && gitea_git "$A" "$pw" -C up commit -qm "LFS speed test" || exit 1
+    t0="$(now)"
+    gitea_git "$A" "$pw" -C up push -q origin "HEAD:$VAULT_BRANCH" 2>/dev/null || exit 2
+    t1="$(now)"
+    echo "up $(secs "$t0" "$t1") $(rate "$t0" "$t1")" > times.txt
+    GIT_LFS_SKIP_SMUDGE=1 gitea_git "$A" "$pw" clone -q "$remote" down 2>/dev/null || exit 3
+    t0="$(now)"
+    gitea_git "$A" "$pw" -C down lfs pull --include big.bin 2>/dev/null || exit 4
+    t1="$(now)"
+    echo "down $(secs "$t0" "$t1") $(rate "$t0" "$t1")" >> times.txt
+    [[ "$(sha256sum down/big.bin | cut -d' ' -f1)" == "$(cat sum.txt)" ]] || exit 5
+)
+rc=$?
+if ((rc == 0)); then
+    read -r _ s r < <(grep '^up' "$work/times.txt")
+    ok "LFS upload: $LFS_TEST_SIZE_MB MB in $s s ($r MB/s)"
+    read -r _ s r < <(grep '^down' "$work/times.txt")
+    ok "LFS download: $LFS_TEST_SIZE_MB MB in $s s ($r MB/s), SHA256 matches"
+else
+    fail "LFS round trip failed at step $rc (1 clone, 2 upload, 3 clone, 4 download, 5 checksum)"
+fi
+
+echo
+if ((fails == 0)); then echo "All checks passed"; else echo "$fails check(s) failed"; fi
+exit "$fails"
