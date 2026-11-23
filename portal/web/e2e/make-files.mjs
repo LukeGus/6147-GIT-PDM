@@ -8,7 +8,7 @@ const out = process.argv[2];
 if (!out) throw new Error("Give an output folder");
 mkdirSync(out, { recursive: true });
 
-// Boxes in meters: [cx, cy, cz, sx, sy, sz]. A plate with two bosses, so section and measure have something to show.
+// Boxes in meters: [cx, cy, cz, sx, sy, sz]. A plate with two bosses, so section has something to show.
 const boxes = [
   [0, 0, 0, 0.2, 0.006, 0.1],
   [-0.06, 0.013, 0, 0.03, 0.02, 0.03],

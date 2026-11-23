@@ -1,9 +1,9 @@
-import { Maximize, Ruler, Scissors } from "lucide-react";
+import { Maximize, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "../ui";
 import { PreviewScene, type Axis } from "./scene";
 
-// 3D preview of a GLB: orbit, fit, section plane and measure distance.
+// 3D preview of a GLB: orbit, fit and section plane.
 export default function Viewer({ url, pngUrl }: { url: string; pngUrl?: string | null }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<PreviewScene | null>(null);
@@ -11,9 +11,6 @@ export default function Viewer({ url, pngUrl }: { url: string; pngUrl?: string |
   const [axis, setAxis] = useState<Axis | null>(null);
   const [at, setAt] = useState(50);
   const [flip, setFlip] = useState(false);
-  const [measuring, setMeasuring] = useState(false);
-  const [measure, setMeasure] = useState<{ mm: number | null; points: number }>({ mm: null, points: 0 });
-  const down = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!host.current) return;
@@ -25,9 +22,6 @@ export default function Viewer({ url, pngUrl }: { url: string; pngUrl?: string |
       return;
     }
     scene.current = s;
-    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-    if (accent) s.accent.set(accent);
-    s.onMeasure = (mm, points) => setMeasure({ mm, points });
     s.load(url).then(
       () => setState("ready"),
       () => setState("error"),
@@ -41,15 +35,6 @@ export default function Viewer({ url, pngUrl }: { url: string; pngUrl?: string |
   useEffect(() => {
     scene.current?.section(axis, at / 100, flip);
   }, [axis, at, flip, state]);
-
-  useEffect(() => {
-    if (!measuring) scene.current?.clearMeasure();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && measuring) setMeasuring(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [measuring]);
 
   if (state === "error")
     return pngUrl ? (
@@ -73,37 +58,12 @@ export default function Viewer({ url, pngUrl }: { url: string; pngUrl?: string |
         data-state={state}
         aria-label="3D view. Drag to turn, scroll or pinch to zoom, right drag to move."
         role="img"
-        onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
-        onPointerUp={(e) => {
-          const d = down.current;
-          down.current = null;
-          if (!measuring || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
-          scene.current?.pick(e.clientX, e.clientY);
-        }}
       >
         {state === "loading" && <div className="viewer-hint">Loading the 3D view</div>}
-        {state === "ready" && measuring && (
-          <div className="viewer-hint" aria-live="polite">
-            {measure.points === 2 && measure.mm != null
-              ? `Distance: ${measure.mm.toFixed(measure.mm < 100 ? 2 : 1)} mm. Click again to start over.`
-              : measure.points === 1
-                ? "Now click the second point."
-                : "Click two points on the part."}
-          </div>
-        )}
       </div>
       <div className="viewer-tools">
         <Button icon={Maximize} onClick={() => scene.current?.fit()} disabled={state !== "ready"}>
           Fit
-        </Button>
-        <Button
-          icon={Ruler}
-          kind={measuring ? "primary" : "secondary"}
-          aria-pressed={measuring}
-          onClick={() => setMeasuring((m) => !m)}
-          disabled={state !== "ready"}
-        >
-          {measuring ? "Stop measuring" : "Measure"}
         </Button>
         <Button
           icon={Scissors}

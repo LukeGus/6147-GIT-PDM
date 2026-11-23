@@ -7,7 +7,7 @@ The portal web app (G6): React, Vite, TypeScript and three.js. Caddy serves it o
 |---|---|
 | `/` | Home: my check outs, recent activity, recently released |
 | `/search?q=` | All search results (the top bar search shows the first 8) |
-| `/files/<id>` | File page: 3D preview (orbit, fit, section, measure) or picture, data card, history with downloads, where used, BOM with CSV export, releases |
+| `/files/<id>` | File page: 3D preview (orbit, fit, section) or picture, data card, history with downloads, where used, BOM with CSV export, releases |
 | `/browse/<folder>` | Vault folders |
 | `/shop` | Released parts by process, shop files, "made it" boxes |
 | `/checkouts` | Who has what, oldest first. Admins can break a check out |

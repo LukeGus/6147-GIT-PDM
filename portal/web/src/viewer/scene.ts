@@ -13,14 +13,9 @@ export class PreviewScene {
   private model: THREE.Object3D | null = null;
   private box = new THREE.Box3();
   private plane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
-  private ray = new THREE.Raycaster();
-  private picks: THREE.Vector3[] = [];
-  private marks = new THREE.Group();
   private frame = 0;
   private resize: ResizeObserver;
   private dirty = true;
-  accent = new THREE.Color("#ffd105");
-  onMeasure: (mm: number | null, points: number) => void = () => {};
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -36,7 +31,6 @@ export class PreviewScene {
     key.position.set(1, 2, 3);
     this.camera.add(key);
     this.scene.add(this.camera);
-    this.scene.add(this.marks);
     this.resize = new ResizeObserver(() => this.fitCanvas());
     this.resize.observe(host);
     this.fitCanvas();
@@ -78,10 +72,6 @@ export class PreviewScene {
     this.fit();
   }
 
-  get size() {
-    return this.box.getSize(new THREE.Vector3());
-  }
-
   fit() {
     if (!this.model) return;
     const size = this.box.getSize(new THREE.Vector3());
@@ -118,50 +108,6 @@ export class PreviewScene {
         mat.needsUpdate = true;
       }
     });
-    this.dirty = true;
-  }
-
-  // Picks a point on the model under the pointer. Two points give a distance.
-  pick(clientX: number, clientY: number) {
-    if (!this.model) return;
-    const r = this.renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-    this.ray.setFromCamera(ndc, this.camera);
-    const hits = this.ray.intersectObject(this.model, true).filter((h) => {
-      const mats = (h.object as THREE.Mesh).material;
-      const planes = (Array.isArray(mats) ? mats[0] : mats)?.clippingPlanes ?? [];
-      return planes.every((p) => p.distanceToPoint(h.point) >= 0);
-    });
-    if (hits.length === 0) return;
-    if (this.picks.length >= 2) this.clearMeasure();
-    this.picks.push(hits[0].point.clone());
-    const dotSize = Math.max(this.size.length() / 150, 1e-4);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(dotSize, 16, 12), new THREE.MeshBasicMaterial({ color: this.accent, depthTest: false }));
-    dot.renderOrder = 10;
-    dot.position.copy(hits[0].point);
-    this.marks.add(dot);
-    if (this.picks.length === 2) {
-      const geo = new THREE.BufferGeometry().setFromPoints(this.picks);
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: this.accent, depthTest: false }));
-      line.renderOrder = 10;
-      this.marks.add(line);
-      // GLB files are in meters.
-      this.onMeasure(this.picks[0].distanceTo(this.picks[1]) * 1000, 2);
-    } else {
-      this.onMeasure(null, 1);
-    }
-    this.dirty = true;
-  }
-
-  clearMeasure() {
-    this.picks = [];
-    for (const c of [...this.marks.children]) {
-      this.marks.remove(c);
-      const m = c as THREE.Mesh;
-      m.geometry?.dispose();
-      (m.material as THREE.Material)?.dispose();
-    }
-    this.onMeasure(null, 0);
     this.dirty = true;
   }
 

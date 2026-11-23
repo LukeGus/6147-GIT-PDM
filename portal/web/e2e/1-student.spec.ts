@@ -51,27 +51,13 @@ test("search with the keyboard opens a part", async ({ page }) => {
   await expect(page.getByText("Try part of a number")).toBeVisible();
 });
 
-test("file page: 3D view with fit, section and measure", async ({ page }) => {
+test("file page: 3D view with fit and section", async ({ page }) => {
   await openFile(page, num("0101"), /Side Plate\.SLDPRT/);
   await expect(page.getByText("Released, rev A")).toBeVisible();
   const viewer = page.locator(".viewer");
   await expect(viewer).toHaveAttribute("data-state", "ready");
   await expect(viewer.locator("canvas")).toBeVisible();
   await page.getByRole("button", { name: "Fit" }).click();
-
-  await page.getByRole("button", { name: "Measure" }).click();
-  await expect(page.getByText("Click two points on the part.")).toBeVisible();
-  const box = (await viewer.boundingBox())!;
-  // The plate fills the middle of the view after Fit. Two points across it.
-  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.5);
-  await expect(page.getByText("Now click the second point.")).toBeVisible();
-  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.52);
-  const text = await page.getByText(/^Distance: [\d.]+ mm/).textContent();
-  const mm = Number(text!.match(/Distance: ([\d.]+)/)![1]);
-  expect(mm).toBeGreaterThan(1);
-  expect(mm).toBeLessThan(250);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Measure" })).toBeVisible();
 
   await page.getByRole("button", { name: "Section" }).click();
   await page.getByRole("combobox", { name: "Cut along axis" }).selectOption("z");
