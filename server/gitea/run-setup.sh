@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Installs PostgreSQL, Gitea and Caddy in the container. Run from your PC: bash server/gitea/run-setup.sh
+# Safe to run again. Makes any missing passwords and keys in the secrets file first.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../scripts/lib.sh"
+pdm_load_config
+
+KEYS=(CT_IP GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION CADDY_GPG_FINGERPRINT
+    POSTGRES_MAJOR POSTGRES_PORT GITEA_USER GITEA_DATA_DIR GITEA_CONFIG_DIR GITEA_LFS_DIR GITEA_INTERNAL_PORT
+    GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER VAULT_BRANCH
+    WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
+    PG_MAX_CONNECTIONS)
+pdm_require CT_ID CT_ADMIN_USER "${KEYS[@]}"
+
+pdm_ensure_secret GITEA_DB_PASSWORD
+pdm_ensure_secret PORTAL_DB_PASSWORD
+pdm_ensure_secret GITEA_SECRET_KEY long
+pdm_ensure_secret GITEA_INTERNAL_TOKEN long
+pdm_ensure_secret GITEA_LFS_JWT_SECRET jwt
+pdm_ensure_secret GITEA_OAUTH2_JWT_SECRET jwt
+for s in GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET GITEA_OAUTH2_JWT_SECRET; do
+    printf -v "$s" '%s' "$(pdm_secret "$s")"
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+chmod 700 "$work"
+cp "$here/setup.sh" "$here/app.ini.template" "$here/Caddyfile.template" "$here/gitea.service.template" \
+    "$here/postgres.conf.template" "$work/"
+pdm_write_env "$work/env.sh" "${KEYS[@]}" GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY \
+    GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET GITEA_OAUTH2_JWT_SECRET
+
+pdm_log "Running server/gitea/setup.sh in CT $CT_ID ($CT_IP)"
+pdm_ct_run_dir "$work" setup.sh

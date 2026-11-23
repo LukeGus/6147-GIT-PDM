@@ -1,0 +1,25 @@
+# Caddy for the 6147 PDM. Made from server/gitea/Caddyfile.template by setup.sh. Do not edit in the container.
+# HTTP only for now. TLS comes with internet access (see docs/DESIGN.md, Later).
+{
+	auto_https off
+	admin localhost:2019
+	servers {
+		# No body or write timeouts, so big LFS uploads and downloads can take as long as they need.
+		timeouts {
+			read_header 1m
+			idle 5m
+		}
+	}
+}
+
+# Gitea. No request body limit.
+http://:{{GITEA_PUBLIC_PORT}} {
+	reverse_proxy 127.0.0.1:{{GITEA_INTERNAL_PORT}} {
+		flush_interval -1
+	}
+}
+
+# Portal web app and API (G5 replaces this).
+http://:{{PORTAL_PUBLIC_PORT}} {
+	respond "The 6147 PDM portal is not set up yet." 503
+}

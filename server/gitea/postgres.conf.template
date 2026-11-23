@@ -1,0 +1,9 @@
+# PostgreSQL settings for the 6147 PDM. Made from server/gitea/postgres.conf.template by setup.sh.
+listen_addresses = 'localhost'
+port = {{POSTGRES_PORT}}
+password_encryption = scram-sha-256
+max_connections = {{PG_MAX_CONNECTIONS}}
+shared_buffers = {{PG_SHARED_BUFFERS_MB}}MB
+effective_cache_size = {{PG_EFFECTIVE_CACHE_MB}}MB
+work_mem = {{PG_WORK_MEM_MB}}MB
+maintenance_work_mem = {{PG_MAINT_WORK_MEM_MB}}MB

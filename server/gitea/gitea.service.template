@@ -1,0 +1,22 @@
+# Made from server/gitea/gitea.service.template by setup.sh.
+[Unit]
+Description=Gitea for the 6147 PDM
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User={{GITEA_USER}}
+Group={{GITEA_USER}}
+WorkingDirectory={{GITEA_DATA_DIR}}/
+ExecStart=/usr/local/bin/gitea web --config {{GITEA_CONFIG_DIR}}/app.ini
+Restart=always
+RestartSec=2s
+Environment=USER={{GITEA_USER}} HOME=/home/{{GITEA_USER}} GITEA_WORK_DIR={{GITEA_DATA_DIR}}
+LimitNOFILE=524288:524288
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

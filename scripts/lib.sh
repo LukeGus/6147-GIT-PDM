@@ -7,7 +7,8 @@ PDM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PDM_EXAMPLE_CONFIG="$PDM_ROOT/config/example.env"
 PDM_INT_KEYS=(TEAM_NUMBER SEASON CT_ID CT_CIDR CT_CORES CT_MEMORY_MB CT_SWAP_MB CT_DISK_GB
     CT_DISK_GB_LATER CT_UNPRIVILEGED CT_NESTING CT_ONBOOT SSH_PORT GITEA_PUBLIC_PORT
-    GITEA_INTERNAL_PORT PORTAL_PUBLIC_PORT PORTAL_INTERNAL_PORT POSTGRES_PORT)
+    GITEA_INTERNAL_PORT PORTAL_PUBLIC_PORT PORTAL_INTERNAL_PORT POSTGRES_PORT POSTGRES_MAJOR LFS_TEST_SIZE_MB
+    PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB PG_MAX_CONNECTIONS)
 PDM_IP_KEYS=(CT_IP CT_GATEWAY)
 PDM_URL_KEYS=(GITEA_URL PORTAL_URL ADDIN_UPDATE_URL)
 
@@ -169,6 +170,46 @@ pdm_secret() {
     printf '%s' "$val"
 }
 
+# Saves secret NAME (replaces its line or adds one). Never prints the value.
+pdm_set_secret() {
+    local name="$1" value="$2" file tmp line found=0
+    [[ "$name" =~ ^[A-Z][A-Z0-9_]*$ ]] || pdm_die "Bad secret name: $name"
+    [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]] || pdm_die "Secret $name cannot contain a line break"
+    file="$(pdm_secrets_file)"
+    mkdir -p "$(dirname "$file")"
+    tmp="$file.tmp.$$"
+    : > "$tmp"
+    if [[ -f "$file" ]]; then
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            line="${line%$'\r'}"
+            if ((found == 0)) && [[ "$line" == "$name="* ]]; then line="$name=$value"; found=1; fi
+            printf '%s\r\n' "$line" >> "$tmp"
+        done < "$file"
+    fi
+    ((found)) || printf '%s=%s\r\n' "$name" "$value" >> "$tmp"
+    mv -f "$tmp" "$file"
+}
+
+# Random string of letters and digits, default 32 long.
+pdm_random() {
+    local n="${1:-32}" out=""
+    while ((${#out} < n)); do out+="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9')"; done
+    printf '%s' "${out:0:n}"
+}
+
+# Makes a random value for secret NAME if it is empty. Kind: password (32 letters and digits), long (64) or jwt.
+pdm_ensure_secret() {
+    local name="$1" kind="${2:-password}" val
+    if (pdm_secret "$name") >/dev/null 2>&1; then return 0; fi
+    case "$kind" in
+        jwt) val="$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\r\n')" ;;
+        long) val="$(pdm_random 64)" ;;
+        *) val="$(pdm_random 32)" ;;
+    esac
+    pdm_set_secret "$name" "$val"
+    pdm_log "Made a new value for secret $name. Copy it to your password manager."
+}
+
 # Quotes each argument so it survives being sent as one SSH command line.
 pdm_quote() { local out="" a; for a in "$@"; do out+="$(printf '%q' "$a") "; done; printf '%s' "${out% }"; }
 
@@ -181,4 +222,21 @@ pdm_ssh_hera() {
 pdm_ssh_ct() {
     pdm_require CT_IP CT_ADMIN_USER
     ssh -o BatchMode=yes -o ConnectTimeout=10 "${PDM_CT_USER:-$CT_ADMIN_USER}@$CT_IP" "$@"
+}
+
+# Copies folder DIR into a fresh root-only temp folder in the container, runs SCRIPT there as root, then deletes it.
+# Use it to send files with secrets: nothing secret goes on a command line.
+pdm_ct_run_dir() {
+    local dir="$1" script="$2"
+    shift 2
+    tar -C "$dir" --owner=0 --group=0 -cf - . | PDM_CT_USER="$CT_ADMIN_USER" pdm_ssh_ct \
+        "sudo bash -c $(pdm_quote 'umask 077; d=$(mktemp -d /root/pdm-run.XXXXXX); trap "rm -rf \"$d\"" EXIT; tar --no-same-owner --no-same-permissions -xf - -C "$d" && cd "$d" && bash "./$0" "$@"' "$script" "$@")"
+}
+
+# Writes KEY=value lines (bash quoted) for the named variables, for sending with pdm_ct_run_dir.
+pdm_write_env() {
+    local file="$1" key
+    shift
+    : > "$file"
+    for key in "$@"; do printf '%s=%q\n' "$key" "${!key}" >> "$file"; done
 }

@@ -1,0 +1,89 @@
+; Gitea config for the 6147 PDM. Made from server/gitea/app.ini.template by setup.sh. Do not edit in the container.
+APP_NAME = 6147 PDM
+RUN_USER = {{GITEA_USER}}
+RUN_MODE = prod
+WORK_PATH = {{GITEA_DATA_DIR}}
+
+[server]
+PROTOCOL = http
+DOMAIN = {{CT_IP}}
+HTTP_ADDR = 127.0.0.1
+HTTP_PORT = {{GITEA_INTERNAL_PORT}}
+ROOT_URL = {{GITEA_URL}}
+APP_DATA_PATH = {{GITEA_DATA_DIR}}/data
+DISABLE_SSH = true
+START_SSH_SERVER = false
+OFFLINE_MODE = true
+LANDING_PAGE = login
+LFS_START_SERVER = true
+LFS_JWT_SECRET = {{GITEA_LFS_JWT_SECRET}}
+; Big pushes on slow links must finish inside this
+LFS_HTTP_AUTH_EXPIRY = 24h
+LFS_MAX_FILE_SIZE = 0
+LFS_MAX_BATCH_SIZE = 0
+LFS_LOCKS_PAGING_NUM = 100
+
+[lfs]
+STORAGE_TYPE = local
+PATH = {{GITEA_LFS_DIR}}
+
+[database]
+DB_TYPE = postgres
+HOST = 127.0.0.1:{{POSTGRES_PORT}}
+NAME = {{GITEA_DB_NAME}}
+USER = {{GITEA_DB_USER}}
+PASSWD = {{GITEA_DB_PASSWORD}}
+SSL_MODE = disable
+LOG_SQL = false
+
+[repository]
+ROOT = {{GITEA_DATA_DIR}}/data/gitea-repositories
+DEFAULT_PRIVATE = private
+DEFAULT_BRANCH = {{VAULT_BRANCH}}
+ENABLE_PUSH_CREATE_USER = false
+ENABLE_PUSH_CREATE_ORG = false
+
+[security]
+INSTALL_LOCK = true
+SECRET_KEY = {{GITEA_SECRET_KEY}}
+INTERNAL_TOKEN = {{GITEA_INTERNAL_TOKEN}}
+; Admins may add server hooks. The PDM hook is installed by server/hooks/install-hook.sh.
+DISABLE_GIT_HOOKS = false
+; Webhooks may only call the portal API
+EGRESS_MODE = strict
+ALLOWED_HOST_LIST = {{WEBHOOK_ALLOWED_HOSTS}}
+
+[service]
+DISABLE_REGISTRATION = true
+SHOW_REGISTRATION_BUTTON = false
+REQUIRE_SIGNIN_VIEW = true
+DEFAULT_ALLOW_CREATE_ORGANIZATION = false
+DEFAULT_KEEP_EMAIL_PRIVATE = true
+ENABLE_NOTIFY_MAIL = false
+
+[openid]
+ENABLE_OPENID_SIGNIN = false
+ENABLE_OPENID_SIGNUP = false
+
+[oauth2]
+ENABLED = true
+JWT_SECRET = {{GITEA_OAUTH2_JWT_SECRET}}
+
+[mailer]
+ENABLED = false
+
+[git.timeout]
+DEFAULT = 3600
+MIGRATE = 3600
+MIRROR = 3600
+CLONE = 3600
+PULL = 3600
+GC = 600
+
+[cron.update_checker]
+ENABLED = false
+
+[log]
+MODE = console
+LEVEL = Info
+ROOT_PATH = {{GITEA_DATA_DIR}}/log
