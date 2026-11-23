@@ -1,0 +1,108 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace Pdm.Portal.Data;
+
+public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(options)
+{
+    public DbSet<IndexedCommit> Commits => Set<IndexedCommit>();
+    public DbSet<PdmFile> Files => Set<PdmFile>();
+    public DbSet<FileVersion> Versions => Set<FileVersion>();
+    public DbSet<FileReference> References => Set<FileReference>();
+    public DbSet<RepoSettings> Settings => Set<RepoSettings>();
+    public DbSet<NumberCounter> NumberCounters => Set<NumberCounter>();
+    public DbSet<NumberReservation> Reservations => Set<NumberReservation>();
+    public DbSet<LockMirror> Locks => Set<LockMirror>();
+    public DbSet<Release> Releases => Set<Release>();
+    public DbSet<ShopFile> ShopFiles => Set<ShopFile>();
+    public DbSet<StoredBlob> Blobs => Set<StoredBlob>();
+    public DbSet<Activity> Activities => Set<Activity>();
+    public DbSet<IndexState> IndexStates => Set<IndexState>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<IndexedCommit>(e =>
+        {
+            e.ToTable("commits");
+            e.HasIndex(x => new { x.Repo, x.Sha }).IsUnique();
+            e.HasIndex(x => new { x.Repo, x.Seq }).IsUnique();
+        });
+
+        b.Entity<PdmFile>(e =>
+        {
+            e.ToTable("files");
+            e.Property(x => x.Properties).HasColumnType("jsonb");
+            e.HasGeneratedTsVectorColumn(x => x.SearchVector, "simple", x => new { x.SearchText })
+                .HasIndex(x => x.SearchVector).HasMethod("GIN");
+            e.HasIndex(x => new { x.Repo, x.Path });
+            e.HasIndex(x => x.Number);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.HasMany(x => x.Versions).WithOne(x => x.File).HasForeignKey(x => x.FileId);
+            e.HasOne(x => x.DeletedCommit).WithMany().HasForeignKey(x => x.DeletedCommitId);
+        });
+
+        b.Entity<FileVersion>(e =>
+        {
+            e.ToTable("file_versions");
+            e.Property(x => x.Meta).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.Repo, x.Seq });
+            e.HasIndex(x => new { x.FileId, x.Seq });
+            e.HasIndex(x => x.LfsOid);
+            e.HasOne(x => x.Commit).WithMany().HasForeignKey(x => x.CommitId);
+            e.HasMany(x => x.References).WithOne(x => x.Version).HasForeignKey(x => x.VersionId);
+        });
+
+        b.Entity<FileReference>(e =>
+        {
+            e.ToTable("file_references");
+            e.HasIndex(x => x.ChildPath);
+        });
+
+        b.Entity<RepoSettings>(e =>
+        {
+            e.ToTable("repo_settings");
+            e.Property(x => x.Json).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.Repo, x.Seq });
+        });
+
+        b.Entity<NumberCounter>(e => e.ToTable("number_counters").HasKey(x => new { x.Season, x.Subsystem }));
+
+        b.Entity<NumberReservation>(e =>
+        {
+            e.ToTable("number_reservations");
+            // A number is taken once while its reservation is active.
+            e.HasIndex(x => x.Number).IsUnique().HasFilter("released_at IS NULL");
+            e.HasIndex(x => new { x.Season, x.Subsystem });
+            e.HasIndex(x => x.ReservedBy);
+        });
+
+        b.Entity<LockMirror>(e =>
+        {
+            e.ToTable("locks");
+            e.HasKey(x => new { x.Repo, x.LockId });
+            e.HasIndex(x => new { x.Repo, x.Path });
+        });
+
+        b.Entity<Release>(e =>
+        {
+            e.ToTable("releases");
+            e.HasIndex(x => new { x.Repo, x.Number, x.Revision }).IsUnique();
+            e.HasIndex(x => x.FileId);
+            e.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.ShopFiles).WithOne(x => x.Release).HasForeignKey(x => x.ReleaseId);
+        });
+
+        b.Entity<ShopFile>(e => e.ToTable("shop_files").HasIndex(x => new { x.ReleaseId, x.Name }).IsUnique());
+        b.Entity<StoredBlob>(e => e.ToTable("blobs").HasKey(x => new { x.Oid, x.Name }));
+        b.Entity<Activity>(e => e.ToTable("activity").HasIndex(x => x.Time));
+        b.Entity<IndexState>(e => e.ToTable("index_state").HasKey(x => x.Repo));
+    }
+}
+
+// Used by "dotnet ef migrations add". The connection string is not used to make migrations.
+public sealed class PortalDbFactory : IDesignTimeDbContextFactory<PortalDb>
+{
+    public PortalDb CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<PortalDb>()
+            .UseNpgsql("Host=localhost;Database=design").UseSnakeCaseNamingConvention().Options);
+}

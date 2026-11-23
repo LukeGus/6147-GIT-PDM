@@ -1,0 +1,23 @@
+# Made from portal/api/deploy/portal.service.template by deploy.sh.
+[Unit]
+Description=6147 PDM portal API
+After=network.target postgresql.service gitea.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User={{PORTAL_USER}}
+Group={{PORTAL_USER}}
+WorkingDirectory={{PORTAL_DIR}}/current
+ExecStart={{PORTAL_DIR}}/current/Pdm.Portal
+EnvironmentFile={{PORTAL_CONFIG_DIR}}/portal.env
+Environment=ASPNETCORE_URLS=http://127.0.0.1:{{PORTAL_INTERNAL_PORT}} HOME={{PORTAL_DATA_DIR}} DOTNET_NOLOGO=1
+Restart=always
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

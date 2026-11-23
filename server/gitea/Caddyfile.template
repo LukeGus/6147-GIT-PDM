@@ -19,7 +19,18 @@ http://:{{GITEA_PUBLIC_PORT}} {
 	}
 }
 
-# Portal web app and API (G5 replaces this).
+# Portal. /api goes to the portal API. The web app comes in G6.
 http://:{{PORTAL_PUBLIC_PORT}} {
-	respond "The 6147 PDM portal is not set up yet." 503
+	handle /api/* {
+		request_body {
+			max_size {{PORTAL_MAX_SHOP_FILE_MB}}MB
+		}
+		# No buffering, so live events (Server-Sent Events) arrive at once.
+		reverse_proxy 127.0.0.1:{{PORTAL_INTERNAL_PORT}} {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "The 6147 PDM portal web app is not set up yet. The API is at /api." 503
+	}
 }

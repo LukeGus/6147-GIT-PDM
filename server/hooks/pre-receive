@@ -3,7 +3,7 @@
 # Refuses a push that changes:
 #   a) a file checked out (LFS locked) by someone else
 #   b) anything in the Archive folder (only the admin account with push option pdm-archive may)
-#   c) a Released file (asks the portal, comes in G5)
+#   c) a Released file, or one being revised by someone else (asks the portal)
 # Settings come from pdm-hook.env next to app.ini. Messages are shown to the student, so keep them plain.
 set -uo pipefail
 
@@ -20,6 +20,7 @@ bot_token="${cfg[BOT_TOKEN]:-}"
 archive="${cfg[ARCHIVE_DIR]:-Archive}"
 admin_user="${cfg[ADMIN_USER]:-}"
 portal_url="${cfg[PORTAL_HOOK_URL]:-}"
+hook_secret="${cfg[HOOK_SECRET]:-}"
 
 say() { printf '%s\n' "$*" >&2; }
 stop() {
@@ -108,12 +109,26 @@ for p in "${!changed[@]}"; do
     fi
 done
 
-# c) Released files.
-# G5: send the changed paths to the portal (PORTAL_HOOK_URL, GET /api/hooks/check with HOOK_SHARED_SECRET)
-# and refuse Released files unless the push has the pdm-revise option from the person who revised it.
-# Until the portal exists, PORTAL_HOOK_URL is empty and this check lets everything through.
+# c) Released files. The portal knows which files are released or being revised.
 if [[ -n "$portal_url" ]]; then
-    broken "the release check is not built yet"
+    [[ -n "$hook_secret" ]] || broken "hook settings are missing"
+    opts=()
+    for ((i = 0; i < ${GIT_PUSH_OPTION_COUNT:-0}; i++)); do
+        var="GIT_PUSH_OPTION_$i"
+        opts+=("${!var:-}")
+    done
+    optjson="$(jq -n '$ARGS.positional' --args "${opts[@]}")" || broken "could not build the release check"
+    req="$(jq -n --arg repo "$repo" --arg pusher "$pusher" --argjson opts "$optjson" \
+        '{repo: $repo, pusher: $pusher, options: $opts, paths: $ARGS.positional}' --args "${!changed[@]}")" ||
+        broken "could not build the release check"
+    # The secret goes in through a config on a pipe, so it never shows in the process list.
+    answer="$(curl -fsS --max-time 20 -K <(printf 'header = "X-Pdm-Hook-Secret: %s"\n' "$hook_secret") \
+        -H "Content-Type: application/json" --data-binary @- "$portal_url" <<< "$req" 2>/dev/null)" ||
+        broken "could not ask the portal which files are released"
+    jq -e 'has("ok")' >/dev/null 2>&1 <<< "$answer" || broken "bad answer from the portal"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && problems+=("$line")
+    done < <(jq -r '.problems[]?' <<< "$answer")
 fi
 
 if ((${#problems[@]} > 0)); then
