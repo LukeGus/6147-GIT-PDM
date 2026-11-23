@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "path": "2027 Robot/DT Drivetrain/6147-27-DT-0100 Drivetrain.sldasm",
+  "path": "2027/Robot/DT Drivetrain/6147-27-DT-0100 Drivetrain.sldasm",
   "number": "6147-27-DT-0100",
   "kind": "assembly",
   "swVersion": 2026,
@@ -16,12 +16,12 @@
   ],
   "references": [
     {
-      "path": "2027 Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
+      "path": "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
       "configuration": "Default",
       "quantity": 0
     },
     {
-      "path": "01 Library/Hardware/10-32 x 0.5 SHCS.SLDPRT",
+      "path": "Library/Hardware/10-32 x 0.5 SHCS.SLDPRT",
       "configuration": "Default",
       "quantity": 16
     }

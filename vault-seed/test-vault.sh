@@ -29,7 +29,7 @@ as_admin() { gitea_git "$ADMIN" "$ADMIN_TOKEN" -c core.safecrlf=false "$@"; }
 as_a() { gitea_git "$A" "$A_PASS" -c core.safecrlf=false "$@"; }
 LOWER="bracket copy.sldprt"
 UPPER="Bracket.SLDPRT"
-SUB="$SEASON Robot/DT Drivetrain"
+SUB="$SEASON/Robot/DT Drivetrain"
 
 # Read-only as Windows sees it (the R attribute). Falls back to the write bit elsewhere.
 is_readonly() {
@@ -53,19 +53,19 @@ ok "test repo made, with the PDM hook"
 
 echo "== push-seed.sh"
 out="$(bash "$here/push-seed.sh" "$SEED_TEST_REPO" 2>&1)"
-if grep -q '^Pushed ' <<< "$out"; then ok "first run pushes the seed ($(grep -c '^Adding: ' <<< "$out") files, Archive included)"; else fail "first run: $out"; fi
+if grep -q '^Pushed ' <<< "$out"; then ok "first run pushes the seed ($(grep -c "^Adding: " <<< "$out") files)"; else fail "first run: $out"; fi
 out="$(bash "$here/push-seed.sh" "$SEED_TEST_REPO" 2>&1)"
 check "second run adds nothing" grep -q '^Nothing to add' <<< "$out"
 
 cd "$work" || exit 1
 as_admin clone -q "$remote" edit 2>/dev/null
 echo "Changed on the server by an admin." > edit/README.txt
-as_admin -C edit rm -q -- "Offseason/README.txt"
+as_admin -C edit rm -q -- "$SEASON/Offseason/README.txt"
 as_admin -C edit commit -qam "Change README, remove Offseason"
 as_admin -C edit push -q origin "HEAD:$VAULT_BRANCH" 2>/dev/null || fail "could not push the edit"
 out="$(bash "$here/push-seed.sh" "$SEED_TEST_REPO" 2>&1)"
 check "third run keeps the changed README.txt" grep -qx 'Kept as is (different from the seed): README.txt' <<< "$out"
-check "third run adds back only Offseason/README.txt" test "$(grep '^Adding: ' <<< "$out")" = "Adding: Offseason/README.txt"
+check "third run adds back only $SEASON/Offseason/README.txt" test "$(grep '^Adding: ' <<< "$out")" = "Adding: $SEASON/Offseason/README.txt"
 as_admin -C edit pull -q --rebase origin "$VAULT_BRANCH" 2>/dev/null
 check "the server still has the admin's README.txt" grep -qx 'Changed on the server by an admin.' edit/README.txt
 
@@ -132,6 +132,8 @@ if GIT_LFS_SKIP_SMUDGE=1 as_admin clone -q "${GITEA_URL}$GITEA_ORG/$VAULT_REPO.g
         [[ -n "${have[${rel,,}]:-}" ]] || missing+=" '$rel'"
     done < <(find "$work/seed" -type f -print0)
     if [[ -z "$missing" ]]; then ok "the vault has every seed file"; else fail "the vault is missing:$missing"; fi
+    old="$(as_admin -C vault ls-files | grep -E "^(00 Templates|01 Library|02 Field and KoP|$SEASON Robot|Prototypes|Offseason)/" | head -3)"
+    if [[ -z "$old" ]]; then ok "no folders from the old layout are left"; else fail "old layout files left: $old"; fi
     bad=""
     for e in sldprt SLDPRT sldasm SLDASM slddrw SLDDRW step STEP stl pdf; do
         got="$(git -C vault -c core.ignorecase=false check-attr filter lockable -- "x/Part.$e" | awk -F': ' '{printf "%s ", $3}')"

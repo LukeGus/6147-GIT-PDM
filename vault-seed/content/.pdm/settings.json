@@ -5,9 +5,9 @@
   "season": 2027,
   "swVersion": 2026,
   "subsystems": [
-    { "code": "RB", "name": "Robot", "folder": "@SEASON@ Robot/000 Robot" },
-    { "code": "DT", "name": "Drivetrain", "folder": "@SEASON@ Robot/DT Drivetrain" },
-    { "code": "IN", "name": "Intake", "folder": "@SEASON@ Robot/IN Intake" }
+    { "code": "RB", "name": "Robot", "folder": "@SEASON@/Robot/000 Robot" },
+    { "code": "DT", "name": "Drivetrain", "folder": "@SEASON@/Robot/DT Drivetrain" },
+    { "code": "IN", "name": "Intake", "folder": "@SEASON@/Robot/IN Intake" }
   ],
   "numbering": {
     "format": "{team}-{yy}-{sub}-{seq4}",

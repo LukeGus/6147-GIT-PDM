@@ -5,7 +5,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/lib.sh"
 pdm_load_config
-pdm_require AJV_CLI_VERSION SEASON ARCHIVE_DIR
+pdm_require AJV_CLI_VERSION SEASON
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -20,7 +20,7 @@ EXTS=(sldprt sldasm slddrw slddrt drwdot prtdot asmdot sldmat sldlfp step stp ig
 
 echo "== Render"
 if bash "$here/render.sh" "$seed"; then ok "seed renders with config values"; else fail "seed renders"; echo "$fails check(s) failed"; exit 1; fi
-check "folder '$SEASON Robot' exists" test -d "$seed/$SEASON Robot"
+check "folder '$SEASON' exists" test -d "$seed/$SEASON"
 
 echo "== JSON Schemas (ajv-cli $AJV_CLI_VERSION, draft 2020-12)"
 # strictRequired is an ajv lint that does not allow "required" inside if, then and not, so it is off.
@@ -43,7 +43,7 @@ bad_settings() {
 bad_settings "list property without a list" '(.properties[] | select(.type == "list")) |= del(.list)'
 bad_settings "text property with a list" '(.properties[] | select(.name == "Notes")) += {list: "Vendor"}'
 bad_settings "three letter subsystem code" '.subsystems[0].code = "DTX"'
-bad_settings "folder with a backslash" '.subsystems[0].folder = "2027 Robot\\DT Drivetrain"'
+bad_settings "folder with a backslash" '.subsystems[0].folder = "2027\\Robot\\DT Drivetrain"'
 bad_settings "no Vendor list" 'del(.lists.Vendor)'
 bad_settings "duplicate list value" '.lists.Process += ["Lathe"]'
 bad_settings "unknown key" '.colour = "blue"'
@@ -73,8 +73,8 @@ while IFS= read -r -d '' d; do
     if [[ ! -f "$r" ]] || [[ "$(wc -l < "$r")" -ne 1 ]] || [[ -z "$(tr -d '[:space:]' < "$r")" ]]; then bad+=" '${rel:-.}'"; fi
 done < <(find "$seed" -type d -print0)
 if [[ -z "$bad" ]]; then ok "every folder has a one-line README.txt"; else fail "folders without a one-line README.txt:$bad"; fi
-for d in "00 Templates" "01 Library/COTS" "01 Library/Hardware" "01 Library/Electronics" "02 Field and KoP" \
-    "$SEASON Robot/000 Robot" Prototypes Offseason "$ARCHIVE_DIR" .pdm/meta .pdm/schema; do
+for d in Library/COTS Library/Hardware Library/Electronics "$SEASON/Field" "$SEASON/KoP" \
+    "$SEASON/Robot/000 Robot" "$SEASON/Offseason" .pdm/meta .pdm/schema; do
     check "folder $d exists" test -d "$seed/$d"
 done
 if grep -rlF -e $'\xe2\x80\x93' -e $'\xe2\x80\x94' "$seed" "$here" >/dev/null 2>&1; then fail "an em or en dash is in the seed"; else ok "no em or en dash in the seed"; fi
@@ -95,7 +95,7 @@ done
 if [[ -z "$bad" ]]; then ok "all ${#EXTS[@]} CAD types are LFS, binary and lockable in lower, UPPER and Mixed case"; else fail "wrong attributes:$bad"; fi
 n="$(grep -c 'filter=lfs' "$r/.gitattributes")"
 check "exactly ${#EXTS[@]} LFS patterns ($n found)" test "$n" -eq "${#EXTS[@]}"
-for name in ".pdm/settings.json" ".pdm/meta/$SEASON Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json" "README.txt"; do
+for name in ".pdm/settings.json" ".pdm/meta/$SEASON/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json" "README.txt"; do
     got="$(attr filter lockable text -- "$name" | awk -F': ' '{printf "%s ", $3}')"
     if [[ "$got" == "unspecified unspecified "* && "$got" != *"unset "* ]]; then ok "$name is plain text, not LFS"; else fail "$name attributes: $got"; fi
 done
