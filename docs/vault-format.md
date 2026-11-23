@@ -50,16 +50,19 @@ After that the files stay read-only through `git lfs pull`, Get latest, lock and
 ## Folders
 
 ```
-00 Templates\
-01 Library\COTS\  Hardware\  Electronics\
-02 Field and KoP\
-2027 Robot\000 Robot\  DT Drivetrain\  IN Intake\
-Prototypes\
-Offseason\
-Archive\          read-only (server hook)
+Library\
+  COTS\  Hardware\  Electronics\
+2027\
+  Field\
+  KoP\
+  Robot\
+    000 Robot\  DT Drivetrain\  IN Intake\
+  Offseason\
 ```
 
-The season folder comes from `SEASON` in config. Subsystem folders are placeholders until G10.
+One shared `Library` for parts every season uses, and one folder per season. The season folder name comes from `SEASON` in config. Subsystem folders are placeholders until G10. No Templates, Prototypes or Archive folder for now; G10 adds Templates. The server hook still treats `Archive/` as read-only if it is ever added.
+
+The first G4 push used an older layout (`00 Templates`, `01 Library`, `02 Field and KoP`, `2027 Robot`, `Prototypes`, `Offseason`, `Archive`). `vault-seed/migrate-per-year.sh` moved the vault to this one. It only removes the old README.txt files and stops if anything else is in those folders.
 
 ## .pdm/settings.json
 
@@ -114,12 +117,12 @@ The add-in and portal also check these, and so does `vault-seed/test-seed.sh`:
 
 One JSON file per part, assembly and drawing, at `.pdm/meta/<vault path>.json`. Written by the add-in at every check-in, never by hand. Checked against `meta.schema.json`.
 
-Example: `.pdm/meta/2027 Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`
+Example: `.pdm/meta/2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`
 
 ```json
 {
   "schemaVersion": 1,
-  "path": "2027 Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
+  "path": "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
   "number": "6147-27-DT-0104",
   "kind": "part",
   "swVersion": 2026,

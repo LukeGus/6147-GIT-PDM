@@ -260,20 +260,19 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
   .gitattributes              CAD types: LFS + lockable (any letter case)
   .pdm\                       settings.json (subsystems, numbering, properties, required fields)
                               meta\ (one small JSON per CAD file: properties, references, SW version)
-  00 Templates                part, assembly, drawing templates, sheet formats, materials
-  01 Library
+  Library                     parts every season can use
     COTS                      REV, WCP, AndyMark, CTRE, Thrifty, Swyft, ... (vendor folders)
     Hardware                  screws, nuts, bearings, rivets
     Electronics               motors, controllers, PDH, roboRIO, radio
-  02 Field and KoP            game field and Kit of Parts for this season
-  2027 Robot
-    000 Robot                 top-level robot assembly
-    DT Drivetrain
-    IN Intake
-    ...                       one folder per subsystem (codes from you in G10)
-    Prototypes
-  Offseason
-  Archive                     past seasons, read-only (enforced by the server hook)</pre>
+  2027                        one folder per season
+    Field                     game field and field elements
+    KoP                       Kit of Parts
+    Robot
+      000 Robot               top-level robot assembly
+      DT Drivetrain
+      IN Intake
+      ...                     one folder per subsystem (codes from you in G10)
+    Offseason                 offseason projects after that season</pre>
   </div>
 
   <div class="gsec">
@@ -490,7 +489,7 @@ Test with me in my SOLIDWORKS: setup, check out, edit, check in, get latest afte
 5. Where used and BOM panels from the portal, with clickable rows that open the file.
 6. Release and revise: anyone on the team, with a comment. Release checks required fields, writes Revision and State properties, makes the shop package (drawing to PDF; DXF of flat patterns or a chosen face for the router and laser; STEP; STL for 3D prints, based on Process), checks in with the release option, calls the portal, and uploads the package. Revise asks for a reason and sends the revise push option.
 7. Copy design: copy an assembly and chosen children with new numbers into another folder, references repointed.
-8. Library browser: browse 01 Library with previews, drag or click to insert into the open assembly.
+8. Library browser: browse Library with previews, drag or click to insert into the open assembly.
 9. Delete and restore: delete through the add-in (refuses if used by an assembly unless confirmed); restore from history.
 10. Notifications in the task pane: a file you have open was changed on the server; someone has had your subsystem's assembly checked out for 3 days.
 Tests for each feature in Pdm.Tests where it doesn't need SOLIDWORKS, and a short test script I can follow for the rest.` },
@@ -506,10 +505,10 @@ Tests for each feature in Pdm.Tests where it doesn't need SOLIDWORKS, and a shor
  { id:"G10", t:"Templates, properties and subsystems", m:"opus", plan:true, you:true, dep:"G8", p:String.raw`Make new files come out right without students knowing anything.
 1. Ask me for: subsystem names and 2-letter codes (suggest the FRC set: DT drivetrain, IN intake, SH shooter, EL elevator, AR arm, CL climber, EE electrical, FR frame, PR prototypes), the season year (2027 unless I say otherwise). Update .pdm/settings.json and the portal.
 2. Properties: Number, Description, Material, Designer, Subsystem, Process (CNC router, 3D print, lathe, mill, laser, hand made, COTS), Vendor, Vendor PN, Finish, Revision, State, Notes. Mark which are required at check-in and at release.
-3. Templates: part, assembly, drawing plus sheet format (ANSI, inches, title block with number, description, material, revision, designer, date, scale), all linked to the properties. IPS units, a small team material list (6061-T6, 7075-T6, polycarbonate, HDPE, PLA, PETG, nylon) in a custom material database. Build them in my SOLIDWORKS with me (give short click lists where the API can't do it), check them into 00 Templates and release them.
+3. Templates: part, assembly, drawing plus sheet format (ANSI, inches, title block with number, description, material, revision, designer, date, scale), all linked to the properties. IPS units, a small team material list (6061-T6, 7075-T6, polycarbonate, HDPE, PLA, PETG, nylon) in a custom material database. Build them in my SOLIDWORKS with me (give short click lists where the API can't do it), check them into a Templates folder (add it to the vault seed) and release them.
 4. A BOM table template that shows Number, Description, Qty, Process, Vendor, Vendor PN.
 5. Test in my SOLIDWORKS: New part from the 6147 tab, data card filled, drawing made, released to A, title block shows A, shop package on the portal.` },
- { id:"G11", t:"Parts library: COTS, hardware, field and KoP", m:"sonnet", plan:false, you:true, dep:"G10", p:String.raw`Fill 01 Library and 02 Field and KoP so students stop downloading the same motor ten times.
+ { id:"G11", t:"Parts library: COTS, hardware, field and KoP", m:"sonnet", plan:false, you:true, dep:"G10", p:String.raw`Fill Library and the season's Field and KoP folders so students stop downloading the same motor ten times.
 1. Research where FRC teams get vendor CAD in 2026: REV, WCP, AndyMark, CTRE, Thrifty Bot, Swyft, VEXpro and others. Prefer official vendor downloads. Check each license allows team use.
 2. Ask me which swerve modules, gearboxes and motors we actually own.
 3. scripts/Update-Library.ps1 (uses pdm.exe and SOLIDWORKS through the API): downloads a curated list (data in vault-seed/library.json) into a staging folder outside the vault, converts STEP to SOLIDWORKS files, names them by vendor and part, fills Vendor, Vendor PN, Description and Process=COTS, adds them with library numbers, checks in and releases them. Logs anything skipped. Keep sizes sane.

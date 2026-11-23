@@ -50,25 +50,26 @@ C:\6147 Vault                 (repo frc6147/vault)
     settings.json             subsystems, numbering, properties, required fields
     schema\                   JSON Schemas for settings and meta files
     meta\                     one small JSON per CAD file, same folder tree as the vault
-  00 Templates\               part, assembly, drawing templates, sheet formats, materials
-  01 Library\
+  Library\                    parts every season can use
     COTS\                     REV, WCP, AndyMark, CTRE, Thrifty, Swyft, ... (vendor folders)
     Hardware\                 screws, nuts, bearings, rivets
     Electronics\              motors, controllers, PDH, roboRIO, radio
-  02 Field and KoP\           game field and Kit of Parts for this season
-  2027 Robot\
-    000 Robot\                top-level robot assembly
-    DT Drivetrain\
-    IN Intake\
-    ...                       one folder per subsystem (codes set in G10)
-  Prototypes\
-  Offseason\
-  Archive\                    past seasons, read-only (server hook)
+  2027\                       one folder per season
+    Field\                    the game field and field elements
+    KoP\                      the Kit of Parts
+    Robot\
+      000 Robot\              top-level robot assembly
+      DT Drivetrain\
+      IN Intake\
+      ...                     one folder per subsystem (codes set in G10)
+    Offseason\                offseason projects after that season
 ```
+
+Templates, Prototypes and Archive are left out for now (Luke's choice, G4). Templates come back in G10. The server hook still treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 
-Why one repo: references between the library, templates and robot files stay inside one clone, and LFS keeps each PC small because only picked folders and current versions download.
+Why one repo: references between the library and the season folders stay inside one clone, and LFS keeps each PC small because only picked folders and current versions download.
 
 ### .gitattributes
 Every CAD and export type is LFS, binary and lockable, matched in any letter case, for example `*.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable`. Types: sldprt, sldasm, slddrw, slddrt, drwdot, prtdot, asmdot, sldmat, sldlfp, step, stp, iges, igs, x_t, x_b, stl, 3mf, dxf, dwg, pdf, png, jpg, glb, zip. `.pdm/**/*.json` stays normal text.
@@ -77,7 +78,7 @@ Why: CAD files cannot be merged, so two people must never edit the same file. `l
 ### .pdm/settings.json
 Read by the add-in and the portal. Holds:
 - `schemaVersion`, `team`, `season`
-- `subsystems`: code, name, folder (for example `DT`, `Drivetrain`, `2027 Robot/DT Drivetrain`)
+- `subsystems`: code, name, folder (for example `DT`, `Drivetrain`, `2027/Robot/DT Drivetrain`)
 - `numbering`: format (`{team}-{yy}-{sub}-{seq4}`), assembly rule (ends in 00)
 - `properties`: name, type (text, list, number), list values, configuration level or file level, required at check-in, required at release
 - `lists`: Process, Material, Vendor
@@ -87,7 +88,7 @@ Read by the add-in and the portal. Holds:
 Why in the repo: every PC gets the same rules with Get latest, and history shows who changed them.
 
 ### .pdm/meta files
-One JSON per CAD file at `.pdm/meta/<vault path>.json`, for example `.pdm/meta/2027 Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`. Written by the add-in at every check-in. Holds:
+One JSON per CAD file at `.pdm/meta/<vault path>.json`, for example `.pdm/meta/2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`. Written by the add-in at every check-in. Holds:
 - `schemaVersion`, `path`, `number`, `kind` (part, assembly, drawing)
 - `swVersion` the file was saved in
 - `properties` (file level) and `configurations` (name plus its properties)
@@ -171,7 +172,7 @@ No backups for now (Luke's choice). Clones on PCs only hold recent versions, so 
 | One vault path on every PC (`C:\6147 Vault`, profile folder fallback) | SOLIDWORKS saves full reference paths. |
 | Rename and move only through the add-in | It renames through the SOLIDWORKS API so parents update, then moves the file in Git. |
 | Warn on newer SOLIDWORKS versions | Files saved in a newer major version cannot open in an older one. |
-| No Toolbox | Toolbox makes files on the fly and breaks shared vaults. Hardware comes from `01 Library`. |
+| No Toolbox | Toolbox makes files on the fly and breaks shared vaults. Hardware comes from `Library`. |
 | No Document Manager key | Properties, references and previews come from the add-in at check-in. |
 | GLB previews | SOLIDWORKS saves glTF and GLB (Extended Reality export), so the portal shows real 3D in the browser. |
 | Portal activity feed only | No Discord, fewer moving parts. |
@@ -183,7 +184,7 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 
 | PDM action | Git and LFS commands |
 |---|---|
-| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "00 Templates,01 Library,2027 Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
+| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "Library,2027/Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
 | Pick folders | `git config lfs.fetchinclude "<folders>"`; `git lfs pull`. Files outside stay as small pointer files, shown as "not downloaded". |
 | Download one file on demand | `git lfs pull --include "<p>"` |
 | Get latest | `git fetch origin`; `git merge --ff-only origin/main` when nothing is waiting to check in, else `git rebase origin/main`; `git lfs pull` |
@@ -214,4 +215,4 @@ Push options reach the hook (confirmed in G3 with `pdm-archive`). The Gitea API 
 1. Team access: Tailscale node sharing (free, private), Cloudflare Tunnel with Access, or a reverse proxy on the services VM with TLS. Every URL comes from config, so the add-in only needs a new server address.
 2. Backups: nightly Gitea dump and pg_dump, Proxmox vzdump of CT 104, restic to another tailnet machine, and one restore test.
 3. Old VM: once there are surely no PDM licenses, delete VM 6147 (`qm destroy 6147`) and run `pct resize 104 rootfs 300G`. Needs Luke's OK.
-4. Season rollover: a script moves the season to Archive and starts the next season's folders and number counters.
+4. Season rollover: a script starts the next season folder (Field, KoP, Robot, Offseason) and its number counters. Old seasons stay where they are.

@@ -15,8 +15,8 @@ Last updated: 2026-11-22, after G4.
 - `server/hooks/test-locks.sh` (lock test) and `scripts/test-server.sh` (all server checks). Both pass. Results: `docs/notes/lock-test.md`.
 - `scripts/lib.sh` can now write secrets (`pdm_set_secret`, `pdm_ensure_secret`) and run a folder of files in the CT (`pdm_ct_run_dir`). `scripts/gitea-api.sh` has Gitea API, CLI and git helpers.
 - `scripts/lib.sh` has `pdm_quote` for sending arguments over SSH.
-- The vault `frc6147/vault` is seeded (G4): `.gitattributes`, `.gitignore`, `.pdm/settings.json`, `.pdm/schema/`, and the folder layout with a one-line README.txt in each folder. First commit `0e993c4`. Format: `docs/vault-format.md`.
-- `vault-seed/`: the seed (`content/`), `render.sh` (fills in config values), `push-seed.sh` (adds missing seed files, never overwrites), `test-seed.sh` (checks on this PC) and `test-vault.sh` (round trip on the server). Both tests pass. `scripts/test-server.sh` now runs `test-vault.sh` too.
+- The vault `frc6147/vault` is seeded (G4): `.gitattributes`, `.gitignore`, `.pdm/settings.json`, `.pdm/schema/`, and the per year folder layout (`Library`, `2027/Field`, `2027/KoP`, `2027/Robot`, `2027/Offseason`) with a one-line README.txt in each folder. No Templates, Prototypes or Archive for now (Luke's choice). Format: `docs/vault-format.md`.
+- `vault-seed/`: the seed (`content/`), `render.sh` (fills in config values), `push-seed.sh` (adds missing seed files, never overwrites), `migrate-per-year.sh` (moved the vault from the first layout, only README.txt files), `test-seed.sh` (checks on this PC) and `test-vault.sh` (round trip on the server). Both tests pass. `scripts/test-server.sh` now runs `test-vault.sh` too.
 - `scripts/Install-DotnetSdk.ps1`: installs the pinned .NET SDK per user (no admin) into `%LOCALAPPDATA%\Microsoft\dotnet`. Done on Luke's PC.
 - `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
@@ -50,7 +50,7 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Caddy | 2.11.9 from the official Caddy apt repo (key `65760C51EDEA2017CEA2CA15155B6D79CA56EA34`), held with `apt-mark hold`. `/etc/caddy/Caddyfile` from `server/gitea/Caddyfile.template`. Port 3000 to Gitea with no body limit and no read or write timeouts. Port 80 answers 503 "not set up yet" until G5. HTTP only. |
 | Gitea accounts | `pdm-admin` (site admin, in Owners and Admins). `pdm-bot` (restricted, read only on the vault, its token is used by the hook). `pdm-test-a` and `pdm-test-b` (restricted, only on `pdm-lock-test`). |
 | Org and repos | Org `frc6147` (private). Teams `Team` (write on code and releases, all repos) and `Admins` (admin, all repos). Repo `frc6147/vault`: private, seeded in G4, default branch `main`, protected (push on, force push off, cannot be deleted), wiki, issues, pull requests, projects, packages and actions off. Repo `frc6147/pdm-lock-test` is made again by every lock test, `frc6147/pdm-seed-test` by every vault seed test (both have the hook). |
-| Vault | Seeded in G4 by `vault-seed/push-seed.sh` as `pdm-admin` (with `-o pdm-archive` for the Archive README). 20 files, no CAD yet. |
+| Vault | Seeded in G4 by `vault-seed/push-seed.sh` as `pdm-admin` (first layout `0e993c4`), then moved to the per year layout by `migrate-per-year.sh` (`39915c0`, `652f5d4`). 19 files, no CAD yet. |
 | Lock test | Gitea alone accepts pushes that change files someone else has locked. git-lfs on a PC only warns unless `locksverify` is on. With the hook every such push is refused. Details: `docs/notes/lock-test.md`. |
 | LFS speed from Luke's PC | 50 MB up in 21.0 s (2.4 MB/s), down in 5.5 s (9.1 MB/s), over Tailscale. Likely the home connection, not the server. |
 | Secret names added | `GITEA_DB_PASSWORD` (replaces `POSTGRES_PASSWORD`, which is no longer used), `GITEA_SECRET_KEY`, `GITEA_INTERNAL_TOKEN`, `GITEA_LFS_JWT_SECRET`, `GITEA_OAUTH2_JWT_SECRET`, `GITEA_BOT_TOKEN`, `GITEA_TEST_A_PASSWORD`, `GITEA_TEST_B_PASSWORD`. Filled: those plus `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `PORTAL_DB_PASSWORD`. Still empty: `PORTAL_OAUTH_CLIENT_SECRET`, `HOOK_SHARED_SECRET` (G5). |
@@ -121,7 +121,7 @@ SSH, Gitea and the port 80 placeholder are live. The portal and update feed come
 - G7: the add-in must set `lfs.<url>.locksverify=true` in each clone (git-lfs only warns without it).
 - G7: after the setup clone, run `git lfs post-checkout <40 zeros> HEAD 1` once. Without it a new clone's lockable files stay writable (git-lfs only fixes files that changed between two commits). Plain `git clone` on Luke's PC only got it right because of the global hooks folder `~/.githooks`. Also check that Undo check out and Roll back (`git restore`) leave files read-only.
 - G5 and G7: validate `.pdm/settings.json` and meta files with the schemas in `.pdm/schema/` (draft 2020-12, JsonSchema.Net), plus the cross checks listed in `docs/vault-format.md`.
-- G10: subsystems (RB, DT, IN), properties and lists in `.pdm/settings.json` are placeholders. Change them in the vault with a normal check in (`push-seed.sh` never overwrites), and in `vault-seed/content` so a rebuild matches.
+- G10: subsystems (RB, DT, IN, folders under `2027/Robot/`), properties and lists in `.pdm/settings.json` are placeholders. Change them in the vault with a normal check in (`push-seed.sh` never overwrites), and in `vault-seed/content` so a rebuild matches. Templates need a folder again: add it to `vault-seed/content` and run `push-seed.sh`.
 
 ## Later
 - [ ] Team access from the internet (Tailscale sharing, Cloudflare Tunnel with Access, or a reverse proxy with TLS)
