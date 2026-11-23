@@ -66,6 +66,8 @@ C:\6147 Vault                 (repo frc6147/vault)
   Archive\                    past seasons, read-only (server hook)
 ```
 
+The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
+
 Why one repo: references between the library, templates and robot files stay inside one clone, and LFS keeps each PC small because only picked folders and current versions download.
 
 ### .gitattributes
@@ -181,7 +183,7 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 
 | PDM action | Git and LFS commands |
 |---|---|
-| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "00 Templates,01 Library,2027 Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs pull` |
+| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "00 Templates,01 Library,2027 Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
 | Pick folders | `git config lfs.fetchinclude "<folders>"`; `git lfs pull`. Files outside stay as small pointer files, shown as "not downloaded". |
 | Download one file on demand | `git lfs pull --include "<p>"` |
 | Get latest | `git fetch origin`; `git merge --ff-only origin/main` when nothing is waiting to check in, else `git rebase origin/main`; `git lfs pull` |
@@ -202,6 +204,8 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 | Who has what | `git lfs locks --json`, or the portal's mirror of Gitea's LFS locks |
 | Free disk space | `git lfs prune` (on a schedule) |
 | Server side check | pre-receive hook (`hooks/pre-receive.d/pdm`) reads old and new refs from stdin, lists the paths each new commit changes with `git diff-tree`, checks locks (Gitea LFS locks endpoint `/<owner>/<repo>.git/info/lfs/locks`), released files (portal) and `Archive/`. The pusher is `GITEA_PUSHER_NAME`; push options are in `GIT_PUSH_OPTION_*` |
+
+git-lfs only makes lockable files read-only when they change between two commits, so a new clone's first checkout leaves them writable. The `post-checkout` call in Setup fixes that once; after it, `git lfs pull`, Get latest, lock and unlock keep them right (G4, `vault-seed/test-vault.sh`).
 
 Push options reach the hook (confirmed in G3 with `pdm-archive`). The Gitea API calls for releases and tags are confirmed in G5.
 

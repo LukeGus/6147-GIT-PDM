@@ -61,7 +61,7 @@ All scripts run from your PC in Git Bash, read `config/hera.env`, and are safe t
    bash server/gitea/admin-setup.sh
    ```
    Saves `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `GITEA_BOT_TOKEN` and the test user passwords in the secrets file. Copy new values to your password manager.
-3. Check everything (takes about 2 minutes, uploads a 50 MB test file):
+3. Check everything (takes about 3 minutes, uploads a 50 MB test file):
    ```
    bash scripts/test-server.sh
    ```
@@ -88,6 +88,25 @@ Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` in the container. C
 - Gitea: read the release notes, then set `GITEA_VERSION` and `GITEA_SHA256` (from `https://dl.gitea.com/gitea/<version>/gitea-<version>-linux-amd64.xz.sha256`) in both config files. Run `run-setup.sh`, then `test-server.sh`. The old binary stays as `/usr/local/bin/gitea-<old version>`; to go back, put the old values back and run `run-setup.sh`. Gitea may change its database on upgrade, so going back is only safe right after.
 - Caddy: set `CADDY_VERSION`, run `run-setup.sh`. It is held so automatic updates never change it.
 - PostgreSQL: gets Debian security updates by itself. A new major version is a bigger job; ask first.
+
+### The vault seed
+The vault starts with `.gitattributes`, `.gitignore`, `.pdm/` and the folder layout from `vault-seed/content`. Format: `docs/vault-format.md`.
+
+1. Check the seed on your PC (no server needed, about 30 seconds):
+   ```
+   bash vault-seed/test-seed.sh
+   ```
+2. Push it (only adds files the vault does not have, never changes or deletes one):
+   ```
+   bash vault-seed/push-seed.sh
+   ```
+   It lists files that are already there and differ from the seed, and leaves them alone. Run it on a new server after `admin-setup.sh`.
+3. Round trip test (remakes `pdm-seed-test`, then only reads the vault). `test-server.sh` runs it too:
+   ```
+   bash vault-seed/test-vault.sh
+   ```
+
+To change settings or `.gitattributes` once the vault is in use, change the file in the vault with a normal check in, and change `vault-seed/content` the same way so a rebuild matches.
 
 ### Logs
 - `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main` (in the container, with sudo).
