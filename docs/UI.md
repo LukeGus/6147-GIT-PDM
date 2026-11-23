@@ -1,0 +1,109 @@
+# UI guide
+
+How the portal and the SOLIDWORKS add-in look and talk. Both follow this page. If something is not covered here, pick the plainest option and add it here.
+
+## 1. Feel
+- Calm and plain, like a well made tool. Think GitHub or Linear, not a marketing site.
+- Flat surfaces and thin borders. No gradients, glows, glass, blur, big shadows, emoji, illustrations, decorative shapes, hero sections or animated flourishes.
+- One accent color: Tonkabots yellow. Everything else is warm grey.
+- Dark mode is the default. Light mode is there for bright shops and people who like it.
+- Every screen has one obvious main action. A new student should know what to do on day one.
+
+## 2. Tokens
+All values live in one file: `portal/web/src/styles/tokens.css`. The add-in (G7) copies the same values into one XAML resource file. No one-off colors, sizes or spacing anywhere else.
+
+### Colors
+Greys are tinted slightly warm, toward the yellow. Contrast is the WCAG ratio, checked with a script on 2026-11-22. Body text needs 4.5, large text, icons and borders of inputs need 3.
+
+| Token | Dark | Light | Used for | Contrast (dark / light) |
+|---|---|---|---|---|
+| `--bg` | `#1A1917` | `#F7F6F2` | Page behind everything | |
+| `--surface` | `#22211E` | `#FFFFFF` | Cards, tables, top bar, dialogs | |
+| `--raised` | `#2B2A26` | `#F0EEE8` | Hover rows, selected rows, code blocks | |
+| `--border` | `#3A3934` | `#DEDBD2` | Lines between things (not inputs) | |
+| `--border-strong` | `#76746C` | `#8E8B82` | Input and button borders | 3.44 / 3.41 on surface |
+| `--text` | `#EEEDE8` | `#212122` | Body text | 13.73 / 16.09 on surface |
+| `--muted` | `#A3A19A` | `#62605A` | Labels, times, help text | 6.23 / 6.29 on surface |
+| `--accent` | `#FFD105` | `#FFD105` | Fills only: main buttons, active tab bar, focus ring (dark), status marks | 11.02 on dark surface |
+| `--on-accent` | `#212122` | `#212122` | Text and icons on a yellow fill | 11.01 |
+| `--accent-hover` | `#E8BD00` | `#E8BD00` | Main button hover | |
+| `--link` | `#FFD105` | `#8A6500` | Links and the "yours" status icon | 11.02 / 5.33 |
+| `--focus` | `#FFD105` | `#A57A00` | Focus ring, 2px | 11.02 / 3.90 |
+| `--danger` | `#F2716B` | `#C2261F` | Errors, destructive buttons, "checked out by someone else" | 5.64 / 5.85 |
+| `--success` | `#5CC97B` | `#1E7A3A` | Released, made, saved | 7.74 / 5.38 |
+| `--warning` | `#F59E4C` | `#B05A00` | Out of date, revising, old check outs | 7.57 / 4.87 |
+| `--info` | `#6AA8F0` | `#1F5FB8` | Modified, notes | 6.50 / 6.20 |
+
+Rules:
+- Yellow is a fill, never body text on a light background. In light mode links use `--link` (dark amber).
+- Text on yellow is always `--on-accent`.
+- Status colors never stand alone: always with an icon and a word.
+
+### Spacing
+4px grid. Only these: `--s1` 4px, `--s2` 8px, `--s3` 12px, `--s4` 16px, `--s5` 24px, `--s6` 32px.
+
+### Radius
+One value: `--radius` 6px. Round things (avatars, the status dot) use 50%.
+
+### Type
+- Sans: Inter (variable), falling back to the system font. Mono: JetBrains Mono. Both are served by the portal itself, no font CDN (the server has no internet).
+- Five sizes only: `--t1` 12px (small labels), `--t2` 14px (body, tables), `--t3` 16px (inputs on phones, section titles), `--t4` 20px (page titles), `--t5` 24px (a part number shown big).
+- Weights: 400 normal, 600 for titles and buttons. Nothing else.
+- Part numbers are always in mono (`<PartNumber>` in the portal) so they line up and scan.
+
+### Size and touch
+- Buttons, inputs and rows you can tap are at least 36px high on a mouse and 44px on a touch screen.
+- Content is at most 1200px wide on big screens. Tables scroll sideways inside their card on phones, the page never does.
+
+## 3. Icons
+- Lucide only (`lucide-react` in the portal, the same SVG paths in the add-in).
+- 16px, stroke 1.75, `currentColor`. 20px only in the top bar on phones.
+- Every icon has a text label next to it or a tooltip (`title` and `aria-label`). Icon only buttons always have both.
+
+## 4. Status
+The same icon, color and words in the portal and the add-in.
+
+| Status | Icon (Lucide) | Color | Words |
+|---|---|---|---|
+| Checked out by you | `pencil` | `--link` | "Checked out by you" |
+| Checked out by someone else | `lock` | `--danger` | "Alex has this checked out" |
+| Out of date (add-in) | `cloud-download` | `--warning` | "Newer version on the server" |
+| Modified (add-in) | `file-pen` | `--info` | "Changed, not checked in" |
+| Work in progress | `circle-dashed` | `--muted` | "Work in progress" |
+| Released | `badge-check` | `--success` | "Released, rev B" |
+| Revising | `rotate-ccw` | `--warning` | "Being revised by Alex" |
+| Deleted | `trash-2` | `--muted` | "Deleted" |
+| Made (shop) | `check` | `--success` | "Made" |
+
+## 5. Components
+Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button or table on a page.
+
+| Component | Notes |
+|---|---|
+| Button | Kinds: `primary` (yellow fill, one per screen), `secondary` (border), `ghost` (no border, for toolbars), `danger` (red border, red fill only in a confirm dialog). Says exactly what it does: "Check in 3 files", "Get part number", "Break check out". Never "Submit", "OK" or "Yes". |
+| Input, Select | Label above, help or error text below. 16px text on phones so iOS does not zoom. |
+| Table | Header row in `--muted` `--t1`, rows with a bottom border, hover `--raised`. Whole row is a link when it opens something. |
+| Badge, StatusBadge | Small, `--t1`, icon plus word. |
+| Tabs | Underline style, active tab has a 2px yellow bar. Arrow keys move between tabs. |
+| Dialog | Title, plain text, buttons on the right: cancel first, action last. Esc and the X close it. Focus goes in and comes back. |
+| Toast | Bottom right (bottom on phones), 5 seconds, can be closed. For "Saved" and errors from a background action. |
+| EmptyState | Icon, one line saying why it is empty, one line saying what to do. |
+| Skeleton | Grey blocks the shape of the content while loading. Never a blank page, never a spinner on its own for a whole page. |
+| PartNumber | Mono, with a copy button where it helps. |
+| Time | Plain words ("3 hours ago", "since Tuesday"), the full date in a tooltip. |
+
+## 6. Words
+- Short, friendly, plain. Write like you are telling a teammate.
+- Say "check out" and "check in". Never "lock", "commit", "push", "repo", "LFS" or "merge" in text students see. Admin pages may say "Git" when they must.
+- Who, what and when: "Alex has this checked out since Tuesday", "Sam released rev B 2 hours ago".
+- Errors say what happened and what to do: "Could not reach the server. Check that Tailscale is on, then try again."
+- Destructive actions confirm in a dialog that names the thing: "Break Alex's check out of 6147-27-DT-0104 Bracket? Alex loses changes they have not checked in."
+- No em dashes or en dashes. Use a period, a comma or "to" ("A to Z").
+- Numbers: "3 files", not "3 file(s)".
+
+## 7. Behaviour
+- Keyboard: `/` jumps to search, `Esc` closes search, menus and dialogs, Enter opens the selected result, arrow keys move in lists and tabs. Focus is always visible.
+- Lists always have an empty state and a loading skeleton.
+- Live: the portal listens for server events and updates lists without a reload.
+- Speed: every page is usable in under 1 second on the tailnet. The 3D viewer loads only on the file page.
+- Respect "reduce motion": no transitions longer than 150ms, none at all with reduced motion.
