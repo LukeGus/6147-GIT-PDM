@@ -201,6 +201,7 @@ The G1 spike (`addin/Spike/README.md`) is not installed now. If you reinstall it
 
 ## The 6147 PDM add-in (G7)
 Code in `addin/` (see `addin/README.md`). G9 replaces the dev install below with a real installer.
+Run the commands below from the repo folder (`cd "<repo>"` first), or give the full path to the script.
 
 ### Build
 ```
