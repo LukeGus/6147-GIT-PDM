@@ -356,12 +356,17 @@ namespace Frc6147.Pdm.Core.Vault
                 await GCheck(ct, "commit", "--quiet", "--no-verify", "-m", comment).ConfigureAwait(false);
                 entry.Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim();
                 res.Commit = entry.Commit;
-                foreach (var kv in previews)
-                    new PreviewQueue(DataDir).Add(PreviewQueue.LfsOid(Full(kv.Key)), kv.Key, kv.Value);
             }
             else res.Notes.Add("Nothing changed in these files, so no new version was made.");
             queue.Entries.Add(entry);
             queue.Save(Root);
+            // Previews are filed under the content id Git committed (the LFS oid), read from Git, not from the file SOLIDWORKS holds open.
+            foreach (var kv in previews)
+            {
+                var oid = await LfsOidAtHeadAsync(kv.Key, ct).ConfigureAwait(false);
+                if (oid != null) new PreviewQueue(DataDir).Add(oid, kv.Key, kv.Value);
+                else Log.Warn("No content id for " + kv.Key + ", previews skipped");
+            }
 
             // 7. Send it, then release the check outs.
             var sent = await SendAsync(progress, ct).ConfigureAwait(false);
@@ -457,6 +462,15 @@ namespace Frc6147.Pdm.Core.Vault
             await LocksAsync(ct).ConfigureAwait(false);
             await RefreshPortalLocks().ConfigureAwait(false);
             return res;
+        }
+
+        // The LFS oid of a file as committed: the "oid sha256:..." line of its pointer at HEAD.
+        public async Task<string> LfsOidAtHeadAsync(string vaultPath, CancellationToken ct)
+        {
+            var r = await Git.RunAsync(Root, new[] { "cat-file", "-p", "HEAD:" + vaultPath }, ct, new GitOptions { Quiet = true }).ConfigureAwait(false);
+            if (!r.Ok) return null;
+            var line = r.Out.Split('\n').FirstOrDefault(l => l.StartsWith("oid sha256:", StringComparison.Ordinal));
+            return line?.Substring("oid sha256:".Length).Trim();
         }
 
         // git-lfs refused the push for locks. Say which files and who has them, in the hook's words.

@@ -129,7 +129,7 @@ namespace Frc6147.Pdm.Core.Vault
         public static string LfsOid(string fullPath)
         {
             using (var sha = System.Security.Cryptography.SHA256.Create())
-            using (var fs = File.OpenRead(fullPath))
+            using (var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
         }
     }

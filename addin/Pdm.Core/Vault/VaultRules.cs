@@ -122,9 +122,14 @@ namespace Frc6147.Pdm.Core.Vault
                 }
                 else if (!fileProps.TryGetValue(p.Name, out var v) || string.IsNullOrWhiteSpace(v))
                 {
-                    problems.Add(p.Name == "Number"
-                        ? file + ": the file name must start with a part number, like " + Example(rules) + "."
-                        : file + ": fill in " + p.Name + ".");
+                    if (p.Name == "Number")
+                        problems.Add(file + ": the file name must start with a part number, like " + Example(rules) +
+                                     ". Get one on the portal's New number page, then use File, Save As to give the file that name.");
+                    else if (p.Name == "Subsystem" && rules.SubsystemFor(vaultPath) == null && !vaultPath.StartsWith("Library/", StringComparison.OrdinalIgnoreCase))
+                        problems.Add(file + ": this folder is not a subsystem folder, so the file has no subsystem. Save it in one of these: " +
+                                     string.Join(", ", rules.Subsystems.Select(s => s.Folder)) + ".");
+                    else
+                        problems.Add(file + ": fill in " + p.Name + ".");
                 }
             }
             if (fileProps.TryGetValue("Number", out var num) && !string.IsNullOrWhiteSpace(num))

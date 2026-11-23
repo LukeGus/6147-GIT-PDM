@@ -389,7 +389,7 @@
       </Setter.Value>
     </Setter>
   </Style>
-  <Style TargetType="Separator">
+  <Style x:Key="MenuSeparator" TargetType="Separator">
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Separator">

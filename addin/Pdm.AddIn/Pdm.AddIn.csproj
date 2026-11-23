@@ -42,6 +42,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Ui\Theme.xaml" LogicalName="Theme.xaml" />
     <EmbeddedResource Include="Ui\Pane.xaml" LogicalName="Pane.xaml" />
+    <!-- The team logo, the same file the portal shows -->
+    <EmbeddedResource Include="..\..\portal\web\public\logo.png" LogicalName="logo.png" Link="Ui\logo.png" />
     <None Remove="Icons\make-icons.mjs" />
   </ItemGroup>
 

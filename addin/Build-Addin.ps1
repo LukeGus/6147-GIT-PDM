@@ -38,8 +38,7 @@ Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "Pdm.Cli\bin\$Configuration\n
 if (-not $NoAddin) {
     Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "Pdm.AddIn\bin\$Configuration\net48\*") $out
 }
-# SOLIDWORKS loads its own interop DLLs; ours must not be shipped next to the add-in.
-Get-ChildItem $out -Filter 'SolidWorks.Interop.*.dll' | Remove-Item -Force
+# The SOLIDWORKS interop DLLs stay next to the add-in, as in G1 (api\redist\redist.txt allows shipping them unchanged).
 
 $tools = Join-Path $out 'tools'
 New-Item -ItemType Directory -Force -Path $tools | Out-Null

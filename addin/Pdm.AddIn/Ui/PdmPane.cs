@@ -366,6 +366,14 @@ namespace Frc6147.Pdm.AddIn.Ui
             _checkInError.Visibility = Visibility.Visible;
         }
 
+        // Menus ignore a plain Separator style, so each one gets ours by name.
+        private Separator Sep()
+        {
+            var s = new Separator();
+            s.SetResourceReference(FrameworkElement.StyleProperty, "MenuSeparator");
+            return s;
+        }
+
         private ContextMenu BuildMenu(Node n)
         {
             var m = new ContextMenu();
@@ -380,11 +388,11 @@ namespace Frc6147.Pdm.AddIn.Ui
             {
                 if (s?.NotDownloaded == true) Item("download", "Download", true, () => _ = _app.DownloadAsync(new[] { n.Path }));
                 else Item("file", "Open", s?.Exists == true, () => _app.OpenFile(n.Path));
-                m.Items.Add(new Separator());
+                m.Items.Add(Sep());
                 Item("pencil", "Check out", CanCheckOut(s), CheckOutSelected);
                 Item("upload", "Check in", s != null && (s.LockMine || s.New || s.Modified), OpenCheckIn);
                 Item("undo-2", "Undo check out", s != null && s.Tracked && (s.LockMine || s.Modified), UndoSelected);
-                m.Items.Add(new Separator());
+                m.Items.Add(Sep());
             }
             Item("download", "Get latest", true, () => _ = _app.GetLatestAsync());
             Item("folder-open", n.IsFolder ? "Open folder" : "Show in folder", true, () => _app.OpenFolder(n.Path));

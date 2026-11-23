@@ -23,13 +23,30 @@ namespace Frc6147.Pdm.AddIn
     [ComVisible(true)]
     [Guid("193F0D89-BCA1-413B-8797-5BE55E1FB0FD")]
     [ProgId("Frc6147.Pdm")]
-    [ClassInterface(ClassInterfaceType.None)]
+    // AutoDispatch: SOLIDWORKS calls the menu handlers by name through IDispatch (SetAddinCallbackInfo2).
+    [ClassInterface(ClassInterfaceType.AutoDispatch)]
     public sealed class PdmAddin : ISwAddin
     {
         public const string Title = "6147 PDM";
 
         // Must run before anything from Pdm.Core loads: SOLIDWORKS has no binding redirects for our DLLs.
-        static PdmAddin() => Resolver.Install();
+        static PdmAddin()
+        {
+            Boot("loaded from " + typeof(PdmAddin).Assembly.Location);
+            Resolver.Install();
+        }
+
+        // Written before the normal log is set up, so a failed start still leaves a trace.
+        internal static void Boot(string text)
+        {
+            try
+            {
+                var dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "6147 PDM", "logs");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "addin-start.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + text + "\r\n");
+            }
+            catch { }
+        }
 
         private SldWorks _sw;
         private int _cookie;
@@ -44,11 +61,14 @@ namespace Frc6147.Pdm.AddIn
             {
                 _sw = (SldWorks)ThisSW;
                 _cookie = Cookie;
+                Boot("ConnectToSW, SOLIDWORKS " + _sw.RevisionNumber());
                 Start();
+                Boot("started");
                 return true;
             }
             catch (Exception ex)
             {
+                Boot("ConnectToSW failed: " + ex);
                 try { Log.Error("ConnectToSW", ex); } catch { }
                 return false;
             }
@@ -117,32 +137,37 @@ namespace Frc6147.Pdm.AddIn
             return 0;
         }
 
-        // The tab icon: Lucide "vault" on the accent yellow, in the sizes CreateTaskpaneView3 asks for.
+        // The tab icon: the team logo (the portal's logo.png), in the sizes CreateTaskpaneView3 asks for.
+        // File names carry the add-in version, so a new build never shows an old cached icon.
         private static string[] PaneIcons()
         {
             var dir = Path.Combine(PdmPaths.LocalAppData, "6147 PDM", "icons");
             Directory.CreateDirectory(dir);
+            var version = typeof(PdmAddin).Assembly.GetName().Version.ToString();
+            BitmapImage logo;
+            using (var s = typeof(PdmAddin).Assembly.GetManifestResourceStream("logo.png"))
+            {
+                logo = new BitmapImage();
+                logo.BeginInit();
+                logo.CacheOption = BitmapCacheOption.OnLoad;
+                logo.StreamSource = s;
+                logo.EndInit();
+            }
             var list = new List<string>();
             foreach (var size in new[] { 20, 32, 40, 64, 96, 128 })
             {
-                var file = Path.Combine(dir, "pane" + size + ".png");
+                var file = Path.Combine(dir, "logo-" + version + "-" + size + ".png");
                 if (!File.Exists(file))
                 {
                     var visual = new DrawingVisual();
+                    RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
                     using (var dc = visual.RenderOpen())
                     {
-                        var accent = new SolidColorBrush(Color.FromRgb(0xFF, 0xD1, 0x05));
-                        var r = size * 0.18;
-                        dc.DrawRoundedRectangle(accent, null, new Rect(0, 0, size, size), r, r);
-                        var geo = Geometry.Parse(IconData.Paths["vault"]).Clone();
-                        var scale = size * 0.72 / 24.0;
-                        var pad = (size - 24 * scale) / 2;
-                        geo.Transform = new TransformGroup { Children = { new ScaleTransform(scale, scale), new TranslateTransform(pad, pad) } };
-                        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x21, 0x21, 0x22)), Math.Max(1.25, 2 * scale))
-                        {
-                            StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
-                        };
-                        dc.DrawGeometry(null, pen, geo);
+                        // Keep the logo's shape, centered in the square.
+                        var scale = Math.Min(size / logo.Width, size / logo.Height);
+                        var w = logo.Width * scale;
+                        var h = logo.Height * scale;
+                        dc.DrawImage(logo, new Rect((size - w) / 2, (size - h) / 2, w, h));
                     }
                     var bmp = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
                     bmp.Render(visual);

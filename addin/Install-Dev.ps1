@@ -47,6 +47,9 @@ if (-not (Test-Path $dll)) { throw 'Build first: powershell -File addin\Build-Ad
 if (Test-Path $appDir) { Remove-Item -Recurse -Force $appDir }
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $out '*') $appDir
+# The add-in makes its tab icons again from the new build.
+$icons = Join-Path (Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)) 'icons'
+if (Test-Path $icons) { Remove-Item -Recurse -Force $icons }
 $target = Join-Path $appDir 'Frc6147.Pdm.AddIn.dll'
 $asmName = [Reflection.AssemblyName]::GetAssemblyName($target)
 $version = $asmName.Version.ToString()

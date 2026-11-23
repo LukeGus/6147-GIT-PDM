@@ -225,19 +225,36 @@ namespace Frc6147.Pdm.AddIn
 
         public Previews MakePreviews(string fullPath, string outDir) => On(() =>
         {
-            var doc = Get(fullPath, false);
-            if (doc == null || !doc.Visible) return null;
-            var result = new Previews();
-            var exts = VaultPaths.Kind(fullPath) == "drawing" ? new[] { ".png" } : new[] { ".png", ".glb" };
-            foreach (var ext in exts)
+            var doc = Get(fullPath, true);
+            if (doc == null) return null;
+            // A file the add-in opened hidden has no view to take a picture of. Show it for a moment, isometric and zoomed to fit.
+            // A file the student has open keeps their own view.
+            var hidden = !doc.Visible;
+            if (hidden)
             {
-                var target = Path.Combine(outDir, Guid.NewGuid().ToString("N") + ext);
-                int errors = 0, warnings = 0;
-                var ok = doc.Extension.SaveAs3(target, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
-                    (int)(swSaveAsOptions_e.swSaveAsOptions_Silent | swSaveAsOptions_e.swSaveAsOptions_Copy), null, null, ref errors, ref warnings);
-                if (!ok || !File.Exists(target)) { Log.Warn("Preview " + ext + " for " + doc.GetTitle() + " failed (" + errors + ")"); continue; }
-                if (ext == ".png") result.Png = target; else result.Glb = target;
+                doc.Visible = true;
+                if (VaultPaths.Kind(fullPath) != "drawing") doc.ShowNamedView2("*Isometric", (int)swStandardViews_e.swIsometricView);
+                doc.ViewZoomtofit2();
             }
+            var result = new Previews();
+            try
+            {
+                var exts = VaultPaths.Kind(fullPath) == "drawing" ? new[] { ".png" } : new[] { ".png", ".glb" };
+                foreach (var ext in exts)
+                {
+                    var target = Path.Combine(outDir, Guid.NewGuid().ToString("N") + ext);
+                    int errors = 0, warnings = 0;
+                    var ok = doc.Extension.SaveAs3(target, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                        (int)(swSaveAsOptions_e.swSaveAsOptions_Silent | swSaveAsOptions_e.swSaveAsOptions_Copy), null, null, ref errors, ref warnings);
+                    if (!ok || !File.Exists(target)) { Log.Warn("Preview " + ext + " for " + doc.GetTitle() + " failed (" + errors + ")"); continue; }
+                    if (ext == ".png") result.Png = target; else result.Glb = target;
+                }
+            }
+            finally
+            {
+                if (hidden) doc.Visible = false;
+            }
+            Log.Info("Previews for " + doc.GetTitle() + ": " + (result.Png != null ? "png " : "") + (result.Glb != null ? "glb" : ""));
             return result.Png == null && result.Glb == null ? null : result;
         });
 

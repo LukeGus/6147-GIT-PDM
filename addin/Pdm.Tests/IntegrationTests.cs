@@ -43,7 +43,8 @@ namespace Frc6147.Pdm.Tests
             V = Session.OpenVault(new NoCadHost(), Path.Combine(TestEnv.Get("WORK"), "vaults", Profile));
         }
 
-        public Task Setup(IList<string> folders = null) => VaultSetup.CloneAsync(V, folders, null, CancellationToken.None);
+        // No list means every folder downloads (an empty list), like pdm setup.
+        public Task Setup(IList<string> folders = null) => VaultSetup.CloneAsync(V, folders ?? new List<string>(), null, CancellationToken.None);
 
         public void Write(string vaultPath, string text)
         {
@@ -185,6 +186,7 @@ namespace Frc6147.Pdm.Tests
             var ci = await a.V.CheckInAsync(new CheckInRequest { Files = { vp }, Comment = "Make it thicker" }, null, Ct);
             Ok(ci);
             Assert.NotNull(ci.Commit);
+            Assert.Equal(PreviewQueue.LfsOid(a.V.Full(vp)), await a.V.LfsOidAtHeadAsync(vp, Ct));
             Assert.True(a.ReadOnly(vp), "read-only again after check in");
             Assert.DoesNotContain(await a.V.LocksAsync(Ct), l => l.Path == vp);
             Assert.Contains("Make it thicker", await a.Git("log", "-1", "--format=%s"));

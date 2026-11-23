@@ -360,10 +360,15 @@ namespace Frc6147.Pdm.AddIn
 
         public Task GetLatestAsync() => Run("Getting the latest files", (p, ct) => Vault.GetLatestAsync(p, ct));
 
-        public async Task CheckOutAsync(IList<string> paths)
+        // From the pane, the first file opens in SOLIDWORKS after it is checked out: you check out to work on it.
+        // The "Check out?" question passes openAfter false, because that file is already open.
+        public async Task CheckOutAsync(IList<string> paths, bool openAfter = true)
         {
-            await Run("Checking out", (p, ct) => Vault.CheckOutAsync(paths, p, ct));
+            var err = await Run("Checking out", (p, ct) => Vault.CheckOutAsync(paths, p, ct));
             foreach (var w in _docs.Values) w.Reset();
+            var first = paths.FirstOrDefault();
+            if (err == null && openAfter && first != null && VaultPaths.IsCad(first) && Status?.Get(first)?.LockMine == true)
+                OpenFile(first);
         }
 
         public Task UndoAsync(IList<string> paths) => Run("Undoing the check out", (p, ct) => Vault.UndoCheckOutAsync(paths, p, ct));
@@ -462,7 +467,7 @@ namespace Frc6147.Pdm.AddIn
             }
             if (!Ask.Show("Check out " + name + "?", name + " is read-only because it is not checked out. Check it out now so you can save your changes.",
                     "Check out")) return;
-            _ = CheckOutAsync(new[] { vp });
+            _ = CheckOutAsync(new[] { vp }, openAfter: false);
         }
 
         // A component was added to an assembly. Warn when the assembly is in the vault and the part is not.
