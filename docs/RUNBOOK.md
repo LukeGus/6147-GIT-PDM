@@ -138,17 +138,51 @@ bash portal/api.Tests/run-tests.sh --unit   unit tests only, no server needed
 The integration tests remake `frc6147/pdm-portal-test` and the teams `PortalTestTeam` (pdm-test-a) and `PortalTestAdmins` (pdm-test-b), make short lived `read:user` tokens for the test users, open an SSH tunnel to PostgreSQL and use the `portal_test` database. They never touch the vault or the `portal` database.
 
 ### Everyday admin
-- Break a lock: in the API `POST /api/locks/{id}/break` as an admin (the web app gets a button in G6). It is written to the activity feed.
+- Break a check out: web app, Who has what, Break check out (admins only). The dialog names the file and the person and asks why. It is written to the activity feed. The API is `POST /api/locks/{id}/break`.
 - The index looks wrong, or after restoring the database: `bash portal/reindex.sh`. It stops the portal, reads every commit again, and starts it. Releases, part numbers, uploads and activity stay. A file that was in "being revised" with no check in since comes back as Revising only if its release row has the revise recorded (it always does for revises made through the API).
 - Run the indexer now: `POST /api/index/run?repo=vault` as an admin. Normally the webhook does it within a second, with a full check every 5 minutes.
 - Unused part numbers go back after `reserveDays` (in `.pdm/settings.json`, now 7), checked every hour.
 - Upload limits: `PORTAL_MAX_PREVIEW_MB` and `PORTAL_MAX_SHOP_FILE_MB` in config, then `run-setup.sh` (Caddy) and `run-deploy.sh`.
-- The live check in `test-server.sh` leaves releases for `pdm-portal-test` in the portal database. They are harmless.
+- The live check in `test-server.sh` leaves releases for `pdm-portal-test` in the portal database. They are harmless. `portal/web/e2e/seed.sh` clears them.
 
 ### Secrets
 - New portal token: empty `PORTAL_GITEA_TOKEN`, run `gitea-setup.sh`, then `run-deploy.sh`.
 - New webhook or hook secret: empty `WEBHOOK_SECRET` or `HOOK_SHARED_SECRET`, run `gitea-setup.sh`, then `run-deploy.sh`.
 - New OAuth secret: empty `PORTAL_OAUTH_CLIENT_SECRET`, run `gitea-setup.sh`, then `run-deploy.sh`. Everyone signed in to the web app stays signed in.
+
+## Portal web app
+Needs Node.js 24 (`NODE_MAJOR`) on your PC. Look and words follow `docs/UI.md`.
+
+1. First time on a server: `bash server/gitea/run-setup.sh` makes `PORTAL_WEB_DIR` and points Caddy at it. `bash server/gitea/admin-setup.sh` makes the test account `pdm-e2e` (secret `PORTAL_E2E_PASSWORD`).
+2. Deploy:
+   ```
+   bash portal/web/run-deploy.sh
+   ```
+   Runs `npm ci`, the type check and unit tests, builds, sends it to `PORTAL_WEB_DIR/releases/<time>-<commit>` and switches `current` in one step. Keeps the newest 5. To go back, point `current` at an older release (no restart needed).
+3. Check: `bash scripts/test-server.sh` (web app, deep links, cache headers) and the browser tests below.
+
+### Browser tests
+```
+bash portal/web/e2e/run.sh              seed the test repo, run all Playwright tests, save screenshots
+bash portal/web/e2e/run.sh --no-seed    skip the seed
+```
+The seed (`portal/web/e2e/seed.sh`) remakes `frc6147/pdm-portal-test` with sample parts and clears what the portal knows about that repo. It never touches the vault. Tests sign in through the real Gitea page as `pdm-e2e` (a Team member) and `pdm-admin`. Screenshots go to `docs/screenshots/g6`. One test gets a real part number (it goes back after 7 days if unused).
+
+### People (Admin page)
+- Add a person: Admin, People, Add a person. Type their name and a user name (lower case, like `alex-k`). You get a temporary password like `blue-gear-42` once. Give it to them. Gitea makes them pick their own at first sign in. New people are in the Team group; tick Admin for the Admins group.
+- Forgot password: Reset password. Same kind of temporary password.
+- Someone leaves: Turn off. They cannot sign in to the portal, Gitea or Git any more. Files and history stay. Turn on brings them back.
+- Accounts that start with `pdm-` (`PORTAL_SYSTEM_USER_PREFIX`) are setup and test accounts. The Admin page lists them apart and will not change them.
+
+### Season and subsystems (Admin page)
+- Admin, Season and subsystems. Add, rename or remove a subsystem, or change the season. The save button says what will change.
+- Saving checks in `.pdm/settings.json` to the vault with your name, plus a `README.txt` for each new folder (`<season>/Robot/<code> <name>`). Everyone gets it with Get latest.
+- A subsystem that has part numbers or files cannot be removed.
+- Changing the season moves the subsystem folders in the settings to the new year and makes the new year's Field and Offseason folders. Old season folders stay. Part numbers use the new year from then on.
+- Also change `vault-seed/content/.pdm/settings.json` if a rebuilt server should start with the same list.
+
+### Test data in the browser
+Admin, Storage and test data, Show data from: pick `pdm-portal-test` to see the sample parts. It is saved in that browser only, and a yellow note shows on every page while it is on. Pick the vault to go back.
 
 ## Add-in build tools (Windows, no admin)
 Install the pinned .NET SDK for your user (safe to run again):

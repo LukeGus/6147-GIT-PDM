@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-11-22, after G5.
+Last updated: 2026-11-22, after G6.
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -23,6 +23,12 @@ Last updated: 2026-11-22, after G5.
 - `portal/api/gitea-setup.sh`, `portal/run-deploy.sh`, `portal/reindex.sh`. `server/gitea/admin-setup.sh` now runs `gitea-setup.sh`.
 - `scripts/test-server.sh` now also checks the portal: health, OpenAPI, sign in like a browser and like the add-in, a live check-in indexed through the webhook, a release, and the hook refusing a change to the released part. All checks pass.
 - `scripts/lib.sh` has `pdm_dotnet` (finds the per user .NET SDK).
+- `docs/UI.md` (G6): the style guide for the portal and the add-in. Tokens (colors with checked contrast, 4px spacing, one radius, 5 type sizes), Lucide icons, the status table (same icon, color and words in portal and add-in), components, words, keyboard.
+- Portal web app (G6) in `portal/web`, live at http://10.10.10.11/. See "Portal web app" below and `portal/web/README.md`.
+- Portal API G6 additions: folders, newest releases, shop with made marks, download any version, admin (people, settings, storage, add-in versions). Migration `ShopMarksAndClients` (tables `shop_marks`, `clients_seen`). Turned off accounts lose access. New unit and integration tests: `run-tests.sh` gives 65 of 65 passing.
+- `portal/web/run-deploy.sh` and `portal/web/deploy/deploy.sh`: build on the PC, install in the CT, switch with one link.
+- `portal/web/e2e/`: Playwright tests (24, all pass) against the deployed portal, `seed.sh` for sample data in `pdm-portal-test`, `run.sh` to run it all. Screenshots in `docs/screenshots/g6`.
+- `scripts/test-server.sh` now also checks the web app, deep links and cache headers. All checks pass.
 - `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
 
@@ -52,13 +58,13 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Gitea files | Config `/etc/gitea/app.ini` (made from `server/gitea/app.ini.template`, root:git 640). Data `/var/lib/gitea`, repos `/var/lib/gitea/data/gitea-repositories`, LFS `/var/lib/gitea/lfs`. Logs: `journalctl -u gitea`. |
 | Gitea settings | LFS on, no file size limit, locks on. Offline mode. No sign up, login needed for every page and the API. SSH off (HTTP only). Server hooks allowed for admins. Webhooks only to 127.0.0.1:5080 (`[security] EGRESS_MODE=strict`, `ALLOWED_HOST_LIST`). OAuth2 provider on. |
 | PostgreSQL | 17.12 (Debian `postgresql-17` 17.12-0+deb13u1), 127.0.0.1:5432 only. Databases `gitea`, `portal` and `portal_test` (tests only), each owned by its own user. Tuning in `/etc/postgresql/17/main/conf.d/pdm.conf`: shared_buffers 1 GB, effective_cache_size 4 GB, work_mem 16 MB, maintenance_work_mem 256 MB, max_connections 100. |
-| Caddy | 2.11.9 from the official Caddy apt repo (key `65760C51EDEA2017CEA2CA15155B6D79CA56EA34`), held with `apt-mark hold`. `/etc/caddy/Caddyfile` from `server/gitea/Caddyfile.template`. Port 3000 to Gitea with no body limit and no read or write timeouts. Port 80: `/api/*` to the portal API (body limit `PORTAL_MAX_SHOP_FILE_MB`, no buffering for live events); everything else answers 503 until the web app (G6). HTTP only. |
-| Gitea accounts | `pdm-admin` (site admin, in Owners and Admins). `pdm-bot` (restricted, read only on the vault, its token is used by the hook). `pdm-portal` (site admin, the portal's service account; token scopes write:admin, write:organization, write:repository, write:user). `pdm-test-a` and `pdm-test-b` (restricted, only on the test repos; in the test teams `PortalTestTeam` and `PortalTestAdmins`). |
+| Caddy | 2.11.9 from the official Caddy apt repo (key `65760C51EDEA2017CEA2CA15155B6D79CA56EA34`), held with `apt-mark hold`. `/etc/caddy/Caddyfile` from `server/gitea/Caddyfile.template`. Port 3000 to Gitea with no body limit and no read or write timeouts. Port 80: `/api/*` to the portal API (body limit `PORTAL_MAX_SHOP_FILE_MB`, no buffering for live events); everything else is the web app from `PORTAL_WEB_DIR/current` (`try_files` to `index.html`, `index.html` not cached, `/assets` cached a year, nosniff, DENY framing, same-origin referrer). HTTP only. |
+| Gitea accounts | `pdm-admin` (site admin, in Owners and Admins). `pdm-bot` (restricted, read only on the vault, its token is used by the hook). `pdm-portal` (site admin, the portal's service account; token scopes write:admin, write:organization, write:repository, write:user). `pdm-test-a` and `pdm-test-b` (restricted, only on the test repos; in the test teams `PortalTestTeam` and `PortalTestAdmins`). `pdm-e2e` (Test Student, in Team, used by the Playwright tests). |
 | Org and repos | Org `frc6147` (private). Teams `Team` (write on code and releases, all repos) and `Admins` (admin, all repos). Repo `frc6147/vault`: private, seeded in G4, default branch `main`, protected (push on, force push off, cannot be deleted), wiki, issues, pull requests, projects, packages and actions off. Repo `frc6147/pdm-lock-test` is made again by every lock test, `frc6147/pdm-seed-test` by every vault seed test, `frc6147/pdm-portal-test` by the portal tests and `test-server.sh` (all have the hook except the one the integration tests make). |
 | Vault | Seeded in G4 by `vault-seed/push-seed.sh` as `pdm-admin` (first layout `0e993c4`), then moved to the per year layout by `migrate-per-year.sh` (`39915c0`, `652f5d4`). COTS and KoP removed and text rewritten (`77a37c6`, `5e64de4`). 17 files, no CAD yet. |
 | Lock test | Gitea alone accepts pushes that change files someone else has locked. git-lfs on a PC only warns unless `locksverify` is on. With the hook every such push is refused. Details: `docs/notes/lock-test.md`. |
 | LFS speed from Luke's PC | 50 MB up in 21.0 s (2.4 MB/s), down in 5.5 s (9.1 MB/s), over Tailscale. Likely the home connection, not the server. |
-| Secret names added | `GITEA_DB_PASSWORD` (replaces `POSTGRES_PASSWORD`, which is no longer used), `GITEA_SECRET_KEY`, `GITEA_INTERNAL_TOKEN`, `GITEA_LFS_JWT_SECRET`, `GITEA_OAUTH2_JWT_SECRET`, `GITEA_BOT_TOKEN`, `GITEA_TEST_A_PASSWORD`, `GITEA_TEST_B_PASSWORD`. Filled: those plus `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `PORTAL_DB_PASSWORD`. G5 added and filled: `PORTAL_GITEA_TOKEN`, `PORTAL_OAUTH_CLIENT_SECRET`, `WEBHOOK_SECRET`, `HOOK_SHARED_SECRET`, `PORTAL_TEST_DB_PASSWORD`. None are empty. |
+| Secret names added | `GITEA_DB_PASSWORD` (replaces `POSTGRES_PASSWORD`, which is no longer used), `GITEA_SECRET_KEY`, `GITEA_INTERNAL_TOKEN`, `GITEA_LFS_JWT_SECRET`, `GITEA_OAUTH2_JWT_SECRET`, `GITEA_BOT_TOKEN`, `GITEA_TEST_A_PASSWORD`, `GITEA_TEST_B_PASSWORD`. Filled: those plus `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `PORTAL_DB_PASSWORD`. G5 added and filled: `PORTAL_GITEA_TOKEN`, `PORTAL_OAUTH_CLIENT_SECRET`, `WEBHOOK_SECRET`, `HOOK_SHARED_SECRET`, `PORTAL_TEST_DB_PASSWORD`. G6 added and filled: `PORTAL_E2E_PASSWORD`. None are empty. |
 
 ## Portal API (G5)
 | Item | Value |
@@ -72,6 +78,21 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Uploads | Previews `preview.png` and `preview.glb` by LFS oid, max 50 MB. Shop files per release (pdf, dxf, dwg, step, stp, stl, 3mf, zip), max 200 MB. |
 | Live events | `GET /api/events`, Server-Sent Events: lock, push, release, revise, number, and a ping every 25 s. |
 | Speed | A live check-in was indexed through the webhook in under 1 second. 50 parallel number requests over the SSH tunnel all got different numbers. |
+
+## Portal web app (G6)
+| Item | Value |
+|---|---|
+| Address | http://10.10.10.11/ (sign in with your Gitea account) |
+| Files in the CT | `/opt/pdm-portal-web/releases/<time>-<commit>`, link `current`, served by Caddy. Newest 5 kept. |
+| Pages | Home, Search, File (3D preview with orbit, fit, section and measure; picture fallback; data card; history with download of any version; where used; BOM with Process, Vendor, Material and CSV export; releases with shop files), Browse, Shop (by Process, made boxes), Who has what (admins break check outs), New number, Deleted, Admin (people, season and subsystems, storage and test data, add-in versions) |
+| Look | Dark by default, light mode switch. Tonkabots yellow `#FFD105` as the one accent, warm greys, Inter and JetBrains Mono served by the portal. Logo in the top bar. |
+| Live | Listens to `/api/events`; lists reload by themselves. A note shows if the connection drops. |
+| Speed | Measured by the tests over Tailscale (about 140 ms round trip to hera): every page ready in about 0.37 s. three.js (159 KB gzip) loads only for a 3D preview. |
+| Test data | `portal/web/e2e/seed.sh` fills `pdm-portal-test`. Admin, Storage and test data, Show data from switches a browser to it (a note shows on every page). |
+| Unit tests | 20 Vitest tests (time words, CSV, API client, components) |
+| Browser tests | 24 Playwright tests on desktop Chrome and a Pixel 7: sign in through Gitea, search with the keyboard, 3D view with fit, section and measure, downloads, BOM CSV, browse, shop made boxes, who has what, break a check out, new number, add, reset, turn off and on a person, settings check-in, storage, deleted, 404, theme, phone menu, 44 px tap targets, no sideways scroll, every page under 1 s |
+
+Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), [home light](screenshots/g6/home-light.png), [file 3D](screenshots/g6/file-preview-dark.png), [file 3D light](screenshots/g6/file-preview-light.png), [BOM](screenshots/g6/file-bom-dark.png), [BOM light](screenshots/g6/file-bom-light.png), [history](screenshots/g6/file-history-dark.png), [browse](screenshots/g6/browse-dark.png), [shop](screenshots/g6/shop-dark.png), [shop light](screenshots/g6/shop-light.png), [who has what](screenshots/g6/checkouts-dark.png), [break dialog](screenshots/g6/break-dialog-dark.png), [new number](screenshots/g6/numbers-dark.png), [deleted](screenshots/g6/deleted-dark.png), [admin people](screenshots/g6/admin-people-dark.png), [admin storage](screenshots/g6/admin-storage-dark.png), [phone home](screenshots/g6/phone-home-dark.png), [phone shop](screenshots/g6/phone-shop-dark.png), [phone menu](screenshots/g6/phone-menu-dark.png).
 
 ## Add-in spike (G1)
 - Add-ins load in SOLIDWORKS 2026 SP4.1 Student Edition. Task pane, references, custom properties, PNG and GLB export, and the open, save, modify and close events all work.
@@ -94,12 +115,15 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | git, git-lfs on Luke's PC | 2.45.1.windows.1, git-lfs 3.5.1 | Used by the lock and LFS tests |
 | Debian template | debian-13-standard_13.6-1_amd64.tar.zst | Downloaded to `local` on hera in G2 |
 | git-lfs, latest | 3.8.1 (2026-10-22) | Not installed anywhere yet. G7 bundles a pinned git-lfs; 3.8 uses `core.ignoreCase`, the `.gitattributes` patterns cover both cases anyway |
+| Node.js on Luke's PC | 24.22.2 (`NODE_MAJOR=24`), npm 11.19.1 | Builds the web app |
+| Web app packages | react and react-dom 19.3.1, react-router 8.5.2, @tanstack/react-query 5.108.3, three 0.187.0, lucide-react 1.77.0, @fontsource-variable/inter 5.3.0, @fontsource/jetbrains-mono 5.3.0 | Newest on npm 2026-11-22, exact versions in `portal/web/package.json` and the lock file |
+| Web build and test tools | vite 8.3.8, @vitejs/plugin-react 6.3.0, typescript 7.0.2, vitest 5.1.1, jsdom 31.0.1, @testing-library/react 16.3.3, @playwright/test 1.65.1 (Chromium from `npx playwright install`) | Newest on npm 2026-11-22, peer versions checked |
 | ajv-cli | 5.0.0 (ajv 8) | Pinned as `AJV_CLI_VERSION`, run through npx by `vault-seed/test-seed.sh` for the JSON Schema checks |
 | JSON Schema | draft 2020-12 | Current version on json-schema.org. JsonSchema.Net 9.7.0 (latest on NuGet 2026-11-13) targets netstandard2.0 and net10.0, so the add-in and portal can share it |
 | Proxmox VE on hera | pve-manager 9.2.21, kernel 7.0.14 | Read only check |
 
 ## Ports and URLs
-SSH, Gitea and the portal API are live. The web app and update feed come in G6 and G9.
+SSH, Gitea, the portal API and the web app are live. The update feed comes in G9.
 
 | What | Where |
 |---|---|
@@ -107,7 +131,7 @@ SSH, Gitea and the portal API are live. The web app and update feed come in G6 a
 | Gitea (through Caddy), live | http://10.10.10.11:3000/ (log in as `pdm-admin`) |
 | Gitea itself, live | 127.0.0.1:3001 in the container |
 | Portal API (through Caddy), live | http://10.10.10.11/api (spec /api/openapi.json, health /api/health) |
-| Portal web app | http://10.10.10.11/ (answers 503 until G6) |
+| Portal web app, live | http://10.10.10.11/ |
 | Portal API itself, live | 127.0.0.1:5080 in the container |
 | Add-in update feed | http://10.10.10.11/updates/ |
 | PostgreSQL, live | 127.0.0.1:5432 in the container |
@@ -127,7 +151,7 @@ SSH, Gitea and the portal API are live. The web app and update feed come in G6 a
 - [x] G3 Gitea, PostgreSQL, Caddy and lock enforcement
 - [x] G4 Seed the vault repo
 - [x] G5 Portal API
-- [ ] G6 Portal web app
+- [x] G6 Portal web app
 - [ ] G7 Add-in core: setup, Get latest, Check out, Check in
 - [ ] G8 Add-in PDM features
 - [ ] G9 Installer and auto-update
@@ -139,8 +163,10 @@ SSH, Gitea and the portal API are live. The web app and update feed come in G6 a
 
 ## Notes for the next prompts
 - Webhooks may only go to 127.0.0.1:5080; change `WEBHOOK_ALLOWED_HOSTS` if the portal port changes. The LFS locks list is only on the LFS endpoint (`/<owner>/<repo>.git/info/lfs/locks`), not in `/api/v1`.
-- G6 colors (Luke, 2026-11-22): team color is construction yellow. Use it as the one accent on a plain dark theme (dark is the default, light mode too). Yellow is for fills (main buttons with near black text, focus rings, the active tab, status marks), never for body text on light backgrounds; light mode uses a darker amber for links. Colors from the Tonkabots 6147 logo: yellow #FFD105 (accent), black #212122 (dark base and text on yellow), grey #939598 (borders and muted text). Check contrast in docs/UI.md. The logo can go in the top bar.
-- G6: sign in with `/api/auth/login?returnUrl=...`; send `X-Pdm-Csrf: 1` on every POST, PUT and DELETE; listen to `/api/events`. Endpoints are in `portal/api/README.md` and `/api/openapi.json`. Caddy sends everything except `/api/*` to a 503 page until the web app is served. User admin can use the `pdm-portal` token (it has `write:admin`).
+- G7: build the task pane from `docs/UI.md`: copy the tokens in `portal/web/src/styles/tokens.css` into one XAML resource file, use the same Lucide icons and the status table (section 4) word for word.
+- G7: send `X-Pdm-Client: addin/<version>` on every portal request, so Admin, Add-in versions shows it.
+- G8: the Deleted page tells students to restore from the 6147 tab: History, Deleted files, Restore. Use those words in the add-in.
+- G10: subsystems and the season can now be changed on the Admin page (a check-in to `.pdm/settings.json`). Keep `vault-seed/content` in step.
 - G7: the add-in reads `/api/auth/config`, signs in with the public client "6147 PDM add-in" on `http://127.0.0.1:<port>/callback` with PKCE and scopes `read:user write:repository`, and sends the token as Bearer. Upload previews with `PUT /api/blobs/<oid>/preview.png` after the push. Call `POST /api/locks/refresh` after a lock so others see it at once.
 - G8: release is `POST /api/files/<id>/release {commit, comment}` after the check in (the `pdm-release` push option is not needed); then upload the shop package with `PUT /api/releases/<id>/shop/<name>`. Revise is `POST /api/files/<id>/revise {reason}`, then check in with `-o pdm-revise=<number>`.
 - G7: the add-in must set `lfs.<url>.locksverify=true` in each clone (git-lfs only warns without it).
