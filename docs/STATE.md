@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-11-22, after G0.
+Last updated: 2026-11-22, after G2.
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -9,34 +9,60 @@ Last updated: 2026-11-22, after G0.
 - `scripts/check-config.sh` and `scripts/Test-Config.ps1`: config checks, both pass.
 - `scripts/Initialize-Secrets.ps1`: adds missing secret names to the secrets file. Run once; the six Git PDM names exist and are empty.
 - `docs/DESIGN.md`, this file, `docs/RUNBOOK.md`.
-- No server yet. CT 147 does not exist.
+- CT 104 `pdm-git` on hera, running, set up by `infra/hera/create-ct.sh` and `infra/container/run-base.sh`. `infra/container/check.sh` passes, also after a reboot of the CT. No Gitea yet (G3).
+- `scripts/lib.sh` has `pdm_quote` for sending arguments over SSH.
+
+## Container (CT 104)
+| Item | Value |
+|---|---|
+| Id, hostname | 104, `pdm-git` (id 147 was dropped: ids are cluster wide, zeus has 101 to 103) |
+| OS | Debian 13.8 (from template `debian-13-standard_13.6-1_amd64.tar.zst`, then full-upgrade) |
+| Type | Unprivileged, nesting on, starts when hera boots |
+| CPU, RAM, swap | 4 cores, 8192 MB, 2048 MB |
+| Disk | 200 GB on `local` (raw file `local:104/vm-104-disk-0.raw`) |
+| Network | `vmbr1`, 10.10.10.11/24, gateway 10.10.10.1, DNS 1.1.1.1 and 9.9.9.9 |
+| Time zone | America/Chicago |
+| Login | `ssh pdmadmin@10.10.10.11` with your `id_ed25519` key. sudo without password. Root login and passwords are off. |
+| Firewall | nftables, inbound policy drop. Open: loopback, established, ping, and TCP 22, 80, 3000 from 10.10.10.0/24 only. Rules in `/etc/nftables.conf`, written by `base.sh`. |
+| fail2ban | sshd jail, systemd backend, nftables bans. 10.10.10.1 (hera) is never banned, because all Tailscale traffic arrives from it. |
+| Updates | unattended-upgrades, daily, Debian security archive only |
+| Time | chrony runs with `-x` (watch only). An unprivileged CT cannot set the clock; it uses hera's clock. |
+| SSH service | `ssh.service`; the template's `ssh.socket` is turned off (both on broke reloads) |
+
+Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+deb13u1, git-lfs 3.6.1-1+deb13u1, nftables 1.1.3-1, fail2ban 1.1.0-8, chrony 4.6.1-3+deb13u2, unattended-upgrades 2.12, jq 1.7.1-6+deb13u4, curl 8.14.1-2+deb13u7.
 
 ## Versions
 | Thing | Version | Status |
 |---|---|---|
 | Gitea | 28.4.0 | Pinned in config. Latest stable on 2026-11-22 (Gitea moved from 1.27.x to 28.x numbering). Recheck in G3. |
-| Debian template | debian-13-standard_13.6-1_amd64.tar.zst | Listed by `pveam available` on hera |
+| Debian template | debian-13-standard_13.6-1_amd64.tar.zst | Downloaded to `local` on hera in G2 |
 | Proxmox VE on hera | pve-manager 9.2.21, kernel 7.0.14 | Read only check |
 
-## Ports and URLs (planned)
+## Ports and URLs
+SSH is live. The rest is planned for G3 and later.
+
 | What | Where |
 |---|---|
-| SSH to the container | 10.10.10.47:22 |
-| Gitea (through Caddy) | http://10.10.10.47:3000/ |
+| SSH to the container | 10.10.10.11:22 |
+| Gitea (through Caddy) | http://10.10.10.11:3000/ |
 | Gitea itself | 127.0.0.1:3001 in the container |
-| Portal web and API (through Caddy) | http://10.10.10.47/ and /api |
+| Portal web and API (through Caddy) | http://10.10.10.11/ and /api |
 | Portal API itself | 127.0.0.1:5080 in the container |
-| Add-in update feed | http://10.10.10.47/updates/ |
+| Add-in update feed | http://10.10.10.11/updates/ |
 | PostgreSQL | 127.0.0.1:5432 in the container |
 
 ## hera facts (2026-11-22)
 - Storage `local` has about 417 GB free. `nvme2` is 97.7% full (VM 100), not used.
-- VM 100 "services" running, VM 6147 "pdm-6147" stopped. CT 147 and 10.10.10.47 not checked yet (G2 does that).
+- Before G2: 64 GB RAM (about 42 GB free), 12 threads, load about 0.15.
+- hera is in a Proxmox cluster with node zeus. Guest ids are shared: 100 and 6147 on hera, 101 to 103 on zeus (on zeus's own 192.168.1.0/24). All are in `PVE_PROTECTED_VMIDS`.
+- VM 100 "services" (10.10.10.10) running, VM 6147 "pdm-6147" stopped.
+- hera NATs 10.10.10.0/24 out through vmbr0, and Tailscale traffic to vmbr1 arrives from 10.10.10.1.
+- Your `known_hosts` had an old key for 10.10.10.11 from some earlier machine. `create-ct.sh` replaced it with the CT's real key, read through hera.
 
 ## Checklist
 - [x] G0 Repo foundation, config and design doc
 - [ ] G1 Add-in spike: prove it loads in my SOLIDWORKS
-- [ ] G2 Debian 13 container on hera
+- [x] G2 Debian 13 container on hera
 - [ ] G3 Gitea, PostgreSQL, Caddy and lock enforcement
 - [ ] G4 Seed the vault repo
 - [ ] G5 Portal API
@@ -52,6 +78,6 @@ Last updated: 2026-11-22, after G0.
 
 ## Later
 - [ ] Team access from the internet (Tailscale sharing, Cloudflare Tunnel with Access, or a reverse proxy with TLS)
-- [ ] Backups (Gitea dump, pg_dump, vzdump of CT 147, restic offsite, a restore test)
-- [ ] Delete VM 6147, then grow CT 147 to 300 GB
+- [ ] Backups (Gitea dump, pg_dump, vzdump of CT 104, restic offsite, a restore test)
+- [ ] Delete VM 6147, then grow CT 104 to 300 GB
 - [ ] Season rollover script

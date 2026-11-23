@@ -134,7 +134,7 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
   <p class="sub">What changed from the SOLIDWORKS PDM plan, and why it still works like a real PDM.</p>
   <div class="grid2">
     <div class="q"><div class="ans">What it is</div><h3>A PDM built on Git LFS</h3><p>Git stores every version of every file. Git LFS keeps the big CAD files on the server and only downloads the versions you need. LFS file locking is the same idea as PDM check out.</p><ul><li><b>Check out</b> = take the file's lock, so the file becomes writable for you only.</li><li><b>Check in</b> = commit, push and release the lock, with a comment.</li><li><b>Get latest</b> = pull, then reload anything open in SOLIDWORKS.</li></ul><p>Students never see Git. The add-in does all of it.</p></div>
-    <div class="q"><div class="ans">Server</div><h3>What runs on hera?</h3><p>One Debian 13 LXC container, <code>pdm-git</code> (CT 104, <code>10.10.10.47</code>): Gitea, PostgreSQL, the 6147 portal and a Caddy web server in front. 4 cores, 8 GB RAM, 200 GB disk, resized to 300 GB once the old Windows VM is deleted.</p><p>It sits on the private <code>vmbr1</code> network. Only your tailnet can reach it, through hera's existing subnet route.</p></div>
+    <div class="q"><div class="ans">Server</div><h3>What runs on hera?</h3><p>One Debian 13 LXC container, <code>pdm-git</code> (CT 104, <code>10.10.10.11</code>): Gitea, PostgreSQL, the 6147 portal and a Caddy web server in front. 4 cores, 8 GB RAM, 200 GB disk, resized to 300 GB once the old Windows VM is deleted.</p><p>It sits on the private <code>vmbr1</code> network. Only your tailnet can reach it, through hera's existing subnet route.</p></div>
     <div class="q"><div class="ans">Add-in</div><h3>The SOLIDWORKS side</h3><p>A C# add-in with a task pane: a vault tree with status icons, Get latest, Check out, Check in, data card, new part wizard with part numbers, history and rollback, where used, BOM, Release, rename with reference repair, and a library browser.</p><p>It brings its own copy of Git and Git LFS, installs per user and updates itself.</p></div>
     <div class="q"><div class="ans">Portal</div><h3>The web side</h3><p>A team web app next to Gitea. Search by part number or any property, view parts in 3D in the browser, see history, where used and BOM, see who has what checked out, and get released files for the shop (PDF, DXF, STEP, STL).</p><p>Gitea stays as the admin and storage backend. Logins are shared: one account works everywhere.</p></div>
     <div class="q"><div class="ans">Users</div><h3>Accounts and rules</h3><p>Local Gitea accounts made by a script. Two groups: <b>Team</b> (everyone) and <b>Admins</b> (you and a mentor). Anyone on the team can release with a comment. Only Admins can break someone else's lock, permanently delete files, or change settings.</p></div>
@@ -165,7 +165,7 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
     <thead><tr><th>Topic</th><th>Decision</th></tr></thead>
     <tbody>
       <tr><td>Old Windows VM 6147</td><td>Keep it, stopped, in case PDM licenses show up. Delete it later, then grow the container to 300 GB.</td></tr>
-      <tr><td>Container</td><td>CT 104 <code>pdm-git</code>, Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on <code>local</code>, <code>vmbr1</code> at <code>10.10.10.47/24</code>, gateway 10.10.10.1, starts on boot.</td></tr>
+      <tr><td>Container</td><td>CT 104 <code>pdm-git</code>, Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on <code>local</code>, <code>vmbr1</code> at <code>10.10.10.11/24</code>, gateway 10.10.10.1, starts on boot.</td></tr>
       <tr><td>Git server</td><td>Gitea (pinned 1.26.x or newer stable), PostgreSQL, Caddy in front. HTTP inside the tailnet for now. TLS comes with internet access.</td></tr>
       <tr><td>Access now</td><td>Only you, over Tailscale. Team access is on the Later list.</td></tr>
       <tr><td>Logins</td><td>Local Gitea accounts made by a script. The portal and add-in sign in through Gitea (OAuth2), so there's one password per person.</td></tr>
@@ -226,7 +226,7 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
     <thead><tr><th>Item</th><th>Needed by</th><th>Why</th></tr></thead>
     <tbody>
       <tr><td>SOLIDWORKS open on your PC, plus permission to register a test add-in</td><td class="mono">G1, G7 to G9</td><td>Prove that add-ins load on your license, then test the real one</td></tr>
-      <tr><td>Approve the Tailscale route if it's ever turned off</td><td class="mono">G2</td><td>Your PC reaches 10.10.10.47 through hera</td></tr>
+      <tr><td>Approve the Tailscale route if it's ever turned off</td><td class="mono">G2</td><td>Your PC reaches 10.10.10.11 through hera</td></tr>
       <tr><td>Subsystem names and 2-letter codes, plus the season year</td><td class="mono">G10</td><td>Folders and part numbers</td></tr>
       <tr><td>Which swerve modules, gearboxes and motors the team owns</td><td class="mono">G11</td><td>The starter COTS library</td></tr>
       <tr><td>The roster (names only), if you want real accounts now</td><td class="mono">G13</td><td>User accounts</td></tr>
@@ -373,7 +373,7 @@ Team facts:
 
 Infrastructure:
 - Proxmox host "hera" (Proxmox VE 9.x), SSH root@100.114.44.76 over Tailscale. It is a dedicated server with a public IP on vmbr0. vmbr1 is a private NAT bridge, 10.10.10.0/24, gateway 10.10.10.1. hera advertises 10.10.10.0/24 on Tailscale, so my PC reaches vmbr1 guests directly.
-- Our container: CT 104 "pdm-git", 10.10.10.47/24, unprivileged, 4 cores, 8 GB RAM, 200 GB rootfs on storage "local". It will grow to 300 GB later.
+- Our container: CT 104 "pdm-git", 10.10.10.11/24, unprivileged, 4 cores, 8 GB RAM, 200 GB rootfs on storage "local". It will grow to 300 GB later.
 - Do not touch: VM 100 "services" (10.10.10.10, it owns the port forwards), VM 6147 "pdm-6147" (old Windows VM, kept stopped), hera's network config and iptables, storage nvme2. Ask me before any change to hera itself beyond creating and managing CT 104.
 - Nothing is reachable from the internet, and it stays that way: no port forwards, no tunnels, no public DNS. Access is me over Tailscale only. Team access is a later step.
 - All environment values (CT id, IP, sizes, versions, ports, URLs) live in config/hera.env and are read by every script. Nothing is hard-coded, so a future school server only needs a new config.
@@ -414,7 +414,7 @@ Commit the spike (it stays as a reference).` },
 ]},
 { id:"1", anchor:"p1", title:"Phase 1: Server", sub:"The container, Gitea and the vault repo", items:[
  { id:"G2", t:"Debian 13 container on hera", m:"opus", plan:true, you:false, dep:"G0", p:String.raw`Create CT 104 on hera with scripts, all values from config/hera.env.
-1. Check hera first: free space on local, RAM and CPU headroom, that CT id 104 and 10.10.10.47 are free (ping, ip neigh, pct/qm list). Stop and tell me if anything is tight or taken.
+1. Check hera first: free space on local, RAM and CPU headroom, that CT id 104 and 10.10.10.11 are free (ping, ip neigh, pct/qm list). Stop and tell me if anything is tight or taken.
 2. infra/hera/create-ct.sh (runs from my PC over SSH, safe to re-run, refuses to touch an existing CT with a different hostname): pveam download the current debian-13-standard template to local; pct create 104 unprivileged, nesting on, hostname pdm-git, cores, memory, swap, rootfs local:200, net0 on vmbr1 with the static IP and gateway 10.10.10.1, DNS 1.1.1.1 and 9.9.9.9, onboot 1, my SSH public key, timezone America/Chicago unless config says otherwise. Start it.
 3. infra/container/base.sh (pushed and run inside the CT): apt full-upgrade, unattended-upgrades for security, locales, chrony, curl, git, git-lfs, jq, nftables, fail2ban for SSH, a non-root admin user with sudo, SSH key only with no passwords and no root login. nftables: default drop inbound; allow 22, 80, 3000 from 10.10.10.0/24 only (Tailscale traffic arrives NATed from hera), allow loopback and established.
 4. Prove it: SSH from my PC to the CT works with the key; the CT reaches the internet for apt; port 22 refused from outside 10.10.10.0/24 (show the rule); the CT survives a reboot of itself (not of hera).
@@ -422,7 +422,7 @@ Record CT details in STATE.md.` },
  { id:"G3", t:"Gitea, PostgreSQL, Caddy and lock enforcement", m:"opus", plan:true, you:false, dep:"G2", p:String.raw`Install the Git server in CT 104, scripted in server/gitea, values from config.
 1. Read the Gitea docs for the current stable release (binary install, app.ini, LFS, LFS locks, webhooks, OAuth2 provider, git hooks, admin CLI, API tokens). Pin the version in config. Verify the download checksum and GPG signature.
 2. PostgreSQL from Debian, databases gitea and portal with their own users and generated passwords. Tuned lightly for 8 GB RAM.
-3. Gitea as a systemd service under a git user. app.ini from a template: ROOT_URL from config (http://10.10.10.47:3000/ for now), LFS on with storage under /var/lib/gitea/lfs, LFS locks on, OFFLINE_MODE, no open registration, no public pages without login, built-in SSH off (HTTP only for now), git hooks allowed for admins, webhook ALLOWED_HOST_LIST set to the local portal only, sensible sizes for large LFS uploads (no small body limits anywhere).
+3. Gitea as a systemd service under a git user. app.ini from a template: ROOT_URL from config (http://10.10.10.11:3000/ for now), LFS on with storage under /var/lib/gitea/lfs, LFS locks on, OFFLINE_MODE, no open registration, no public pages without login, built-in SSH off (HTTP only for now), git hooks allowed for admins, webhook ALLOWED_HOST_LIST set to the local portal only, sensible sizes for large LFS uploads (no small body limits anywhere).
 4. Caddy: port 3000 to Gitea now. Port 80 will serve the portal in G5. Large request bodies and long timeouts for LFS.
 5. Admin setup by CLI and API: admin user (password in secrets), org frc6147, teams Team and Admins, repo frc6147/vault (private, LFS on), branch protection on main (no force push, no deletion), an admin API token saved to secrets.
 6. Lock test with two throwaway users and two clones on my PC: user A locks a file, user B changes it and pushes. Find out whether Gitea itself rejects the push. Then write server/hooks/pre-receive (installed into the vault repo by script) that rejects pushes changing (a) files locked by another user, (b) anything under Archive/. Make it call the portal later (G5) for released files; for now leave a clear stub. Plain error messages a student understands. Re-run the test and show both results.

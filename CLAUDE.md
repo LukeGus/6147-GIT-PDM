@@ -7,11 +7,11 @@ The prompts G0 to G14 live on the plan page in `plan/index.html`.
 - FRC Team 6147, about 15 students and mentors, new to SOLIDWORKS (coming from Fusion 360). Luke (a student) runs this. Explain things in plain words.
 - SOLIDWORKS 2026 SP4.1, Student and Education serials, personal laptops and school PCs (maybe no admin rights).
 - No SOLIDWORKS PDM license, so this is a PDM built on Git and Git LFS.
-- Server: Gitea + PostgreSQL + 6147 portal (ASP.NET Core on .NET 10, React, three.js) + Caddy in one Debian 13 LXC (CT 147 on Proxmox host hera).
+- Server: Gitea + PostgreSQL + 6147 portal (ASP.NET Core on .NET 10, React, three.js) + Caddy in one Debian 13 LXC (CT 104 on Proxmox host hera).
 - Client: a SOLIDWORKS add-in (C#, .NET Framework 4.8) that hides Git from students.
 
 ## Hard limits
-- Only create and manage CT 147 on hera. Do not touch VM 100 "services", VM 6147 "pdm-6147", hera's network config or iptables, or storage nvme2. Ask before any other change to hera.
+- Only create and manage CT 104 on hera. Do not touch VM 100 "services", VM 6147 "pdm-6147", the VMs on zeus (101 to 103), hera's network config or iptables, or storage nvme2. Ask before any other change to hera.
 - Nothing reachable from the internet: no port forwards, no tunnels, no public DNS. Access is Luke over Tailscale only.
 - Free only. Ask before anything that costs money. No backups unless Luke asks.
 - Decisions in DESIGN.md are made. Do not reopen them.
@@ -54,8 +54,8 @@ End the reply with "What you need to do": numbered steps only Luke can do, in or
 | `plan/` | The plan page with prompts G0 to G14 |
 | `config/` | `hera.env`, `example.env`, `secret-names.txt` |
 | `scripts/` | `lib.sh`, `Lib.psm1`, config check, admin scripts |
-| `infra/hera/` | Scripts run against the Proxmox host (create CT 147) |
-| `infra/container/` | Scripts run inside CT 147 (base setup, firewall) |
+| `infra/hera/` | Scripts run against the Proxmox host (create CT 104) |
+| `infra/container/` | Scripts run inside CT 104 (base setup, firewall) |
 | `server/gitea/` | Gitea, PostgreSQL and Caddy setup |
 | `server/hooks/` | The vault's pre-receive hook |
 | `portal/api/` | Portal API, ASP.NET Core on .NET 10 |

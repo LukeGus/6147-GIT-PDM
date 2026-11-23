@@ -1,3 +1,3 @@
 # server/gitea
 
-Install and configure Gitea, PostgreSQL and Caddy in CT 147 (G3).
+Install and configure Gitea, PostgreSQL and Caddy in CT 104 (G3).

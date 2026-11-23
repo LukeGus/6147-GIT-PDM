@@ -25,7 +25,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 |---|---|---|
 | Config | `config/hera.env` holds every value: CT id, IP, sizes, versions, ports, URLs. All scripts read it through `scripts/lib.sh` or `scripts/Lib.psm1`. | Moving to a school server only needs a new config file. |
 | Secrets | `C:\Users\Luke\.6147-pdm\secrets.env` on the admin PC, read by name. | Passwords never go in the repo. |
-| Container | CT 147 `pdm-git` on hera: Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on `local` (300 GB later), vmbr1 at 10.10.10.47/24, gateway 10.10.10.1, starts on boot. nftables drops all inbound except 22, 80 and 3000 from 10.10.10.0/24. Unattended security updates. | One small box is easy to rebuild from scripts. Unprivileged is safer. Tailscale traffic arrives NATed from hera, so the subnet rule covers it. |
+| Container | CT 104 `pdm-git` on hera: Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on `local` (300 GB later), vmbr1 at 10.10.10.11/24, gateway 10.10.10.1, starts on boot. nftables drops all inbound except 22, 80 and 3000 from 10.10.10.0/24. Unattended security updates. | One small box is easy to rebuild from scripts. Unprivileged is safer. Tailscale traffic arrives NATed from hera, so the subnet rule covers it. |
 | Gitea | Pinned version (`GITEA_VERSION`). Org `frc6147`, repo `vault`, teams Team and Admins. LFS and LFS locks on. No open registration, no anonymous access. `main` is protected: no force push, no deletion. | Free, light, has LFS locks, an OAuth2 provider and a good API. |
 | PostgreSQL | Debian package, local only. Databases `gitea` and `portal`, each with its own user. | One database server for both, already in Debian. |
 | Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else, Released files, or anything in `Archive`. Asks the portal for the released check. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
@@ -208,6 +208,6 @@ Push option names and the Gitea API calls are confirmed in G3 and G5 against the
 ## 12. Later (not in G0 to G14)
 
 1. Team access: Tailscale node sharing (free, private), Cloudflare Tunnel with Access, or a reverse proxy on the services VM with TLS. Every URL comes from config, so the add-in only needs a new server address.
-2. Backups: nightly Gitea dump and pg_dump, Proxmox vzdump of CT 147, restic to another tailnet machine, and one restore test.
-3. Old VM: once there are surely no PDM licenses, delete VM 6147 (`qm destroy 6147`) and run `pct resize 147 rootfs 300G`. Needs Luke's OK.
+2. Backups: nightly Gitea dump and pg_dump, Proxmox vzdump of CT 104, restic to another tailnet machine, and one restore test.
+3. Old VM: once there are surely no PDM licenses, delete VM 6147 (`qm destroy 6147`) and run `pct resize 104 rootfs 300G`. Needs Luke's OK.
 4. Season rollover: a script moves the season to Archive and starts the next season's folders and number counters.
