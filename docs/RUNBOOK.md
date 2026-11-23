@@ -106,6 +106,8 @@ The vault starts with `.gitattributes`, `.gitignore`, `.pdm/` and the folder lay
    bash vault-seed/test-vault.sh
    ```
 
+To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace "README.txt"` (only the files you name). To remove an empty folder: delete it from `vault-seed/content`, then `bash vault-seed/remove-folders.sh "Library/COTS"` (stops if the folder holds anything but README.txt files).
+
 To change settings or `.gitattributes` once the vault is in use, change the file in the vault with a normal check in, and change `vault-seed/content` the same way so a rebuild matches.
 
 ### Logs

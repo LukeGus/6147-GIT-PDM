@@ -51,12 +51,10 @@ C:\6147 Vault                 (repo frc6147/vault)
     schema\                   JSON Schemas for settings and meta files
     meta\                     one small JSON per CAD file, same folder tree as the vault
   Library\                    parts every season can use
-    COTS\                     REV, WCP, AndyMark, CTRE, Thrifty, Swyft, ... (vendor folders)
     Hardware\                 screws, nuts, bearings, rivets
     Electronics\              motors, controllers, PDH, roboRIO, radio
   2027\                       one folder per season
     Field\                    the game field and field elements
-    KoP\                      the Kit of Parts
     Robot\
       000 Robot\              top-level robot assembly
       DT Drivetrain\
@@ -65,7 +63,7 @@ C:\6147 Vault                 (repo frc6147/vault)
     Offseason\                offseason projects after that season
 ```
 
-Templates, Prototypes and Archive are left out for now (Luke's choice, G4). Templates come back in G10. The server hook still treats `Archive/` as read-only if it is ever added.
+Templates, Prototypes, Archive, COTS and KoP are left out for now (Luke's choice, G4). Templates come back in G10. The server hook still treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 
@@ -215,4 +213,4 @@ Push options reach the hook (confirmed in G3 with `pdm-archive`). The Gitea API 
 1. Team access: Tailscale node sharing (free, private), Cloudflare Tunnel with Access, or a reverse proxy on the services VM with TLS. Every URL comes from config, so the add-in only needs a new server address.
 2. Backups: nightly Gitea dump and pg_dump, Proxmox vzdump of CT 104, restic to another tailnet machine, and one restore test.
 3. Old VM: once there are surely no PDM licenses, delete VM 6147 (`qm destroy 6147`) and run `pct resize 104 rootfs 300G`. Needs Luke's OK.
-4. Season rollover: a script starts the next season folder (Field, KoP, Robot, Offseason) and its number counters. Old seasons stay where they are.
+4. Season rollover: a script starts the next season folder (Field, Robot, Offseason) and its number counters. Old seasons stay where they are.

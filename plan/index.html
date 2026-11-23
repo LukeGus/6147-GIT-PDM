@@ -261,12 +261,10 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
   .pdm\                       settings.json (subsystems, numbering, properties, required fields)
                               meta\ (one small JSON per CAD file: properties, references, SW version)
   Library                     parts every season can use
-    COTS                      REV, WCP, AndyMark, CTRE, Thrifty, Swyft, ... (vendor folders)
     Hardware                  screws, nuts, bearings, rivets
     Electronics               motors, controllers, PDH, roboRIO, radio
   2027                        one folder per season
     Field                     game field and field elements
-    KoP                       Kit of Parts
     Robot
       000 Robot               top-level robot assembly
       DT Drivetrain
@@ -508,7 +506,7 @@ Tests for each feature in Pdm.Tests where it doesn't need SOLIDWORKS, and a shor
 3. Templates: part, assembly, drawing plus sheet format (ANSI, inches, title block with number, description, material, revision, designer, date, scale), all linked to the properties. IPS units, a small team material list (6061-T6, 7075-T6, polycarbonate, HDPE, PLA, PETG, nylon) in a custom material database. Build them in my SOLIDWORKS with me (give short click lists where the API can't do it), check them into a Templates folder (add it to the vault seed) and release them.
 4. A BOM table template that shows Number, Description, Qty, Process, Vendor, Vendor PN.
 5. Test in my SOLIDWORKS: New part from the 6147 tab, data card filled, drawing made, released to A, title block shows A, shop package on the portal.` },
- { id:"G11", t:"Parts library: COTS, hardware, field and KoP", m:"sonnet", plan:false, you:true, dep:"G10", p:String.raw`Fill Library and the season's Field and KoP folders so students stop downloading the same motor ten times.
+ { id:"G11", t:"Parts library: COTS, hardware, field and KoP", m:"sonnet", plan:false, you:true, dep:"G10", p:String.raw`Fill Library and the season's Field folder (G4 left out COTS and KoP: add them back to vault-seed/content and run push-seed.sh if needed) so students stop downloading the same motor ten times.
 1. Research where FRC teams get vendor CAD in 2026: REV, WCP, AndyMark, CTRE, Thrifty Bot, Swyft, VEXpro and others. Prefer official vendor downloads. Check each license allows team use.
 2. Ask me which swerve modules, gearboxes and motors we actually own.
 3. scripts/Update-Library.ps1 (uses pdm.exe and SOLIDWORKS through the API): downloads a curated list (data in vault-seed/library.json) into a staging folder outside the vault, converts STEP to SOLIDWORKS files, names them by vendor and part, fills Vendor, Vendor PN, Description and Process=COTS, adds them with library numbers, checks in and releases them. Logs anything skipped. Keep sizes sane.

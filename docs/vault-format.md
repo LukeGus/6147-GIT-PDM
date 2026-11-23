@@ -51,16 +51,15 @@ After that the files stay read-only through `git lfs pull`, Get latest, lock and
 
 ```
 Library\
-  COTS\  Hardware\  Electronics\
+  Hardware\  Electronics\
 2027\
   Field\
-  KoP\
   Robot\
     000 Robot\  DT Drivetrain\  IN Intake\
   Offseason\
 ```
 
-One shared `Library` for parts every season uses, and one folder per season. The season folder name comes from `SEASON` in config. Subsystem folders are placeholders until G10. No Templates, Prototypes or Archive folder for now; G10 adds Templates. The server hook still treats `Archive/` as read-only if it is ever added.
+One shared `Library` for parts every season uses, and one folder per season. The season folder name comes from `SEASON` in config. Subsystem folders are placeholders until G10. No Templates, Prototypes, Archive, COTS or KoP folder for now. G10 adds Templates and G11 can add COTS and KoP. The server hook still treats `Archive/` as read-only if it is ever added.
 
 The first G4 push used an older layout (`00 Templates`, `01 Library`, `02 Field and KoP`, `2027 Robot`, `Prototypes`, `Offseason`, `Archive`). `vault-seed/migrate-per-year.sh` moved the vault to this one. It only removes the old README.txt files and stops if anything else is in those folders.
 
@@ -162,4 +161,7 @@ Property values are always text, the way SOLIDWORKS stores them. The property's 
 
 - Edit files in `vault-seed/content`. `@SEASON@` in folder names and text becomes `SEASON` from config. `team`, `season` and `numbering.format` in settings come from `TEAM_NUMBER`, `SEASON` and `PART_NUMBER_FORMAT`.
 - Run `bash vault-seed/test-seed.sh`, then `bash vault-seed/push-seed.sh`.
-- `push-seed.sh` only adds files the vault does not have. It never changes or deletes a file that is there, and lists files that differ from the seed. To change a file that is already in the vault, check it out and in like any other file (or as an admin with Git).
+- `push-seed.sh` only adds files the vault does not have. It never changes or deletes a file that is there, and lists files that differ from the seed.
+- To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace "README.txt" ".gitattributes"`. Only the named seed files change.
+- To remove a folder from the vault: delete it from `vault-seed/content`, then `bash vault-seed/remove-folders.sh "Library/COTS"`. It only removes folders that hold nothing but README.txt files.
+- README.txt lines are short plain sentences with no commas (`test-seed.sh` checks).
