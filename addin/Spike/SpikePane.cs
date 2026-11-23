@@ -28,6 +28,7 @@ namespace Frc6147.PdmSpike
             top.Children.Add(new TextBlock { Text = "6147 PDM spike", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
             top.Children.Add(new TextBlock { Text = "Test build. Each button works on the open file.", Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
 
+            top.Children.Add(MakeButton("Make test files", false, () => _addin.MakeTestFiles()));
             top.Children.Add(MakeButton("List references", true, () => _addin.ListReferences()));
             top.Children.Add(MakeButton("Save PNG and GLB", false, () => _addin.ExportPreviews()));
 
@@ -62,7 +63,33 @@ namespace Frc6147.PdmSpike
 
             Log.Line += OnLogLine;
             Unloaded += (s, e) => Log.Line -= OnLogLine;
+            Loaded += (s, e) => HookKeyboard();
             Log.Write("Task pane control loaded");
+        }
+
+        // The task pane treats its child like a dialog and eats keys before WPF sees them.
+        // Answering WM_GETDLGCODE with "want all keys and chars" lets text boxes get typing.
+        private const int WM_GETDLGCODE = 0x0087;
+        private const int DLGC_WANTARROWS = 0x0001;
+        private const int DLGC_WANTTAB = 0x0002;
+        private const int DLGC_WANTALLKEYS = 0x0004;
+        private const int DLGC_WANTCHARS = 0x0080;
+        private System.Windows.Interop.HwndSource _source;
+
+        private void HookKeyboard()
+        {
+            if (_source != null) return;
+            _source = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;
+            if (_source == null) { Log.Write("Keyboard fix: no HwndSource"); return; }
+            _source.AddHook(KeyboardHook);
+            Log.Write("Keyboard fix hooked on window " + _source.Handle);
+        }
+
+        private static IntPtr KeyboardHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg != WM_GETDLGCODE) return IntPtr.Zero;
+            handled = true;
+            return new IntPtr(DLGC_WANTARROWS | DLGC_WANTTAB | DLGC_WANTALLKEYS | DLGC_WANTCHARS);
         }
 
         private void OnLogLine(string line)

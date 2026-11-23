@@ -172,6 +172,67 @@ namespace Frc6147.PdmSpike
             return doc;
         }
 
+        // Builds a plate part, an assembly with two plates, and a read-only copy of the part.
+        internal void MakeTestFiles()
+        {
+            var dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
+                "6147 Spike Test", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            Directory.CreateDirectory(dir);
+            var partTpl = _app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swDefaultTemplatePart);
+            var asmTpl = _app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swDefaultTemplateAssembly);
+            Log.Write("Templates: part " + partTpl + ", assembly " + asmTpl);
+
+            var part = _app.NewDocument(partTpl, 0, 0, 0) as ModelDoc2;
+            if (part == null) { Log.Write("NewDocument for the part failed."); return; }
+            if (!SelectFirstPlane(part)) { Log.Write("No plane found in the part."); return; }
+            part.SketchManager.InsertSketch(true);
+            part.SketchManager.CreateCornerRectangle(0, 0, 0, 0.1, 0.05, 0);
+            part.SketchManager.InsertSketch(true);
+            part.ClearSelection2(true);
+            ((Feature)part.FeatureByPositionReverse(0)).Select2(false, 0);
+            var extrude = part.FeatureManager.FeatureExtrusion3(true, false, false,
+                (int)swEndConditions_e.swEndCondBlind, 0, 0.01, 0, false, false, false, false, 0, 0,
+                false, false, false, false, true, true, true, (int)swStartConditions_e.swStartSketchPlane, 0, false);
+            Log.Write("Extrude made: " + (extrude != null));
+
+            var partPath = Path.Combine(dir, "6147-27-DT-0101 Test Plate.SLDPRT");
+            if (!SaveTo(part, partPath, false)) return;
+            var roPath = Path.Combine(dir, "6147-27-DT-0102 Read Only Plate.SLDPRT");
+            if (SaveTo(part, roPath, true) && File.Exists(roPath)) new FileInfo(roPath).IsReadOnly = true;
+
+            var asm = _app.NewDocument(asmTpl, 0, 0, 0) as ModelDoc2;
+            if (asm == null) { Log.Write("NewDocument for the assembly failed."); return; }
+            var a = (AssemblyDoc)asm;
+            var opt = (int)swAddComponentConfigOptions_e.swAddComponentConfigOptions_CurrentSelectedConfig;
+            var c1 = a.AddComponent5(partPath, opt, "", false, "", 0, 0, 0);
+            var c2 = a.AddComponent5(partPath, opt, "", false, "", 0.15, 0, 0);
+            Log.Write("Components added: " + (c1 != null) + ", " + (c2 != null));
+            SaveTo(asm, Path.Combine(dir, "6147-27-DT-0100 Test Assembly.SLDASM"), false);
+            Log.Write("Test files are in " + dir + ". The 0102 part is read only on disk.");
+        }
+
+        private static bool SelectFirstPlane(ModelDoc2 doc)
+        {
+            var f = doc.FirstFeature() as Feature;
+            while (f != null)
+            {
+                if (f.GetTypeName2() == "RefPlane") return f.Select2(false, 0);
+                f = f.GetNextFeature() as Feature;
+            }
+            return false;
+        }
+
+        private static bool SaveTo(ModelDoc2 doc, string path, bool copy)
+        {
+            var errors = 0;
+            var warnings = 0;
+            var options = (int)swSaveAsOptions_e.swSaveAsOptions_Silent;
+            if (copy) options |= (int)swSaveAsOptions_e.swSaveAsOptions_Copy;
+            var ok = doc.Extension.SaveAs3(path, (int)swSaveAsVersion_e.swSaveAsCurrentVersion, options, null, null, ref errors, ref warnings);
+            Log.Write("Saved " + Path.GetFileName(path) + ": ok " + ok + ", errors " + errors + ", warnings " + warnings);
+            return ok;
+        }
+
         internal void ListReferences()
         {
             var doc = ActiveDoc();
@@ -244,7 +305,10 @@ namespace Frc6147.PdmSpike
             foreach (var ext in new[] { ".png", ".glb" })
             {
                 var target = Path.Combine(dir, name + ext);
+                // The glTF exporter swaps spaces in the file name for underscores.
+                var underscored = Path.Combine(dir, Path.GetFileName(target).Replace(' ', '_'));
                 if (File.Exists(target)) File.Delete(target);
+                if (File.Exists(underscored)) File.Delete(underscored);
                 var errors = 0;
                 var warnings = 0;
                 var started = DateTime.Now;
@@ -252,6 +316,11 @@ namespace Frc6147.PdmSpike
                     (int)(swSaveAsOptions_e.swSaveAsOptions_Silent | swSaveAsOptions_e.swSaveAsOptions_Copy),
                     null, null, ref errors, ref warnings);
                 var secs = (DateTime.Now - started).TotalSeconds;
+                if (!File.Exists(target) && File.Exists(underscored))
+                {
+                    Log.Write("  SOLIDWORKS wrote " + Path.GetFileName(underscored) + " instead, renaming it");
+                    File.Move(underscored, target);
+                }
                 var info = File.Exists(target) ? new FileInfo(target).Length + " bytes" : "no file";
                 Log.Write("SaveAs3 " + ext + ": ok " + ok + ", errors " + errors + ", warnings " + warnings +
                           ", " + info + ", " + secs.ToString("0.0") + " s, " + target + Magic(target));

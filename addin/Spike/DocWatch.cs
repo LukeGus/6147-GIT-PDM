@@ -105,7 +105,7 @@ namespace Frc6147.PdmSpike
         {
             bool readOnly;
             try { readOnly = Doc.IsOpenedReadOnly(); } catch { readOnly = false; }
-            Log.Write("EVENT ModifyNotify: " + _name + ", read only " + readOnly);
+            Log.Write("EVENT ModifyNotify: " + Title() + ", read only " + readOnly);
             if (readOnly && !_askedCheckOut)
             {
                 _askedCheckOut = true;
@@ -117,13 +117,19 @@ namespace Frc6147.PdmSpike
 
         private int OnDestroy(int destroyType)
         {
-            Log.Write("EVENT DestroyNotify2 (close): " + _name + ", " + (swDestroyNotifyType_e)destroyType);
+            Log.Write("EVENT DestroyNotify2 (close): " + Title() + ", " + (swDestroyNotifyType_e)destroyType);
             if (destroyType == (int)swDestroyNotifyType_e.swDestroyNotifyDestroy)
             {
                 Detach();
                 _owner.Forget(this);
             }
             return 0;
+        }
+
+        // New documents get their real name on first save, so read it each time.
+        private string Title()
+        {
+            try { return Doc.GetTitle(); } catch { return _name; }
         }
 
         private static bool IsReadOnlyOnDisk(string path)

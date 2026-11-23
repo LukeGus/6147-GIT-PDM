@@ -47,3 +47,18 @@ Log in: `ssh pdmadmin@10.10.10.11`.
 If you get locked out of SSH, go through hera: `ssh root@100.114.44.76`, then `pct enter 104`. To lift a fail2ban ban: `fail2ban-client unban <ip>`.
 
 Start over from nothing (deletes everything in the CT, ask first): on hera `pct stop 104 && pct destroy 104`, then steps 1 to 3.
+
+## Add-in build tools (Windows, no admin)
+Install the pinned .NET SDK for your user (safe to run again):
+```
+powershell -File scripts\Install-DotnetSdk.ps1
+```
+It goes to `%LOCALAPPDATA%\Microsoft\dotnet` and is not put on PATH (the machine dotnet would win). Build scripts call it by full path.
+Config keys: `DOTNET_SDK_VERSION`, `SW_INSTALL_DIR` (interop DLLs come from its `api\redist`), `ADDIN_INSTALL_DIR`.
+
+## Add-in registration on a PC
+SOLIDWORKS only loads add-ins listed in `HKLM\SOFTWARE\SolidWorks\Addins`. That one key needs admin, once per PC. Everything else is per user. Details: `docs/notes/spike-results.md`.
+
+The G1 spike (`addin/Spike/README.md`) is installed on Luke's PC. Close SOLIDWORKS, then:
+- After a rebuild, copy new files (no admin): `powershell -File addin\Spike\Register-Spike.ps1 -CopyOnly`
+- Remove it (PowerShell as administrator, so the HKLM key goes too): `powershell -ExecutionPolicy Bypass -File "<repo>\addin\Spike\Register-Spike.ps1" -Unregister`

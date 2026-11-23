@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-11-22, after G2.
+Last updated: 2026-11-22, after G1 and G2.
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -11,6 +11,9 @@ Last updated: 2026-11-22, after G2.
 - `docs/DESIGN.md`, this file, `docs/RUNBOOK.md`.
 - CT 104 `pdm-git` on hera, running, set up by `infra/hera/create-ct.sh` and `infra/container/run-base.sh`. `infra/container/check.sh` passes, also after a reboot of the CT. No Gitea yet (G3).
 - `scripts/lib.sh` has `pdm_quote` for sending arguments over SSH.
+- `scripts/Install-DotnetSdk.ps1`: installs the pinned .NET SDK per user (no admin) into `%LOCALAPPDATA%\Microsoft\dotnet`. Done on Luke's PC.
+- `addin/Spike`: the G1 test add-in, with build and register scripts. Installed on Luke's PC and loads in SOLIDWORKS (see below).
+- `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
 
 ## Container (CT 104)
 | Item | Value |
@@ -31,9 +34,19 @@ Last updated: 2026-11-22, after G2.
 
 Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+deb13u1, git-lfs 3.6.1-1+deb13u1, nftables 1.1.3-1, fail2ban 1.1.0-8, chrony 4.6.1-3+deb13u2, unattended-upgrades 2.12, jq 1.7.1-6+deb13u4, curl 8.14.1-2+deb13u7.
 
+## Add-in spike (G1)
+- Add-ins load in SOLIDWORKS 2026 SP4.1 Student Edition. Task pane, references, custom properties, PNG and GLB export, and the open, save, modify and close events all work.
+- Per user install works except one key: `HKLM\SOFTWARE\SolidWorks\Addins\{CLSID}` needs admin once per PC. Everything else is in HKCU and `%LOCALAPPDATA%\6147 PDM`.
+- Editing a read-only file fires ModifyNotify. "Check out?" then making the file writable and calling `SetReadOnlyState(false)` lets the student save without reopening.
+- Must carry into G7: the WM_GETDLGCODE keyboard fix for WPF text boxes; GLB export puts underscores in place of spaces in the name; writing a property does not mark the file dirty; returning 1 from FileSaveNotify blocks a save.
+- On Luke's PC now: spike CLSID `{4EA4D9BA-9AFC-4B50-9488-557FB3F9B2AD}` registered (COM in HKCU, add-in key in HKLM), files in `%LOCALAPPDATA%\6147 PDM\Spike`. It loads every time SOLIDWORKS starts until removed. Test files in `Documents\6147 Spike Test`.
+
 ## Versions
 | Thing | Version | Status |
 |---|---|---|
+| SOLIDWORKS on Luke's PC | 2026 SP4.1 (34.4.1.1011), Student Edition | Interop DLLs 34.4.1.1011 from `api\redist` |
+| .NET SDK (add-in build) | 10.0.404 | Pinned as `DOTNET_SDK_VERSION`. Latest SDK in the official .NET 10 release list on 2026-11-22 |
+| .NET Framework target | 4.8 (x64), runs on CLR 4.0.30319 | PC has 4.8.1. Reference assemblies from NuGet `Microsoft.NETFramework.ReferenceAssemblies` 1.0.3 |
 | Gitea | 28.4.0 | Pinned in config. Latest stable on 2026-11-22 (Gitea moved from 1.27.x to 28.x numbering). Recheck in G3. |
 | Debian template | debian-13-standard_13.6-1_amd64.tar.zst | Downloaded to `local` on hera in G2 |
 | Proxmox VE on hera | pve-manager 9.2.21, kernel 7.0.14 | Read only check |
@@ -61,7 +74,7 @@ SSH is live. The rest is planned for G3 and later.
 
 ## Checklist
 - [x] G0 Repo foundation, config and design doc
-- [ ] G1 Add-in spike: prove it loads in my SOLIDWORKS
+- [x] G1 Add-in spike: prove it loads in my SOLIDWORKS
 - [x] G2 Debian 13 container on hera
 - [ ] G3 Gitea, PostgreSQL, Caddy and lock enforcement
 - [ ] G4 Seed the vault repo

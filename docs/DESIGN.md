@@ -32,7 +32,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 | Portal API | ASP.NET Core on .NET 10, EF Core, PostgreSQL. Hands out part numbers, indexes each push (Gitea webhook) from the meta files, stores previews and shop files by LFS oid, tracks release state, mirrors locks, sends live events (Server-Sent Events). | Gitea does not know about part numbers, properties, BOMs or releases. |
 | Portal web | React, Vite, TypeScript, three.js. Search, file pages (data card, history, where used, BOM, downloads), 3D viewer, Shop, Who has what, Activity, Admin. | One place for the whole team, including people without SOLIDWORKS open. |
 | Caddy | Port 3000 to Gitea (127.0.0.1:3001). Port 80 to the portal web app, `/api` to the API (127.0.0.1:5080), `/updates` for the add-in update feed. Large bodies and long timeouts for LFS. HTTP for now, TLS with internet access. | One front door. Gitea and the API only listen on localhost. |
-| Add-in | .NET Framework 4.8 COM add-in with a WPF task pane (the 6147 tab). `Pdm.Core` (netstandard2.0) holds all logic, shared with `pdm.exe` (Pdm.Cli) and the tests. Ships its own MinGit and git-lfs. Token in Windows Credential Manager. Installs per user, updates itself. | SOLIDWORKS loads .NET Framework add-ins. Bundled Git means nothing else to install on school PCs. |
+| Add-in | .NET Framework 4.8 COM add-in with a WPF task pane (the 6147 tab). `Pdm.Core` (netstandard2.0) holds all logic, shared with `pdm.exe` (Pdm.Cli) and the tests. Ships its own MinGit and git-lfs. Token in Windows Credential Manager. Installs per user, updates itself. One HKLM key per PC needs admin once (G1). | SOLIDWORKS loads .NET Framework add-ins. Bundled Git means nothing else to install on school PCs. |
 | Vault on PCs | A Git clone at `C:\6147 Vault`, or `%USERPROFILE%\6147 Vault` if C:\ is not writable. LFS downloads only the folders each person picked. | SOLIDWORKS saves full reference paths, so every PC uses the same path. |
 
 Logins: local Gitea accounts made by a script. The portal and add-in sign in through Gitea OAuth2 (PKCE), so each person has one password.
@@ -173,7 +173,7 @@ No backups for now (Luke's choice). Clones on PCs only hold recent versions, so 
 | No Document Manager key | Properties, references and previews come from the add-in at check-in. |
 | GLB previews | SOLIDWORKS saves glTF and GLB (Extended Reality export), so the portal shows real 3D in the browser. |
 | Portal activity feed only | No Discord, fewer moving parts. |
-| Add-in installs per user | School PCs may not give admin rights. G1 checks if per user registration works. |
+| Add-in installs per user | School PCs may not give admin rights. G1 showed files, the COM class and the startup switch can all be per user. SOLIDWORKS only reads its add-in list from `HKLM\SOFTWARE\SolidWorks\Addins`, so that one key (no path in it, never changes) is a one time admin step per PC. See `docs/notes/spike-results.md`. |
 
 ## 11. Git mapping
 

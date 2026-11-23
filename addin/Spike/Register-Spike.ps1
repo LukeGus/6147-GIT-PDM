@@ -3,12 +3,14 @@
 #   -ComScope Machine   COM class in HKLM\Software\Classes (admin)
 #   -AddinScope User    SOLIDWORKS add-in entry in HKCU\Software\SolidWorks\Addins (no admin, not documented)
 #   -AddinScope Machine SOLIDWORKS add-in entry in HKLM\Software\SolidWorks\Addins (admin, the documented way)
+#   -CopyOnly           only copies a new build into the install folder (keys stay as they are)
 #   -Unregister         removes everything this script can write (Machine keys only when run as admin)
 # The startup key HKCU\Software\SolidWorks\AddInsStartup\{clsid} is always per user.
 # Safe to run again. Close SOLIDWORKS first so the DLL is not locked.
 param(
     [ValidateSet('User', 'Machine')][string]$ComScope = 'User',
     [ValidateSet('User', 'Machine')][string]$AddinScope = 'User',
+    [switch]$CopyOnly,
     [switch]$Unregister
 )
 $ErrorActionPreference = 'Stop'
@@ -62,7 +64,7 @@ if ($Unregister) {
     return
 }
 
-if (($ComScope -eq 'Machine' -or $AddinScope -eq 'Machine') -and -not $isAdmin) {
+if (-not $CopyOnly -and ($ComScope -eq 'Machine' -or $AddinScope -eq 'Machine') -and -not $isAdmin) {
     throw 'Machine scope writes to HKLM and needs admin. Open PowerShell with "Run as administrator".'
 }
 
@@ -79,6 +81,7 @@ $version = $asmName.Version.ToString()
 # RegAsm style: forward slashes, spaces kept. An escaped %20 makes COM activation fail with 0x80070002.
 $codeBase = 'file:///' + $target.Replace('\', '/')
 Write-PdmLog "Installed to $installDir"
+if ($CopyOnly) { return }
 
 # COM class, as RegAsm /codebase writes it
 $classes = (Get-Hive $ComScope) + '\Software\Classes'
