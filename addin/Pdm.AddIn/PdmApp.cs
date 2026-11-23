@@ -1,0 +1,495 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Frc6147.Pdm.AddIn.Ui;
+using Frc6147.Pdm.Core;
+using Frc6147.Pdm.Core.Auth;
+using Frc6147.Pdm.Core.Portal;
+using Frc6147.Pdm.Core.Vault;
+using SolidWorks.Interop.sldworks;
+
+namespace Frc6147.Pdm.AddIn
+{
+    internal enum Screen { SignIn, Setup, Main }
+
+    internal enum MessageKind { Info, Success, Warning, Error }
+
+    internal sealed class PaneMessage
+    {
+        public MessageKind Kind { get; set; }
+        public string Text { get; set; } = "";
+        public string ActionText { get; set; }
+        public Action Action { get; set; }
+    }
+
+    // State and actions behind the pane. Lives on SOLIDWORKS's UI thread; Git work runs in the background.
+    internal sealed class PdmApp
+    {
+        public PdmSettings Settings { get; }
+        public PdmSession Session { get; }
+        public SwHost Host { get; }
+        public Vault Vault { get; private set; }
+        public Dispatcher Ui { get; }
+
+        public Screen Screen { get; private set; } = Screen.SignIn;
+        public VaultStatus Status { get; private set; }
+        public bool Busy { get; private set; }
+        public OpProgress Progress { get; private set; }
+        public PaneMessage Message { get; private set; }
+        public bool LiveConnected => _events?.Connected == true;
+        public bool Online => Vault != null && Vault.Online;
+        public VaultRules Rules { get; private set; }
+
+        // Setup screen
+        public string SetupPath { get; private set; }
+        public string SetupNote { get; private set; }
+        public List<string> FolderChoices { get; private set; } = new List<string>();
+        public List<string> PickedFolders { get; private set; } = new List<string>();
+        public bool ChangingFolders { get; private set; }
+
+        public event Action Changed;
+
+        private readonly SldWorks _sw;
+        private readonly Dictionary<object, DocWatch> _docs = new Dictionary<object, DocWatch>();
+        private EventStream _events;
+        private readonly DispatcherTimer _refreshTimer;
+        private readonly DispatcherTimer _soonTimer;
+        private readonly DispatcherTimer _previewTimer;
+        private bool _soonFetch;
+        private bool _warnedVersion;
+
+        public PdmApp(SldWorks sw, Dispatcher ui, PdmSettings settings)
+        {
+            _sw = sw;
+            Ui = ui;
+            Settings = settings;
+            Session = new PdmSession(settings, "default", "addin");
+            Host = new SwHost(sw, ui);
+            _refreshTimer = new DispatcherTimer(TimeSpan.FromMinutes(2), DispatcherPriority.Background, (s, e) => _ = RefreshAsync(true), ui);
+            _soonTimer = new DispatcherTimer(TimeSpan.FromSeconds(1.5), DispatcherPriority.Background, (s, e) =>
+            {
+                _soonTimer.Stop();
+                var f = _soonFetch;
+                _soonFetch = false;
+                _ = RefreshAsync(f);
+            }, ui);
+            _soonTimer.Stop();
+            _previewTimer = new DispatcherTimer(TimeSpan.FromSeconds(60), DispatcherPriority.Background, (s, e) => _ = FlushPreviewsAsync(), ui);
+            _previewTimer.Stop();
+        }
+
+        public string Me => Session.Auth.Current?.DisplayName ?? "";
+
+        private void Raise() => Changed?.Invoke();
+
+        public void Post(Action a) => Ui.BeginInvoke(new Action(() =>
+        {
+            try { a(); } catch (Exception ex) { Log.Error("Post", ex); }
+        }));
+
+        // ---------------- Start, sign in, setup ----------------
+
+        public void Start()
+        {
+            if (!Session.Auth.SignedIn) { Screen = Screen.SignIn; Raise(); return; }
+            var path = Session.State.VaultPath;
+            if (path == null || !Vault.IsClone(path)) { ShowSetup(); return; }
+            OpenVault(path);
+        }
+
+        public async Task SignInAsync()
+        {
+            await Run("Waiting for you to sign in in your browser", async (p, ct) =>
+            {
+                await Session.Auth.SignInAsync(url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }), ct);
+                return null;
+            }, refresh: false);
+            if (Session.Auth.SignedIn) Start();
+        }
+
+        public void SignOut()
+        {
+            StopLive();
+            Session.Auth.SignOut();
+            Vault = null;
+            Status = null;
+            Message = null;
+            Screen = Screen.SignIn;
+            Raise();
+        }
+
+        private void ShowSetup()
+        {
+            var (path, note) = VaultSetup.ChoosePath(Settings);
+            SetupPath = path;
+            SetupNote = note;
+            FolderChoices = new List<string>();
+            ChangingFolders = false;
+            Screen = Screen.Setup;
+            Raise();
+        }
+
+        // Step 1: get the file list (no big downloads yet), then show the folder picker.
+        public async Task SetupCloneAsync()
+        {
+            var v = Session.OpenVault(Host, SetupPath);
+            var r = await Run("Setting up your vault", async (p, ct) =>
+            {
+                await VaultSetup.CloneAsync(v, null, p, ct);
+                FolderChoices = await VaultSetup.FolderChoicesAsync(v, ct);
+                return null;
+            }, refresh: false);
+            if (r == null && FolderChoices.Count > 0)
+            {
+                Vault = v;
+                PickedFolders = FolderChoices.ToList();
+                Raise();
+            }
+        }
+
+        // Step 2 (and later from "Folders"): download the picked folders, then show the vault.
+        public async Task DownloadFoldersAsync(List<string> picked)
+        {
+            var all = picked.Count == FolderChoices.Count;
+            var r = await Run("Downloading files", async (p, ct) =>
+            {
+                await VaultSetup.SetFoldersAsync(Vault, all ? new List<string>() : picked, p, ct);
+                return null;
+            }, refresh: false);
+            if (r == null) OpenVault(Vault.Root);
+        }
+
+        public async Task ShowFolderPickerAsync()
+        {
+            if (Vault == null) return;
+            FolderChoices = await VaultSetup.FolderChoicesAsync(Vault, CancellationToken.None);
+            var picked = await VaultSetup.PickedFoldersAsync(Vault, CancellationToken.None);
+            PickedFolders = picked.Count == 0 ? FolderChoices.ToList() : FolderChoices.Where(f => picked.Any(x => x.Equals(f, StringComparison.OrdinalIgnoreCase) || f.StartsWith(x + "/", StringComparison.OrdinalIgnoreCase))).ToList();
+            SetupPath = Vault.Root;
+            SetupNote = null;
+            ChangingFolders = true;
+            Screen = Screen.Setup;
+            Raise();
+        }
+
+        public void CancelFolderPicker()
+        {
+            if (Vault == null) return;
+            Screen = Screen.Main;
+            Raise();
+        }
+
+        private void OpenVault(string path)
+        {
+            Vault = Session.OpenVault(Host, path);
+            Vault.OnlineChanged += on => Post(Raise);
+            try { Rules = VaultRules.Load(Vault.Root); } catch (PdmException ex) { Log.Warn(ex.Message); }
+            Screen = Screen.Main;
+            WatchOpenDocs();
+            StartLive();
+            Raise();
+            _ = AfterOpenAsync();
+        }
+
+        private async Task AfterOpenAsync()
+        {
+            await RefreshAsync(true);
+            CheckVersion();
+            try
+            {
+                // The credential helper path may have moved with an update. Put it right.
+                var helper = await Vault.Git.RunAsync(Vault.Root, new[] { "config", "--local", "--get-all", "credential.helper" });
+                if (!helper.Out.Contains(VaultSetup.HelperCommand(Vault.Profile))) await VaultSetup.ConfigureAsync(Vault, CancellationToken.None);
+                if (OfflineQueue.Load(Vault.Root).Entries.Count > 0 && Vault.Online) await SendQueuedAsync();
+                await Task.Delay(TimeSpan.FromMinutes(2));
+                if (Vault != null && await Vault.Exclusive(() => VaultSetup.MaybePruneAsync(Vault, CancellationToken.None), CancellationToken.None))
+                    Log.Info("Freed disk space with git lfs prune");
+            }
+            catch (Exception ex) { Log.Error("After open", ex); }
+        }
+
+        private void CheckVersion()
+        {
+            if (_warnedVersion || Rules == null || Rules.SwVersion <= 0) return;
+            var year = Host.Year;
+            if (year <= Rules.SwVersion) return;
+            _warnedVersion = true;
+            Show(MessageKind.Warning, "This PC has SOLIDWORKS " + year + ". The team uses " + Rules.SwVersion + ". Files you save here can't be opened in " +
+                                      Rules.SwVersion + ". Ask an admin before you save anything.");
+        }
+
+        // ---------------- Live events and refresh ----------------
+
+        private void StartLive()
+        {
+            StopLive();
+            _events = new EventStream(Session.Portal, Session.LongHttp);
+            _events.ConnectionChanged += on => Post(() =>
+            {
+                Raise();
+                if (on) { SoonRefresh(true); if (Vault != null && OfflineQueue.Load(Vault.Root).Entries.Count > 0) _ = SendQueuedAsync(); }
+            });
+            _events.Received += e => Post(() => OnEvent(e));
+            _events.Start();
+            _refreshTimer.Start();
+            _previewTimer.Start();
+        }
+
+        private void StopLive()
+        {
+            _events?.Stop();
+            _events = null;
+            _refreshTimer.Stop();
+            _previewTimer.Stop();
+        }
+
+        private void OnEvent(PortalEvent e)
+        {
+            if (!string.Equals(e.Repo, Settings.Repo, StringComparison.OrdinalIgnoreCase)) return;
+            SoonRefresh(e.Type == "push");
+        }
+
+        public void SoonRefresh(bool fetch)
+        {
+            _soonFetch |= fetch;
+            _soonTimer.Stop();
+            _soonTimer.Start();
+        }
+
+        public void SoonRefreshLocal() => SoonRefresh(false);
+
+        public async Task RefreshAsync(bool fetch)
+        {
+            if (Vault == null || Busy) return;
+            try
+            {
+                Status = await Vault.StatusAsync(fetch, CancellationToken.None);
+                if (Status.Problem != null) Log.Warn("Refresh: " + Status.Problem);
+            }
+            catch (SignInNeededException) { SignOut(); return; }
+            catch (Exception ex) { Log.Error("Refresh", ex); }
+            Raise();
+        }
+
+        private async Task FlushPreviewsAsync()
+        {
+            if (Vault == null || !Vault.Online) return;
+            try { await new PreviewQueue(Vault.DataDir).FlushAsync(Session.Portal, CancellationToken.None); }
+            catch (Exception ex) { Log.Info("Previews later: " + ex.Message); }
+        }
+
+        // ---------------- Actions ----------------
+
+        // Runs one job with progress in the pane. Returns the error text, or null when it went fine.
+        private async Task<string> Run(string text, Func<IProgress<OpProgress>, CancellationToken, Task<ActionResult>> job, bool refresh = true)
+        {
+            if (Busy) return "Wait for the current job to finish.";
+            Busy = true;
+            Progress = new OpProgress(text);
+            Message = null;
+            Raise();
+            var progress = new Progress<OpProgress>(p => { Progress = p; Raise(); });
+            string error = null;
+            try
+            {
+                var r = await Task.Run(() => job(progress, CancellationToken.None));
+                if (r != null)
+                {
+                    ShowResult(r);
+                    if (!r.Ok) error = string.Join("\n", r.Problems.Concat(r.OutOfDate.Count > 0 ? new[] { "Get latest first." } : new string[0])
+                        .Concat(r.Unsaved.Count > 0 && r.Message != null ? new[] { r.Message } : new string[0]));
+                }
+            }
+            catch (SignInNeededException ex) { error = ex.Message; Busy = false; SignOut(); Show(MessageKind.Error, ex.Message); return error; }
+            catch (PdmException ex) { error = ex.Message; Show(MessageKind.Error, ex.Message); Log.Warn(text + ": " + ex.Message); }
+            catch (Exception ex) { error = "Something went wrong. Details are in the log."; Show(MessageKind.Error, error); Log.Error(text, ex); }
+            finally
+            {
+                Busy = false;
+                Progress = null;
+            }
+            if (refresh && Vault != null) await RefreshAsync(false);
+            Raise();
+            return error;
+        }
+
+        private void ShowResult(ActionResult r)
+        {
+            if (r.OutOfDate.Count > 0)
+            {
+                Message = new PaneMessage
+                {
+                    Kind = MessageKind.Warning,
+                    Text = string.Join(", ", r.OutOfDate.Select(VaultPaths.FileName)) + " has a newer version on the server. Get latest first, then check out.",
+                    ActionText = "Get latest",
+                    Action = () => _ = GetLatestAsync(),
+                };
+                return;
+            }
+            var lines = new List<string>();
+            lines.AddRange(r.Problems);
+            if (r.Unsaved.Count > 0 && r.Message != null) lines.Add(r.Message);
+            var kind = lines.Count > 0 ? (r.Unsaved.Count > 0 && r.Problems.Count == 0 ? MessageKind.Warning : MessageKind.Error)
+                : r.Queued ? MessageKind.Info : MessageKind.Success;
+            if (lines.Count == 0 && r.Message != null) lines.Add(r.Message);
+            lines.AddRange(r.Notes);
+            if (lines.Count > 0) Show(kind, string.Join("\n", lines.Distinct()));
+        }
+
+        public void Show(MessageKind kind, string text, string actionText = null, Action action = null)
+        {
+            Message = new PaneMessage { Kind = kind, Text = text, ActionText = actionText, Action = action };
+            Raise();
+            if (kind == MessageKind.Success)
+            {
+                var shown = Message;
+                var t = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (s, e) =>
+                {
+                    ((DispatcherTimer)s).Stop();
+                    if (Message == shown) { Message = null; Raise(); }
+                }, Ui);
+                t.Start();
+            }
+        }
+
+        public void CloseMessage() { Message = null; Raise(); }
+
+        public Task GetLatestAsync() => Run("Getting the latest files", (p, ct) => Vault.GetLatestAsync(p, ct));
+
+        public async Task CheckOutAsync(IList<string> paths)
+        {
+            await Run("Checking out", (p, ct) => Vault.CheckOutAsync(paths, p, ct));
+            foreach (var w in _docs.Values) w.Reset();
+        }
+
+        public Task UndoAsync(IList<string> paths) => Run("Undoing the check out", (p, ct) => Vault.UndoCheckOutAsync(paths, p, ct));
+
+        public Task DownloadAsync(IList<string> paths) => Run("Downloading", (p, ct) => Vault.DownloadAsync(paths, p, ct));
+
+        public Task SendQueuedAsync() => Run("Sending your saved check ins", (p, ct) => Vault.SendQueuedAsync(p, ct));
+
+        public async Task<string> CheckInAsync(CheckInRequest req)
+        {
+            var err = await Run("Checking in", (p, ct) => Vault.CheckInAsync(req, p, ct));
+            await FlushPreviewsSoon();
+            return err;
+        }
+
+        // The portal indexes a check in within a second or two. Try the previews a few times.
+        private async Task FlushPreviewsSoon()
+        {
+            foreach (var wait in new[] { 2, 5, 15 })
+            {
+                await Task.Delay(TimeSpan.FromSeconds(wait));
+                await FlushPreviewsAsync();
+                if (Vault == null || new PreviewQueue(Vault.DataDir).Pending().Count == 0) return;
+            }
+        }
+
+        // Files that could go in a check in: mine, new or changed.
+        public List<FileStatus> CheckInCandidates() =>
+            Status?.Files.Values.Where(f => f.Kind == StatusKind.CheckedOutByMe || f.Kind == StatusKind.New || f.Kind == StatusKind.Modified)
+                .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList() ?? new List<FileStatus>();
+
+        // Children of an assembly that live in the vault, for "include children".
+        public List<string> ChildrenInVault(string vaultPath)
+        {
+            try
+            {
+                return Host.Dependencies(Vault.Full(vaultPath)).Select(Vault.ToVault).Where(p => p != null && Vault.IsLockable(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            }
+            catch (Exception ex) { Log.Error("Children", ex); return new List<string>(); }
+        }
+
+        public void OpenFile(string vaultPath)
+        {
+            try { Host.Open(Vault.Full(vaultPath)); }
+            catch (PdmException ex) { Show(MessageKind.Error, ex.Message); }
+        }
+
+        public void OpenFolder(string vaultPath)
+        {
+            var full = Vault.Full(vaultPath);
+            var arg = File.Exists(full) ? "/select,\"" + full + "\"" : "\"" + (Directory.Exists(full) ? full : Vault.Root) + "\"";
+            System.Diagnostics.Process.Start("explorer.exe", arg);
+        }
+
+        public void OpenInPortal(long fileId) =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Settings.PortalUrl.TrimEnd('/') + "/files/" + fileId) { UseShellExecute = true });
+
+        // ---------------- SOLIDWORKS documents and guards ----------------
+
+        public void WatchOpenDocs()
+        {
+            if (!(_sw.GetDocuments() is object[] docs)) return;
+            foreach (var d in docs.OfType<ModelDoc2>()) Watch(d);
+        }
+
+        public void Watch(ModelDoc2 doc)
+        {
+            if (doc == null || _docs.ContainsKey(doc)) return;
+            _docs[doc] = new DocWatch(this, doc);
+        }
+
+        public void Forget(DocWatch w) => _docs.Remove(w.Doc);
+
+        public void DetachAll()
+        {
+            foreach (var w in _docs.Values.ToList()) w.Detach();
+            _docs.Clear();
+            StopLive();
+        }
+
+        // A student edited a read-only vault file. Offer to check it out.
+        public void OfferCheckOut(string fullPath, DocWatch w)
+        {
+            if (Vault == null || string.IsNullOrEmpty(fullPath)) return;
+            var vp = Vault.ToVault(fullPath);
+            if (vp == null || !Vault.IsLockable(vp)) return;
+            var name = Path.GetFileName(fullPath);
+            var st = Status?.Get(vp);
+            if (st?.Lock != null && !st.LockMine)
+            {
+                Ask.Tell(name + " is checked out by " + st.Lock.Owner,
+                    st.Lock.Owner + " has " + name + " checked out " + TimeWords.Since(st.Lock.LockedAt) +
+                    ". You can look and try things, but you can't save changes to it. Ask " + st.Lock.Owner + " to check it in first.");
+                return;
+            }
+            if (!Ask.Show("Check out " + name + "?", name + " is read-only because it is not checked out. Check it out now so you can save your changes.",
+                    "Check out")) return;
+            _ = CheckOutAsync(new[] { vp });
+        }
+
+        // A component was added to an assembly. Warn when the assembly is in the vault and the part is not.
+        public void CheckInsertedComponent(string asmPath, string compPath)
+        {
+            if (Vault == null || string.IsNullOrEmpty(asmPath) || string.IsNullOrEmpty(compPath)) return;
+            if (Vault.ToVault(asmPath) == null || Vault.ToVault(compPath) != null || compPath.Contains("^")) return;
+            Ask.Tell("This part is not in the vault",
+                Path.GetFileName(compPath) + " is outside the vault (" + Path.GetDirectoryName(compPath) + "). " +
+                "Nobody else can open your assembly while it uses files from outside the vault. Copy the file into the vault, " +
+                "then put that copy in your assembly instead.");
+        }
+
+        // The file behind a right-click in the FeatureManager tree: the selected component, or the document itself.
+        public string PathFromSelection()
+        {
+            if (!(_sw.ActiveDoc is ModelDoc2 doc)) return null;
+            var sel = doc.SelectionManager as SelectionMgr;
+            if (sel != null && sel.GetSelectedObjectCount2(-1) > 0 && sel.GetSelectedObjectsComponent4(1, -1) is Component2 comp)
+                return comp.GetPathName();
+            return doc.GetPathName();
+        }
+
+        public void Dispose()
+        {
+            DetachAll();
+            Session.Dispose();
+        }
+    }
+}
