@@ -1,0 +1,35 @@
+# Secrets never go in the repo
+secrets.env
+*.secret
+.env.local
+*.pfx
+*.key
+
+# Build output
+bin/
+obj/
+dist/
+build/
+out/
+publish/
+TestResults/
+*.nupkg
+
+# Node
+node_modules/
+
+# Logs
+*.log
+
+# Local tool folders
+.idea/
+.vscode/
+.vs/
+*.user
+*.suo
+
+# OS and SOLIDWORKS temp files
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*

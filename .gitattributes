@@ -1,0 +1,10 @@
+* text=auto
+
+# Bash and hooks run on Linux, PowerShell on Windows
+*.sh eol=lf
+*.env eol=lf
+server/hooks/* eol=lf
+*.ps1 eol=crlf
+*.psm1 eol=crlf
+*.sln eol=crlf
+*.csproj eol=crlf

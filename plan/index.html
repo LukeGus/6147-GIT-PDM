@@ -1,0 +1,619 @@
+<title>6147 PDM Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: one reading column, sticky section nav, handoff table, prompt cards stacked by phase */
+:root{
+  --ground:#F2F4F3; --surface:#FFFFFF; --sunk:#E5EAE8; --ink:#141A18; --muted:#55615C; --line:#D0D8D4;
+  --accent:#1F6B57; --accent-ink:#FFFFFF; --opus:#1F6B57; --sonnet:#8A5A12; --plan:#5B4A8F; --you:#A3322A;
+  --crit:#A3322A; --high:#9A5410; --ok:#1D6F52;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --ground:#0D1110; --surface:#141A18; --sunk:#1B2320; --ink:#E2E8E5; --muted:#93A19B; --line:#28322E;
+    --accent:#6CC6A8; --accent-ink:#0B1512; --opus:#6CC6A8; --sonnet:#D9A24A; --plan:#B3A2E8; --you:#E8766C;
+    --crit:#E8766C; --high:#E09A55; --ok:#4DBB8C;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ground:#0D1110; --surface:#141A18; --sunk:#1B2320; --ink:#E2E8E5; --muted:#93A19B; --line:#28322E;
+  --accent:#6CC6A8; --accent-ink:#0B1512; --opus:#6CC6A8; --sonnet:#D9A24A; --plan:#B3A2E8; --you:#E8766C;
+  --crit:#E8766C; --high:#E09A55; --ok:#4DBB8C;
+}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--ground);z-index:10}
+.wrap{max-width:1040px;margin:0 auto}
+header.top{padding-block:40px 20px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--cond);font-size:clamp(32px,6vw,52px);line-height:1.02;margin:10px 0 12px;text-wrap:balance;letter-spacing:-.01em}
+h2{font-family:var(--cond);font-size:28px;line-height:1.1;margin:0 0 6px;text-wrap:balance;scroll-margin-top:64px}
+h3{font-size:17px;margin:0 0 6px;text-wrap:balance}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:17px;color:var(--muted);max-width:72ch}
+nav.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--ground);border-block:1px solid var(--line);
+  margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:8px max(16px,env(safe-area-inset-left,0px));
+  display:flex;gap:6px;overflow-x:auto;white-space:nowrap}
+nav.toc a{font-family:var(--mono);font-size:12px;text-decoration:none;color:var(--muted);padding:5px 9px;border:1px solid var(--line)}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);border-color:var(--accent);outline:none}
+section.block{padding-block:40px 8px;border-bottom:1px solid var(--line)}
+.sub{color:var(--muted);margin-bottom:20px}
+code{font-family:var(--mono);font-size:.88em;background:var(--sunk);padding:1px 5px;overflow-wrap:anywhere}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.q{background:var(--surface);border:1px solid var(--line);padding:18px;min-width:0}
+.q .ans{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;margin-bottom:6px;color:var(--ok)}
+.q p{font-size:14px;margin:0 0 8px}
+.q ul{margin:0;padding-left:18px;font-size:14px}
+ul.findings{list-style:none;padding:0;margin:0;display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}
+ul.findings li{background:var(--surface);padding:12px 14px;display:grid;grid-template-columns:92px 1fr;gap:12px;font-size:14px;min-width:0}
+ul.findings li > span:last-child{min-width:0}
+.sev{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding-top:2px}
+.sev.c{color:var(--crit)} .sev.h{color:var(--high)} .sev.o{color:var(--ok)} .sev.l{color:var(--muted)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--sunk)}
+tr:last-child td{border-bottom:0}
+td.mono{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.gsec{margin-top:28px}
+.gsec h3{font-family:var(--cond);font-size:21px;margin:0 0 8px}
+ul.tight{margin:0;padding-left:20px;display:grid;gap:6px;max-width:80ch;font-size:14px}
+ol.steps{margin:0;padding-left:22px;display:grid;gap:6px;max-width:80ch;font-size:14px}
+.layers{display:grid;border:1px solid var(--line);background:var(--surface);font-size:14px}
+.layer{padding:12px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:170px 1fr;gap:14px}
+.layer:last-child{border-bottom:0}
+.layer b{font-family:var(--mono);font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent)}
+pre.tree{margin:0;padding:14px 16px;font-family:var(--mono);font-size:12.5px;line-height:1.6;background:var(--surface);border:1px solid var(--line);overflow-x:auto}
+.note{border-left:3px solid var(--high);padding:8px 12px;background:var(--surface);font-size:14px;max-width:80ch;margin:12px 0}
+.phase{margin-top:30px}
+.phase-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:10px}
+.phase-head h3{font-family:var(--cond);font-size:22px;margin:0;scroll-margin-top:64px}
+.phase-head span{color:var(--muted);font-size:14px}
+.card{background:var(--surface);border:1px solid var(--line);margin-bottom:-1px}
+.card[data-done="1"] .ctitle{text-decoration:line-through;color:var(--muted)}
+.chead{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px}
+.chead > div{min-width:0}
+.cid{font-family:var(--mono);font-weight:600;font-size:14px;color:var(--accent);min-width:34px}
+.ctitle{font-weight:600;font-size:15px}
+.cmeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center}
+.pill{font-family:var(--mono);font-size:11px;padding:2px 7px;border:1px solid currentColor;white-space:nowrap}
+.pill.opus{color:var(--opus)} .pill.sonnet{color:var(--sonnet)} .pill.plan{color:var(--plan)} .pill.you{color:var(--you)} .pill.dep{color:var(--muted);border-color:var(--line)}
+.cact{display:flex;gap:8px;align-items:center}
+button{font:inherit;font-size:13px;font-family:var(--mono);cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:6px 10px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:focus-visible,summary:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label.done{font-family:var(--mono);font-size:12px;color:var(--muted);display:flex;gap:5px;align-items:center;cursor:pointer}
+details.body{border-top:1px solid var(--line)}
+details.body summary{padding:8px 14px;font-family:var(--mono);font-size:12px;color:var(--muted);cursor:pointer;list-style:none}
+details.body summary::-webkit-details-marker{display:none}
+details.body summary::before{content:"+ ";color:var(--accent)}
+details.body[open] summary::before{content:"- "}
+pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;background:var(--sunk);max-height:560px;overflow:auto}
+.preamble{border:1px solid var(--accent)}
+.preamble .chead{grid-template-columns:1fr auto}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--ground);font-family:var(--mono);font-size:13px;padding:8px 14px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:20}
+.toast.show{opacity:1}
+.progress{font-family:var(--mono);font-size:13px;color:var(--muted);margin-top:8px}
+@media (max-width:640px){
+  .chead{grid-template-columns:auto 1fr}
+  .cact{grid-column:1 / -1}
+  ul.findings li{grid-template-columns:1fr;gap:2px}
+  .layer{grid-template-columns:1fr;gap:4px}
+}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+<style>
+.yes{color:var(--ok);font-family:var(--mono);font-size:12px;font-weight:600}
+.part{color:var(--high);font-family:var(--mono);font-size:12px;font-weight:600}
+.no{color:var(--muted);font-family:var(--mono);font-size:12px}
+.feat td:first-child{font-weight:600}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">FRC 6147 · SOLIDWORKS 2026 · Git + Git LFS · Gitea on hera · updated 22 Nov 2026</div>
+  <h1>6147 PDM Plan</h1>
+  <p class="lede">We couldn't get SOLIDWORKS PDM licenses, so we're building our own PDM on Git LFS. Gitea runs in a Debian 13 container on hera. A web portal adds part numbers, search, a 3D viewer, BOMs and a shop page. A SOLIDWORKS add-in gives every student Get latest, Check out and Check in without ever touching Git. Run the prompts in order, one per fresh session. Every Copy button includes the shared preamble.</p>
+  <div class="progress" id="progress"></div>
+</header>
+<nav class="toc" aria-label="Sections">
+  <a href="#answers">Short answers</a><a href="#found">What I found</a><a href="#decided">Decided</a><a href="#features">Features</a><a href="#handoffs">What I need</a><a href="#design">How it works</a><a href="#guide">Using it</a><a href="#later">Later</a><a href="#run">How to run</a><a href="#preamble">Preamble</a><a href="#p0">0 Start</a><a href="#p1">1 Server</a><a href="#p2">2 Portal</a><a href="#p3">3 Add-in</a><a href="#p4">4 Content</a><a href="#p5">5 Test</a>
+</nav>
+
+<section class="block" id="answers">
+  <h2>Short answers</h2>
+  <p class="sub">What changed from the SOLIDWORKS PDM plan, and why it still works like a real PDM.</p>
+  <div class="grid2">
+    <div class="q"><div class="ans">What it is</div><h3>A PDM built on Git LFS</h3><p>Git stores every version of every file. Git LFS keeps the big CAD files on the server and only downloads the versions you need. LFS file locking is the same idea as PDM check out.</p><ul><li><b>Check out</b> = take the file's lock, so the file becomes writable for you only.</li><li><b>Check in</b> = commit, push and release the lock, with a comment.</li><li><b>Get latest</b> = pull, then reload anything open in SOLIDWORKS.</li></ul><p>Students never see Git. The add-in does all of it.</p></div>
+    <div class="q"><div class="ans">Server</div><h3>What runs on hera?</h3><p>One Debian 13 LXC container, <code>pdm-git</code> (CT 104, <code>10.10.10.47</code>): Gitea, PostgreSQL, the 6147 portal and a Caddy web server in front. 4 cores, 8 GB RAM, 200 GB disk, resized to 300 GB once the old Windows VM is deleted.</p><p>It sits on the private <code>vmbr1</code> network. Only your tailnet can reach it, through hera's existing subnet route.</p></div>
+    <div class="q"><div class="ans">Add-in</div><h3>The SOLIDWORKS side</h3><p>A C# add-in with a task pane: a vault tree with status icons, Get latest, Check out, Check in, data card, new part wizard with part numbers, history and rollback, where used, BOM, Release, rename with reference repair, and a library browser.</p><p>It brings its own copy of Git and Git LFS, installs per user and updates itself.</p></div>
+    <div class="q"><div class="ans">Portal</div><h3>The web side</h3><p>A team web app next to Gitea. Search by part number or any property, view parts in 3D in the browser, see history, where used and BOM, see who has what checked out, and get released files for the shop (PDF, DXF, STEP, STL).</p><p>Gitea stays as the admin and storage backend. Logins are shared: one account works everywhere.</p></div>
+    <div class="q"><div class="ans">Users</div><h3>Accounts and rules</h3><p>Local Gitea accounts made by a script. Two groups: <b>Team</b> (everyone) and <b>Admins</b> (you and a mentor). Anyone on the team can release with a comment. Only Admins can break someone else's lock, permanently delete files, or change settings.</p></div>
+    <div class="q"><div class="ans">Done means</div><h3>What we have at the end</h3><ul><li>The container, Gitea and the portal built by scripts in this repo.</li><li>The add-in and its installer, tested in your SOLIDWORKS.</li><li>Templates, part numbers, properties and a COTS library.</li><li>A two-person test that passes, plus a team guide and an admin guide.</li><li>A clear list of what's left: team access from the internet, backups, the 300 GB resize.</li></ul></div>
+  </div>
+</section>
+
+<section class="block" id="found">
+  <h2>What I found</h2>
+  <p class="sub">Checked on 22 Nov 2026 over SSH on hera, from your PC and in public docs.</p>
+  <ul class="findings">
+    <li><span class="sev h">Important</span><span>hera is a dedicated server with a public IP (<code>vmbr0</code>). Containers on <code>vmbr1</code> (10.10.10.0/24, NAT) are not reachable from the internet. Only 10.10.10.10 (the <code>services</code> VM) has ports forwarded. hera already advertises 10.10.10.0/24 over Tailscale, and your PC reaches it at about 145 ms. That is fine for Git LFS, which moves files in parallel.</span></li>
+    <li><span class="sev h">Important</span><span>Storage: <code>local</code> (hera's root disk) has about 417 GB free. <code>nvme2</code> is 98% full (VM 100). The old <code>pdm-6147</code> VM uses 25 GB but may grow to 300 GB. So the container starts at 200 GB and grows to 300 GB after that VM is deleted. Free space is part of the health check.</span></li>
+    <li><span class="sev h">Risk</span><span>SOLIDWORKS doesn't clearly document whether Student Edition runs third-party add-ins. Prompt G1 proves it first on your PC with a tiny test add-in, before anything else is built. If it fails, the fallback is a standalone app next to SOLIDWORKS that talks to it over the API.</span></li>
+    <li><span class="sev h">Check</span><span>The Git LFS lock spec leaves enforcement up to the server, and the docs don't say whether Gitea blocks a push that changes a file someone else has locked. G3 tests this. If Gitea doesn't block it, a server hook does.</span></li>
+    <li><span class="sev h">Note</span><span>CAD files can't be merged, so two people must never edit the same file. Locks are mandatory: every CAD file is marked lockable, so it stays read-only until you check it out.</span></li>
+    <li><span class="sev h">Note</span><span>SOLIDWORKS saves absolute reference paths. So the vault lives at the same path on every PC (<code>C:\6147 Vault</code>, with a profile folder fallback), and renames only happen through the add-in, which fixes references. Files saved in a newer major version can't open in an older one, so the add-in warns about version mismatches.</span></li>
+    <li><span class="sev o">Fine</span><span>No Document Manager API key is needed. Properties, references and previews come from the add-in at check-in and are stored for the portal. A sponsor key would be a nice extra, nothing more.</span></li>
+    <li><span class="sev o">Fine</span><span>SOLIDWORKS can save glTF and GLB (Extended Reality export), so the portal can show real 3D previews in the browser. Gitea community is on 1.26.x. The exact version gets pinned at install.</span></li>
+    <li><span class="sev l">Your call</span><span>No backups for now, as you chose. Until backups exist, the vault lives on one disk in one server. Clones on student PCs only hold recent file versions, so they are not a backup. Backup scripts are on the Later list.</span></li>
+  </ul>
+</section>
+
+<section class="block" id="decided">
+  <h2>Decided</h2>
+  <p class="sub">Your answers, plus the defaults I picked. Change any of them before running G0.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Topic</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td>Old Windows VM 6147</td><td>Keep it, stopped, in case PDM licenses show up. Delete it later, then grow the container to 300 GB.</td></tr>
+      <tr><td>Container</td><td>CT 104 <code>pdm-git</code>, Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on <code>local</code>, <code>vmbr1</code> at <code>10.10.10.47/24</code>, gateway 10.10.10.1, starts on boot.</td></tr>
+      <tr><td>Git server</td><td>Gitea (pinned 1.26.x or newer stable), PostgreSQL, Caddy in front. HTTP inside the tailnet for now. TLS comes with internet access.</td></tr>
+      <tr><td>Access now</td><td>Only you, over Tailscale. Team access is on the Later list.</td></tr>
+      <tr><td>Logins</td><td>Local Gitea accounts made by a script. The portal and add-in sign in through Gitea (OAuth2), so there's one password per person.</td></tr>
+      <tr><td>Release</td><td>Anyone on the team, with a comment. Admins only for breaking locks and permanent deletes.</td></tr>
+      <tr><td>Web UI</td><td>Custom 6147 portal plus Gitea.</td></tr>
+      <tr><td>Team PCs</td><td>Personal laptops and school PCs. The add-in installs per user, with no admin rights where possible.</td></tr>
+      <tr><td>Licenses</td><td>Student and Education serials. The add-in uses only the normal SOLIDWORKS API.</td></tr>
+      <tr><td>Vault path</td><td><code>C:\6147 Vault</code>, falling back to <code>%USERPROFILE%\6147 Vault</code> when C:\ isn't writable.</td></tr>
+      <tr><td>Notifications</td><td>Portal activity feed only. No Discord.</td></tr>
+      <tr><td>Backups</td><td>None for now.</td></tr>
+      <tr><td>Repo layout</td><td>One vault repo (<code>frc6147/vault</code>) for templates, library and seasons. Clients download only the file versions they need, so its size on each PC stays small.</td></tr>
+      <tr><td>Stack</td><td>Add-in: C# on .NET Framework 4.8 (what SOLIDWORKS loads), with the shared logic in a library that a CLI and the tests also use. Portal: ASP.NET Core on .NET 10 with React, Vite and three.js.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="block" id="features">
+  <h2>Features</h2>
+  <p class="sub">Everything PDM Standard would have given us, plus extras. "Later" means it's planned but not in G0 to G14.</p>
+  <div class="tablewrap"><table class="feat">
+    <thead><tr><th>Feature</th><th>How it works here</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>Check out / check in / undo</td><td>LFS locks. Check in commits only your files plus any new files they reference, with a required comment. The lock is released after the push.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Get latest</td><td>Pull for the whole vault or one folder. Open documents that changed are reloaded. Unsaved changes are protected.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Status icons</td><td>Up to date, out of date, checked out by me, by someone else (with their name), modified, new, released. Lock and commit events arrive live from the portal.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Read-only until checked out</td><td>Lockable files are read-only on disk. Editing one in SOLIDWORKS asks "Check out?"</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Server-side lock enforcement</td><td>Gitea refuses pushes that change files locked by someone else, released files, or Archive.</td><td><span class="yes">Server</span></td></tr>
+      <tr><td>Version history and rollback</td><td>Every check-in is kept. Open an old version read-only, or roll back as a new version.</td><td><span class="yes">Add-in + portal</span></td></tr>
+      <tr><td>Part numbers</td><td><code>6147-27-DT-0104</code>, handed out by the portal so two people never get the same number.</td><td><span class="yes">Portal + add-in</span></td></tr>
+      <tr><td>Data cards</td><td>A properties form (Description, Material, Process, Vendor, ...) that writes SOLIDWORKS custom properties. Required fields are checked at check-in.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>New part wizard</td><td>Pick subsystem and type, get a number, the right template and the file name.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Release workflow</td><td>Work in progress, Released (rev A, B, C), Revise. Released files can't change until revised. Each release is tagged in Git.</td><td><span class="yes">All</span></td></tr>
+      <tr><td>Shop package</td><td>On release: drawing PDF, DXF for the router or laser, STEP and STL, published on the portal's Shop page.</td><td><span class="yes">Add-in + portal</span></td></tr>
+      <tr><td>Search</td><td>By number, name, any property, subsystem, state or person.</td><td><span class="yes">Portal</span></td></tr>
+      <tr><td>3D preview</td><td>A GLB and PNG saved at check-in, shown with three.js in the browser.</td><td><span class="yes">Portal</span></td></tr>
+      <tr><td>Where used and BOM</td><td>References are recorded at every check-in, so the portal knows the full tree for any version.</td><td><span class="yes">Portal + add-in</span></td></tr>
+      <tr><td>Rename and move</td><td>Done through the add-in, which updates every parent assembly and drawing.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Copy design</td><td>Copy an assembly with new part numbers, like Pack and Go.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Parts library</td><td>COTS, hardware and electronics. Insert from the task pane.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Partial download</td><td>Each person picks which folders to download (for example their subsystem plus Library). Old versions stay on the server.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Who has what</td><td>A dashboard of all checkouts. Locks held over 3 days are highlighted.</td><td><span class="yes">Portal</span></td></tr>
+      <tr><td>Activity feed</td><td>Check-ins, releases and new parts.</td><td><span class="yes">Portal</span></td></tr>
+      <tr><td>Users and groups</td><td>Add and disable people with a script or in the portal's admin page. History keeps their names.</td><td><span class="yes">Server + portal</span></td></tr>
+      <tr><td>Deleted file recovery</td><td>Deleted files stay in history. Restore them from the portal or add-in.</td><td><span class="yes">Add-in + portal</span></td></tr>
+      <tr><td>Auto-update</td><td>The add-in updates itself from the portal.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Work offline</td><td>Keep editing files you have checked out. Check in when you're back online.</td><td><span class="yes">Add-in</span></td></tr>
+      <tr><td>Access from the internet</td><td>Tailscale sharing, Cloudflare Tunnel or a reverse proxy, with TLS.</td><td><span class="part">Later</span></td></tr>
+      <tr><td>Backups</td><td>Gitea dump, pg_dump and a restic copy offsite.</td><td><span class="part">Later</span></td></tr>
+      <tr><td>Toolbox</td><td>Not used. Hardware comes from the library instead, because Toolbox regenerates files and breaks shared vaults.</td><td><span class="no">No</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="block" id="handoffs">
+  <h2>What I need from you, and when</h2>
+  <p class="sub">Nothing is needed right now. Each prompt asks when it gets there. Passwords go in a secrets file outside the repo.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Item</th><th>Needed by</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>SOLIDWORKS open on your PC, plus permission to register a test add-in</td><td class="mono">G1, G7 to G9</td><td>Prove that add-ins load on your license, then test the real one</td></tr>
+      <tr><td>Approve the Tailscale route if it's ever turned off</td><td class="mono">G2</td><td>Your PC reaches 10.10.10.47 through hera</td></tr>
+      <tr><td>Subsystem names and 2-letter codes, plus the season year</td><td class="mono">G10</td><td>Folders and part numbers</td></tr>
+      <tr><td>Which swerve modules, gearboxes and motors the team owns</td><td class="mono">G11</td><td>The starter COTS library</td></tr>
+      <tr><td>The roster (names only), if you want real accounts now</td><td class="mono">G13</td><td>User accounts</td></tr>
+      <tr><td>A second Windows login on your PC, or a friend's PC</td><td class="mono">G12</td><td>A real two-person lock test</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="block" id="design">
+  <h2>How it works</h2>
+  <p class="sub">G0 writes the long version into the repo as <code>docs/DESIGN.md</code>.</p>
+
+  <div class="gsec">
+    <h3>The pieces</h3>
+    <div class="layers">
+      <div class="layer"><b>Config</b><span><code>config/hera.env</code> holds every value: CT id, IP, sizes, versions, ports and URLs. Scripts read it, so a move to a school server only needs a new config file. Secrets stay in <code>C:\Users\Luke\.6147-pdm\secrets.env</code>.</span></div>
+      <div class="layer"><b>Container</b><span>CT 104 <code>pdm-git</code> on hera, Debian 13, unprivileged, nftables firewall that only allows 10.10.10.0/24 (Tailscale traffic arrives from hera's address), unattended security updates.</span></div>
+      <div class="layer"><b>Gitea</b><span>Org <code>frc6147</code>, repo <code>vault</code>. LFS and LFS locks on. <code>main</code> is protected: no force push, no history rewrites. A pre-receive hook asks the portal whether a push is allowed (locks, released files, Archive).</span></div>
+      <div class="layer"><b>Portal API</b><span>ASP.NET Core with PostgreSQL. Hands out part numbers, indexes each push (Gitea webhook) from the metadata the add-in writes, stores previews and shop files by LFS object id, tracks release state, mirrors locks, and pushes live events to add-ins.</span></div>
+      <div class="layer"><b>Portal web</b><span>React and three.js. Search, file pages (data card, history, where used, BOM, downloads), 3D viewer, Shop, Who has what, Activity, Admin.</span></div>
+      <div class="layer"><b>Caddy</b><span>Serves the portal on port 80 and Gitea on port 3000. It also serves the add-in update feed. TLS gets added with internet access.</span></div>
+      <div class="layer"><b>Add-in</b><span>.NET Framework 4.8 COM add-in with a WPF task pane. <code>Pdm.Core</code> holds the logic, and the add-in, a <code>pdm</code> CLI and the tests all use it. It ships MinGit and git-lfs, so nothing else is installed. The token is saved in Windows Credential Manager.</span></div>
+      <div class="layer"><b>Vault on PCs</b><span>A Git clone at <code>C:\6147 Vault</code>. LFS downloads only the folders each person picked, at the current version. Old versions download on demand.</span></div>
+    </div>
+  </div>
+
+  <div class="gsec">
+    <h3>Vault layout</h3>
+    <p class="sub">G4 creates this. <code>.pdm</code> holds the vault's own settings, and every PC reads them.</p>
+<pre class="tree">C:\6147 Vault                 (repo frc6147/vault)
+  .gitattributes              CAD types: LFS + lockable (any letter case)
+  .pdm\                       settings.json (subsystems, numbering, properties, required fields)
+                              meta\ (one small JSON per CAD file: properties, references, SW version)
+  00 Templates                part, assembly, drawing templates, sheet formats, materials
+  01 Library
+    COTS                      REV, WCP, AndyMark, CTRE, Thrifty, Swyft, ... (vendor folders)
+    Hardware                  screws, nuts, bearings, rivets
+    Electronics               motors, controllers, PDH, roboRIO, radio
+  02 Field and KoP            game field and Kit of Parts for this season
+  2027 Robot
+    000 Robot                 top-level robot assembly
+    DT Drivetrain
+    IN Intake
+    ...                       one folder per subsystem (codes from you in G10)
+    Prototypes
+  Offseason
+  Archive                     past seasons, read-only (enforced by the server hook)</pre>
+  </div>
+
+  <div class="gsec">
+    <h3>Check in, step by step</h3>
+    <ol class="steps">
+      <li>The add-in finds the file's references and adds any new files they need (for example a new part inside your assembly).</li>
+      <li>It checks the data card. Required fields must be filled, and the number must match the file name.</li>
+      <li>It saves, writes <code>.pdm/meta/&lt;file&gt;.json</code>, and renders a PNG and a GLB preview in the background.</li>
+      <li>Commit with your comment, then rebase on the newest <code>main</code>. Locked files can't conflict, and text files merge.</li>
+      <li>Push. The server hook checks locks, releases and Archive. Then the lock is released, unless you chose "keep checked out".</li>
+      <li>Previews upload to the portal, which indexes the commit and tells every other add-in to refresh.</li>
+    </ol>
+  </div>
+
+  <div class="gsec">
+    <h3>Workflow</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>State</th><th>Means</th><th>Who moves it</th></tr></thead>
+      <tbody>
+        <tr><td>Work in progress</td><td>Being designed. Anyone can check it out.</td><td>Starts here</td></tr>
+        <tr><td>Released</td><td>Ready to make. Revision letter set (A, B, C ...), written into the file's properties, tagged in Git, shop package made. The server refuses changes.</td><td>Anyone on the team, with a comment</td></tr>
+        <tr><td>Revise</td><td>Back to work in progress. The next release bumps the letter.</td><td>Anyone on the team, with a reason</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="gsec">
+    <h3>If something goes wrong</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Event</th><th>What limits the damage</th><th>What you do</th></tr></thead>
+      <tbody>
+        <tr><td>Someone breaks a part</td><td>Every check-in is kept</td><td>Roll back from History in the add-in</td></tr>
+        <tr><td>Someone deletes a folder</td><td>Deletes are just commits</td><td>Restore from the portal's Deleted view</td></tr>
+        <tr><td>A file is left checked out</td><td>Admins can break locks</td><td>Ask them to check in, or break the lock in the portal. Their unsaved work is lost.</td></tr>
+        <tr><td>A push is rejected</td><td>The hook says why in plain words</td><td>The add-in shows the message and how to fix it</td></tr>
+        <tr><td>Container breaks</td><td>Everything is rebuilt by scripts</td><td>Rebuild from the repo. Data survives only if the disk does, until backups exist.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="block" id="guide">
+  <h2>Using it (short version)</h2>
+  <p class="sub">G13 writes the full guides. This is what a student will do.</p>
+  <div class="grid2">
+    <div class="q"><div class="ans">Admin · add a person</div><h3>New team member</h3><ol class="steps"><li>Run <code>scripts/add-member.sh "First Last"</code>, or use Admin in the portal.</li><li>Send them the installer link and their temporary password. It's simple on purpose (like <code>blue-gear-42</code>), and they change it at first login.</li></ol></div>
+    <div class="q"><div class="ans">One-time setup</div><h3>Connect a PC</h3><ol class="steps"><li>Use the SOLIDWORKS 2026 you already have. The setup never installs or changes SOLIDWORKS.</li><li>Run <code>6147-PDM-Setup.exe</code>. It adds only the 6147 add-in. No admin rights needed.</li><li>Open SOLIDWORKS, sign in on the 6147 tab, pick your folders, and wait for the first download.</li></ol></div>
+    <div class="q"><div class="ans">Every session</div><h3>Inside SOLIDWORKS</h3><ol class="steps"><li>Open the 6147 tab and click <b>Get latest</b>.</li><li>Right-click what you'll edit and choose <b>Check out</b>. A red lock means someone else has it, and you'll see who.</li><li>Design and save as usual.</li><li>Click <b>Check in</b> and say what you changed. Do this before you leave.</li></ol></div>
+    <div class="q"><div class="ans">Rules · five things</div><h3>The team rules</h3><ul><li>New files only through <b>New part</b> on the 6147 tab.</li><li>Rename and move only in the 6147 tab.</li><li>Check in at least once a day, with a real comment.</li><li>Never copy vault files somewhere else to edit them.</li><li>Only Released files go to the CNC, the printer or a vendor.</li></ul></div>
+  </div>
+</section>
+
+<section class="block" id="later">
+  <h2>Later, not in this plan</h2>
+  <ul class="tight">
+    <li><b>Team access:</b> the team can't connect until this is done. Options: Tailscale node sharing (free, private), Cloudflare Tunnel with Access, or a reverse proxy on the <code>services</code> VM with TLS. Every URL comes from config, so the add-in only needs a new server address.</li>
+    <li><b>Backups:</b> nightly Gitea dump and pg_dump, Proxmox vzdump of CT 104, restic to another tailnet machine, and one restore test.</li>
+    <li><b>Old VM:</b> once you're sure there are no PDM licenses, delete VM 6147 (<code>qm destroy 6147</code>) and run <code>pct resize 104 rootfs 300G</code>.</li>
+    <li><b>Season rollover:</b> a script moves the season to Archive and starts the next one's folders and number counters.</li>
+  </ul>
+</section>
+
+<section class="block" id="run">
+  <h2>How to run these</h2>
+  <ul class="tight">
+    <li><b>Order:</b> G0 to G14 in order. G1 is the risk check, so if it fails, stop and rethink the add-in before going further.</li>
+    <li><b>One prompt per fresh Claude Code session</b>, started in the repo folder. Paste the whole copied text.</li>
+    <li><b>Models:</b> <span class="pill opus">Opus 5.5</span> for design, server and add-in work, <span class="pill sonnet">Sonnet 5.5</span> for content and docs. <span class="pill plan">plan mode</span> means approve the plan first. <span class="pill you">needs you</span> means you'll be asked for something.</li>
+    <li><b>After each prompt</b> do its "What you need to do" list, then tick the card.</li>
+  </ul>
+</section>
+
+<section class="block" id="preamble">
+  <h2>Shared preamble</h2>
+  <p class="sub">Every Copy button adds this in front of its prompt.</p>
+  <div class="card preamble">
+    <div class="chead"><div class="ctitle">Preamble: team facts, infrastructure, rules, definition of done</div><div class="cact"><button type="button" data-copy="preamble">Copy</button></div></div>
+    <details class="body"><summary>show text</summary><pre class="ptext" id="preamble-text"></pre></details>
+  </div>
+</section>
+
+<section class="block" id="prompts" style="border-bottom:0">
+  <h2>Prompts</h2>
+  <p class="sub">Tick a card when its session is done. Ticks are saved in this browser only.</p>
+  <div id="phases"></div>
+</section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const PREAMBLE = String.raw`You are working on the FRC Team 6147 Git PDM (the "6147 PDM Plan" artifact). Workspace: C:\Users\Luke\Documents\Personal Projects\6147-GIT-PDM (GitHub repo LukeGus/6147-GIT-PDM, branch main). Read CLAUDE.md, docs/DESIGN.md and docs/STATE.md in the repo first (G0 creates them) and follow them.
+
+Team facts:
+- About 15 members (students and mentors), new to SOLIDWORKS (coming from Fusion 360). I am a student and run this. Explain things in plain words.
+- SOLIDWORKS 2026 (I am on SP4.1). Members use Student or Education serials on personal laptops and school PCs (school PCs may not give admin rights). We have no SOLIDWORKS PDM license, so we build our own PDM on Git and Git LFS.
+- Pieces: Gitea + PostgreSQL + the 6147 portal (ASP.NET Core on .NET 10, React, three.js) + Caddy in one Debian 13 LXC, and a SOLIDWORKS add-in (C#, .NET Framework 4.8) that hides Git from students.
+
+Infrastructure:
+- Proxmox host "hera" (Proxmox VE 9.x), SSH root@100.114.44.76 over Tailscale. It is a dedicated server with a public IP on vmbr0. vmbr1 is a private NAT bridge, 10.10.10.0/24, gateway 10.10.10.1. hera advertises 10.10.10.0/24 on Tailscale, so my PC reaches vmbr1 guests directly.
+- Our container: CT 104 "pdm-git", 10.10.10.47/24, unprivileged, 4 cores, 8 GB RAM, 200 GB rootfs on storage "local". It will grow to 300 GB later.
+- Do not touch: VM 100 "services" (10.10.10.10, it owns the port forwards), VM 6147 "pdm-6147" (old Windows VM, kept stopped), hera's network config and iptables, storage nvme2. Ask me before any change to hera itself beyond creating and managing CT 104.
+- Nothing is reachable from the internet, and it stays that way: no port forwards, no tunnels, no public DNS. Access is me over Tailscale only. Team access is a later step.
+- All environment values (CT id, IP, sizes, versions, ports, URLs) live in config/hera.env and are read by every script. Nothing is hard-coded, so a future school server only needs a new config.
+- Money: free only. Ask me before anything that costs money. No backups for now (my choice). Don't add them unless I ask.
+
+Decisions already made (don't reopen them): Gitea; local Gitea accounts, with the portal and add-in signing in through Gitea OAuth2; groups Team and Admins; anyone on the team can release with a comment; only Admins break other people's locks or permanently delete; one vault repo frc6147/vault; vault path C:\6147 Vault with %USERPROFILE%\6147 Vault as a fallback; every CAD file type is LFS and lockable; portal activity feed only, no Discord; part numbers like 6147-27-DT-0104.
+
+Rules:
+- No em dash or en dash anywhere (code, comments, docs, UI text, commits). Comments short and only when needed. UI text and docs in short, simple words a new student understands.
+- UI must feel made by a careful person, not generated: follow docs/UI.md (written in G6). No gradients, glows, glass effects, emoji, decorative blobs or "hero" sections. Plain surfaces, one accent color, one icon set, consistent spacing. Every screen is obvious to a student on day one.
+- Secrets never go in the repo, a commit, a log or your reply. Keep them in C:\Users\Luke\.6147-pdm\secrets.env (create it if missing) and refer to them by name. Generate strong passwords yourself and remind me to copy them to my password manager.
+- Every server change is a script in the repo that is safe to run again (bash for hera and the container, PowerShell for Windows). No undocumented manual changes. The whole container must be rebuildable from the repo.
+- Check current official docs before choosing versions, flags, ports or APIs (Gitea docs, git-lfs docs, Proxmox docs, help.solidworks.com API help, Microsoft Learn). Pin exact versions. List what you checked in your final message.
+- When you need something only I can give (a decision, a click in SOLIDWORKS, a name list), ask with AskUserQuestion, say exactly what and why, then keep going.
+- Do not stop at phases or milestones. Work until this prompt is completely done.
+- If you find a bug or something broken outside this prompt's scope, ask me whether to fix it (I will almost always say yes).
+- Test what you build. Done means a check proves it: a service answers, a test passes, a real file round trip works, SOLIDWORKS shows the result.
+
+Definition of done: code and scripts committed, tests passing, docs/STATE.md updated (what exists, versions, ports, URLs, what is left, no secrets), docs/RUNBOOK.md updated where admin steps changed. You may commit and push to main: short conventional commits (feat:, fix:, chore:, docs:), 100 chars max, my normal git identity, no Co-Authored-By, session or Generated lines. End your reply with a section titled "What you need to do": numbered steps only I can do, in order, saying what each one unblocks.`;
+
+const PHASES = [
+{ id:"0", anchor:"p0", title:"Phase 0: Start", sub:"The repo, the design, and proving the add-in can load", items:[
+ { id:"G0", t:"Repo foundation, config and design doc", m:"opus", plan:true, you:false, dep:"none", p:String.raw`Set up the repo. No server work yet.
+1. Layout: README.md (what this is, in 5 lines), CLAUDE.md (the preamble rules every session needs, the repo map, where secrets live, how config works), .gitignore (secrets, build output, bin/obj, node_modules, *.log, .idea and other local tool folders; .idea is untracked now, keep it out), .editorconfig, and folders: config, infra/hera, infra/container, server/gitea, server/hooks, portal/api, portal/web, addin (Pdm.Core, Pdm.AddIn, Pdm.Cli, Pdm.Tests, Installer), vault-seed, docs, scripts. Keep plan/ (this plan page) in the repo.
+2. Config: config/hera.env with every value later prompts need (Proxmox host and node, CT id 104, hostname, IP, gateway, bridge, storage, cores, RAM, disk size, Debian template name, Gitea version, ports, org and repo names, portal URL, vault path and fallback). config/example.env with the same keys and comments. scripts/lib.sh (load and check config, read secrets) and scripts/Lib.psm1 (the same for PowerShell). Every later script uses these.
+3. docs/DESIGN.md: the full design from the plan page (pieces, vault layout, .pdm settings and meta files, check-in steps, workflow, part numbers, lock enforcement, permissions, recovery, the Later list), each decision with a short why. Include a section "Git mapping" that says exactly which Git and LFS commands each PDM action becomes.
+4. docs/STATE.md: what exists now, plus a checklist of G0 to G14 and the Later list.
+5. C:\Users\Luke\.6147-pdm\secrets.env with a header comment and empty names (GITEA_ADMIN_PASSWORD, GITEA_ADMIN_TOKEN, POSTGRES_PASSWORD, PORTAL_DB_PASSWORD, PORTAL_OAUTH_CLIENT_SECRET, HOOK_SHARED_SECRET).
+Commit and push.` },
+ { id:"G1", t:"Add-in spike: prove it loads in my SOLIDWORKS", m:"opus", plan:true, you:true, dep:"G0", p:String.raw`Prove the risky part first, before building anything big. A tiny throwaway add-in in addin/Spike, tested in my SOLIDWORKS 2026 SP4.1 (Student Edition serial).
+1. Read the current SOLIDWORKS API help: add-in basics (ISwAddin, SwAddin registration, task pane with ITaskpaneView), interop assemblies shipped in the SOLIDWORKS install (api\redist), .NET Framework version, and registry keys for add-ins. Note the facts in docs/notes/sw-api-facts.md with links.
+2. Build a C# .NET Framework 4.8 x64 add-in that: shows a task pane with a WPF control (via ElementHost) and a button; lists the active document's references (GetDocumentDependencies2 or the equivalent); reads and writes one custom property; saves a PNG preview and a GLB (Extended Reality) copy of the active part to a temp folder with SaveAs; hooks the events we need later (file open, before save, modify notify on a read-only document, file close).
+3. Registration: find out if it can register per user (HKCU only, no admin). Try it. If SOLIDWORKS needs HKLM, say so and measure what a one-time admin step would need. This decides how the installer works on school PCs.
+4. Test in my SOLIDWORKS with me: it loads at startup, the task pane shows up, and each feature above works on a real part and assembly. Ask me to click where needed and to report what I see.
+5. Also try a part opened from a read-only file: what SOLIDWORKS shows, and whether our event fires so we can offer "Check out?".
+6. Write the results in docs/notes/spike-results.md. If add-ins don't load on Student Edition, stop and tell me plainly, with the fallback (a standalone app driving SOLIDWORKS over the API) and what it would cost us in features.
+Commit the spike (it stays as a reference).` },
+]},
+{ id:"1", anchor:"p1", title:"Phase 1: Server", sub:"The container, Gitea and the vault repo", items:[
+ { id:"G2", t:"Debian 13 container on hera", m:"opus", plan:true, you:false, dep:"G0", p:String.raw`Create CT 104 on hera with scripts, all values from config/hera.env.
+1. Check hera first: free space on local, RAM and CPU headroom, that CT id 104 and 10.10.10.47 are free (ping, ip neigh, pct/qm list). Stop and tell me if anything is tight or taken.
+2. infra/hera/create-ct.sh (runs from my PC over SSH, safe to re-run, refuses to touch an existing CT with a different hostname): pveam download the current debian-13-standard template to local; pct create 104 unprivileged, nesting on, hostname pdm-git, cores, memory, swap, rootfs local:200, net0 on vmbr1 with the static IP and gateway 10.10.10.1, DNS 1.1.1.1 and 9.9.9.9, onboot 1, my SSH public key, timezone America/Chicago unless config says otherwise. Start it.
+3. infra/container/base.sh (pushed and run inside the CT): apt full-upgrade, unattended-upgrades for security, locales, chrony, curl, git, git-lfs, jq, nftables, fail2ban for SSH, a non-root admin user with sudo, SSH key only with no passwords and no root login. nftables: default drop inbound; allow 22, 80, 3000 from 10.10.10.0/24 only (Tailscale traffic arrives NATed from hera), allow loopback and established.
+4. Prove it: SSH from my PC to the CT works with the key; the CT reaches the internet for apt; port 22 refused from outside 10.10.10.0/24 (show the rule); the CT survives a reboot of itself (not of hera).
+Record CT details in STATE.md.` },
+ { id:"G3", t:"Gitea, PostgreSQL, Caddy and lock enforcement", m:"opus", plan:true, you:false, dep:"G2", p:String.raw`Install the Git server in CT 104, scripted in server/gitea, values from config.
+1. Read the Gitea docs for the current stable release (binary install, app.ini, LFS, LFS locks, webhooks, OAuth2 provider, git hooks, admin CLI, API tokens). Pin the version in config. Verify the download checksum and GPG signature.
+2. PostgreSQL from Debian, databases gitea and portal with their own users and generated passwords. Tuned lightly for 8 GB RAM.
+3. Gitea as a systemd service under a git user. app.ini from a template: ROOT_URL from config (http://10.10.10.47:3000/ for now), LFS on with storage under /var/lib/gitea/lfs, LFS locks on, OFFLINE_MODE, no open registration, no public pages without login, built-in SSH off (HTTP only for now), git hooks allowed for admins, webhook ALLOWED_HOST_LIST set to the local portal only, sensible sizes for large LFS uploads (no small body limits anywhere).
+4. Caddy: port 3000 to Gitea now. Port 80 will serve the portal in G5. Large request bodies and long timeouts for LFS.
+5. Admin setup by CLI and API: admin user (password in secrets), org frc6147, teams Team and Admins, repo frc6147/vault (private, LFS on), branch protection on main (no force push, no deletion), an admin API token saved to secrets.
+6. Lock test with two throwaway users and two clones on my PC: user A locks a file, user B changes it and pushes. Find out whether Gitea itself rejects the push. Then write server/hooks/pre-receive (installed into the vault repo by script) that rejects pushes changing (a) files locked by another user, (b) anything under Archive/. Make it call the portal later (G5) for released files; for now leave a clear stub. Plain error messages a student understands. Re-run the test and show both results.
+7. scripts/test-server.sh: prints OK or FAIL for each check (services up, Gitea API answers, LFS upload and download of a 50 MB file timed from my PC, lock enforcement). It grows later.
+Show the test output.` },
+ { id:"G4", t:"Seed the vault repo", m:"opus", plan:false, you:false, dep:"G3", p:String.raw`Create the vault's starting structure in vault-seed/ and push it to frc6147/vault with a script that never overwrites existing files.
+1. .gitattributes: every SOLIDWORKS and CAD type as LFS, binary, lockable, matching any letter case (write patterns like *.[sS][lL][dD][pP][rR][tT]): sldprt, sldasm, slddrw, slddrt, drwdot, prtdot, asmdot, sldmat, sldlfp, step, stp, iges, igs, x_t, x_b, stl, 3mf, dxf, dwg, pdf, png, jpg, glb, zip. Keep .pdm/**/*.json as normal text.
+2. .gitignore for SOLIDWORKS temp files (~$*, *.swbak, *.bak, Thumbs.db, desktop.ini).
+3. .pdm/settings.json: schema version, team number, season, subsystems (placeholders until G10), number format, property list with types, lists (Process, Material, Vendor) and which are required at check-in and release, revision scheme. Also .pdm/schema/ with JSON Schemas for settings and meta files, so the add-in and portal validate the same way.
+4. The folder layout from DESIGN.md, each folder with a README.txt of one line so Git keeps it.
+5. Verify: clone fresh on my PC with git lfs, check that a .SLDPRT and a .sldprt copy are both tracked and lockable and read-only after checkout.
+Document the format of .pdm in docs/vault-format.md.` },
+]},
+{ id:"2", anchor:"p2", title:"Phase 2: Portal", sub:"API, indexing, part numbers, releases and the web app", items:[
+ { id:"G5", t:"Portal API", m:"opus", plan:true, you:false, dep:"G4", p:String.raw`Build portal/api: ASP.NET Core on .NET 10, PostgreSQL with EF Core migrations, deployed to CT 104 by script as a systemd service behind Caddy on port 80 (path /api). Tests in portal/api.Tests.
+1. Auth: Gitea as the OAuth2 provider. Web uses auth code + PKCE; the add-in uses a loopback redirect + PKCE. The portal checks Team and Admins membership through the Gitea API. Script the OAuth app creation.
+2. Part numbers: POST /api/numbers {subsystem, kind} returns the next number atomically (a row lock per season and subsystem). Assemblies get the next free number ending in 00. Numbers are reserved to a person and released if unused after 7 days.
+3. Indexer: a Gitea push webhook (shared secret) triggers indexing of the new commits. Read .pdm/meta/*.json at each commit and store files, versions (commit, LFS oid, author, comment, date), properties and references. Rebuild-from-scratch command for recovery.
+4. Locks: mirror Gitea LFS locks (poll plus refresh after each push), expose them with owner and age. Admin endpoint to break a lock (calls Gitea), logged.
+5. Workflow: release and revise endpoints. Release records state, revision, comment, the commit and LFS oids, creates an annotated tag release/NUMBER/REV through Gitea, and accepts the shop package uploads. GET /api/hooks/check is called by the pre-receive hook (shared secret) and rejects changes to released files unless the push carries the revise push option from the same person who revised it. Finish the hook from G3 to call it.
+6. Files storage on disk for previews (PNG, GLB) and shop files, keyed by LFS oid, with size limits.
+7. Live events: Server-Sent Events stream for locks, pushes, releases, so add-ins and the web app refresh without polling.
+8. Activity feed, search (Postgres full text over number, name, properties), where used and BOM queries for any version, deleted files list with restore info.
+9. OpenAPI spec published at /api/openapi.json. Integration tests against a test Gitea in the CT or a container on my PC.
+Extend test-server.sh. Show tests and a live check-in being indexed.` },
+ { id:"G6", t:"Portal web app", m:"opus", plan:true, you:false, dep:"G5", p:String.raw`Build portal/web: React + Vite + TypeScript, served by Caddy on port 80. Clean, fast, works on a phone in the shop.
+0. First write docs/UI.md, the style guide both the portal and the add-in follow, and build the portal from it:
+- Look: calm and plain, like a well made tool (think Linear or GitHub, not a marketing site). No gradients, glows, glass, shadows on everything, emoji, illustrations or animated flourishes. Flat surfaces, thin borders, one accent color (ask me for the team colors), neutral greys with a slight tint of the accent. Light and dark mode.
+- Tokens: a small set of color, spacing (4px grid), radius (one value) and type sizes (5 at most) in one file. No one-off values anywhere.
+- Type: one readable sans (Inter or the system font) plus a mono for part numbers. Part numbers always in mono so they scan.
+- Icons: one set only (Lucide), same size and stroke everywhere, always with a text label or tooltip. Status uses the same icon and color in the portal and add-in (checked out by me, by someone else, out of date, released, modified).
+- Components: build a small set once (button, input, select, table, badge, tabs, dialog, toast, empty state) and reuse it. Buttons say exactly what they do ("Check in 3 files", not "Submit").
+- UX: the main action on each screen is obvious. Show who, what and when in plain words ("Alex has this checked out since Tuesday"). Every list has a helpful empty state. Loading uses skeletons, never blank screens. Errors say what happened and how to fix it. Destructive actions confirm in a dialog that names the thing. Keyboard works everywhere (/ to search, Esc closes). Big enough tap targets for phones in the shop. Fast: no page over 1 second on the tailnet.
+- Words: short, friendly, no jargon. Say "check out", never "lock" or "commit" in student-facing text.
+1. Sign in with Gitea. Top bar search box that searches everything.
+2. Home: my checkouts, recent activity, recently released.
+3. File page: preview (three.js GLB viewer with orbit, fit, section plane and measure distance; PNG fallback), data card, state and revision, history (who, when, comment) with download of any version, where used, BOM (indented, quantities, with Process and Vendor columns, CSV export), lock owner.
+4. Browse: folder tree like the vault.
+5. Shop: released parts grouped by Process (CNC router, 3D print, lathe ...), with the PDF, DXF, STEP and STL of the released revision, and a "made it" checkbox per part saved in the portal.
+6. Who has what: all locks with age, longest first. Admins see a Break lock button with a confirmation step.
+7. New number: a form that gives a student a part number without SOLIDWORKS.
+8. Admin: users (add, disable, reset password, through the Gitea API; add and reset show a simple temporary password like blue-gear-42 with a Copy button, and force a password change at first login), subsystems and season, storage used (disk, LFS size), add-in versions in use.
+9. Deleted: deleted files with restore instructions.
+All text in simple words, no em dashes. Test with Playwright against the deployed portal and take screenshots for STATE.md.` },
+]},
+{ id:"3", anchor:"p3", title:"Phase 3: SOLIDWORKS add-in", sub:"The part students actually use", items:[
+ { id:"G7", t:"Add-in core: setup, Get latest, Check out, Check in", m:"opus", plan:true, you:true, dep:"G1 + G5", p:String.raw`Build the real add-in from what G1 proved. Projects: Pdm.Core (netstandard2.0, all logic, no UI), Pdm.AddIn (.NET Framework 4.8 COM add-in, WPF task pane), Pdm.Cli (pdm.exe, same features from a terminal, used for tests and as the second user in G12), Pdm.Tests (xUnit, real Git and LFS against a test Gitea).
+1. Bundled tools: MinGit and git-lfs for Windows (pinned, checksums verified) inside the add-in folder. Never depend on a system Git. A credential helper (pdm.exe credential) feeds Git the token from Windows Credential Manager.
+2. Setup: sign in (OAuth loopback + PKCE), choose the vault path (C:\6147 Vault, fallback to the profile folder if C:\ isn't writable), pick folders to download (lfs.fetchinclude), clone with progress. Settings for lfs concurrent transfers and fetchrecent kept small. Run git lfs prune on a schedule.
+3. Status model: git status + local LFS lock cache + portal SSE events. States: up to date, out of date, modified, new, checked out by me, by someone else (name), released, deleted on server.
+4. Task pane: vault tree with status icons, a details panel, toolbar (Get latest, Check out, Check in, Undo check out, Refresh), and a status line (online or offline, server, user). Follow docs/UI.md: same tokens, status icons and words as the portal, adapted to sit naturally next to SOLIDWORKS's own panels (compact, its font size, follows its light or dark theme). Right-click menus on files and in the FeatureManager tree for the common actions. Progress shows in place with what's happening ("Downloading 12 of 40 files"), never a frozen pane. No gradients or decorative styling.
+5. Get latest: fetch and fast-forward or rebase; refuse to overwrite unsaved open documents; reload changed open documents in SOLIDWORKS; LFS pull only for selected folders.
+6. Check out: refuse if the file is out of date (offer Get latest first); lock via LFS; clear read-only; allow selecting an assembly with "include children". Clear errors when someone else has the lock (show who and since when).
+7. Check in: the steps in DESIGN.md: references found, new referenced files added, data card checked, save all, meta JSON written, PNG and GLB made in the background, commit with comment, rebase, push, unlock (or keep), upload previews. Handle push rejections from the hook and show the message.
+8. Undo check out: restore the file, reload it in SOLIDWORKS, unlock.
+9. Read-only guard: when a student edits a read-only vault file, ask "Check out?". Warn if a document from outside the vault is inserted into a vault assembly. Warn on a SOLIDWORKS version newer than the team version in settings.
+10. Offline: work on checked out files; queue the check-in until the server is back.
+11. Logging to %LOCALAPPDATA%\6147 PDM\logs (no tokens).
+Test with me in my SOLIDWORKS: setup, check out, edit, check in, get latest after a change made with pdm.exe as another user. Unit and integration tests must pass.` },
+ { id:"G8", t:"Add-in PDM features", m:"opus", plan:true, you:true, dep:"G7", p:String.raw`Add the rest of the PDM features to the add-in, each tested in my SOLIDWORKS.
+1. Data card: a form built from .pdm/settings.json (text, lists, required marks), writing SOLIDWORKS custom properties (file level and configuration level where the settings say so). Opens on first check-in of a new file and from the task pane.
+2. New part / assembly / drawing: pick subsystem and kind, get a number from the portal, choose the template, name the file NUMBER Description, fill the properties, save in the right folder. Drawings take the model's number.
+3. Rename and move: find parents with the portal's where used plus the open document tree, check out what's needed, rename through the SOLIDWORKS API so references update, save the parents, git mv, check in together. Refuse if a parent is locked by someone else.
+4. History: list versions from the portal; open an old version read-only (copy to a temp folder with its references at that commit); roll back as a new version.
+5. Where used and BOM panels from the portal, with clickable rows that open the file.
+6. Release and revise: anyone on the team, with a comment. Release checks required fields, writes Revision and State properties, makes the shop package (drawing to PDF; DXF of flat patterns or a chosen face for the router and laser; STEP; STL for 3D prints, based on Process), checks in with the release option, calls the portal, and uploads the package. Revise asks for a reason and sends the revise push option.
+7. Copy design: copy an assembly and chosen children with new numbers into another folder, references repointed.
+8. Library browser: browse 01 Library with previews, drag or click to insert into the open assembly.
+9. Delete and restore: delete through the add-in (refuses if used by an assembly unless confirmed); restore from history.
+10. Notifications in the task pane: a file you have open was changed on the server; someone has had your subsystem's assembly checked out for 3 days.
+Tests for each feature in Pdm.Tests where it doesn't need SOLIDWORKS, and a short test script I can follow for the rest.` },
+ { id:"G9", t:"Installer and auto-update", m:"opus", plan:true, you:true, dep:"G8", p:String.raw`Make installing the add-in one click, without admin where G1 proved it's possible. Members already have SOLIDWORKS: the installer never installs, updates or repairs SOLIDWORKS. It only checks that SOLIDWORKS 2026 is there (and stops with a plain message if not).
+1. Package with Velopack (or the best per-user installer you find in current docs, explain the choice): per-user install to %LOCALAPPDATA%, start menu entry for pdm.exe tools, the add-in registered the way G1 found works (HKCU if possible; if HKLM is required, a one-time elevated step with a clear message and a separate MSI for school IT).
+2. Auto-update: the add-in checks the portal's update feed (served by Caddy) at SOLIDWORKS start and installs the new version on next start. A minimum version setting on the portal blocks check-ins from versions that are too old.
+3. First run sets SOLIDWORKS file locations (document templates, sheet formats, material database, custom property files) to the vault templates, turns the add-in on at startup, and sets reference search options, all in the current user's registry. Re-runnable. A reset option puts the old values back.
+4. Uninstall removes everything, warns if files are still checked out or have unsaved check-ins, and leaves the vault folder alone unless asked.
+5. scripts/release-addin.ps1 builds, signs nothing (no paid cert), versions, and publishes to the portal feed.
+6. Test: uninstall my dev build, install from the portal like a student, update to a new version, uninstall, reinstall. Also install under a standard (non-admin) Windows account.` },
+]},
+{ id:"4", anchor:"p4", title:"Phase 4: Content", sub:"Templates, part numbers, properties and the parts library", items:[
+ { id:"G10", t:"Templates, properties and subsystems", m:"opus", plan:true, you:true, dep:"G8", p:String.raw`Make new files come out right without students knowing anything.
+1. Ask me for: subsystem names and 2-letter codes (suggest the FRC set: DT drivetrain, IN intake, SH shooter, EL elevator, AR arm, CL climber, EE electrical, FR frame, PR prototypes), the season year (2027 unless I say otherwise). Update .pdm/settings.json and the portal.
+2. Properties: Number, Description, Material, Designer, Subsystem, Process (CNC router, 3D print, lathe, mill, laser, hand made, COTS), Vendor, Vendor PN, Finish, Revision, State, Notes. Mark which are required at check-in and at release.
+3. Templates: part, assembly, drawing plus sheet format (ANSI, inches, title block with number, description, material, revision, designer, date, scale), all linked to the properties. IPS units, a small team material list (6061-T6, 7075-T6, polycarbonate, HDPE, PLA, PETG, nylon) in a custom material database. Build them in my SOLIDWORKS with me (give short click lists where the API can't do it), check them into 00 Templates and release them.
+4. A BOM table template that shows Number, Description, Qty, Process, Vendor, Vendor PN.
+5. Test in my SOLIDWORKS: New part from the 6147 tab, data card filled, drawing made, released to A, title block shows A, shop package on the portal.` },
+ { id:"G11", t:"Parts library: COTS, hardware, field and KoP", m:"sonnet", plan:false, you:true, dep:"G10", p:String.raw`Fill 01 Library and 02 Field and KoP so students stop downloading the same motor ten times.
+1. Research where FRC teams get vendor CAD in 2026: REV, WCP, AndyMark, CTRE, Thrifty Bot, Swyft, VEXpro and others. Prefer official vendor downloads. Check each license allows team use.
+2. Ask me which swerve modules, gearboxes and motors we actually own.
+3. scripts/Update-Library.ps1 (uses pdm.exe and SOLIDWORKS through the API): downloads a curated list (data in vault-seed/library.json) into a staging folder outside the vault, converts STEP to SOLIDWORKS files, names them by vendor and part, fills Vendor, Vendor PN, Description and Process=COTS, adds them with library numbers, checks in and releases them. Logs anything skipped. Keep sizes sane.
+4. Hardware: a small hand-made library (#10-32 and 1/4-20 screws in common lengths, nuts, washers, rivets, common bearings, shaft collars). No Toolbox. Write one paragraph in DESIGN.md on why.
+5. Field and KoP: the script can pull the season's field and Kit of Parts after kickoff. Add a reminder to RUNBOOK.md.
+6. Test: an assembly with three library parts opens with no missing references after a fresh clone by a second user.` },
+]},
+{ id:"5", anchor:"p5", title:"Phase 5: Test and hand over", sub:"Two people, real use, guides and a final review", items:[
+ { id:"G12", t:"Two-person test and fix what breaks", m:"opus", plan:false, you:true, dep:"G11", p:String.raw`Test it like a real build night. Person A is me in SOLIDWORKS. Person B is a second Windows account on my PC (or a friend's PC over Tailscale if I can arrange it) with the add-in, or pdm.exe for steps that don't need SOLIDWORKS.
+1. A makes a subsystem assembly with three new parts and two library parts and checks in. B gets latest and sees every file with the right card values and previews on the portal.
+2. Locks: B checks out a part. A tries to edit it (must be read-only and say who has it). A tries to push a change to it with plain git (the hook must refuse). B checks in, A gets latest, and the assembly updates.
+3. Rename and move a part used by the assembly through the add-in. The assembly still opens for both.
+4. Release a part and its drawing to A, revise, release B. Check the title block, Git tags, the portal Shop page and the hook refusing edits while released.
+5. Offline: A disconnects Tailscale, keeps working on a checked out file, reconnects and checks in.
+6. Recovery: break a part and check in, roll back. Delete a folder and restore it. Admin breaks a stuck lock.
+7. Speed from my PC at about 145 ms: get latest of the test assembly from a fresh clone, check in of a 50 MB assembly, opening it in SOLIDWORKS. Tune if anything is slow.
+8. Edge cases: two people creating new parts at the same time (numbers never collide), a check-in while the other person pushed first (rebase works), file names with spaces and mixed case.
+Fix every problem at its root in the code. Write results as a table in docs/test-report.md. Clean up the test data afterwards.` },
+ { id:"G13", t:"Guides, roster and the admin runbook", m:"sonnet", plan:false, you:true, dep:"G12", p:String.raw`Write the guides so the team can start the day access is turned on. Simple words, short steps, screenshots where a student would get lost.
+1. docs/guide/TEAM-GUIDE.md, about 3 pages: what a PDM is in Fusion terms (Fusion saved versions for you, here you check in), one-time setup (run the installer on top of the SOLIDWORKS they already have, sign in, pick folders), every session (Get latest, Check out, save, Check in), new parts and part numbers, library parts, releasing for the shop, the five rules, and "help, something is wrong" (red lock, push refused, missing references, can't connect, I saved outside the vault, I lost my work).
+2. A one-page cheat sheet.
+3. docs/guide/ADMIN-GUIDE.md and RUNBOOK.md: add and disable people (scripts/add-member.sh and the portal), reset a password, break a lock, restore a file, rebuild the container from the repo, update Gitea, release a new add-in version, start a new season, and the Later list (team access, backups, deleting VM 6147 and resizing to 300 GB).
+4. Ask me whether to create the real roster now. If yes, create the accounts with the script and save temporary passwords to a file outside the repo. Temporary passwords are super simple on purpose, easy to read out loud or type: two short common words and two digits, like blue-gear-42 (a small built-in word list, no look-alike letters). They only work until first login, because every new or reset account must change its password. This is the one exception to the strong password rule; admin, service and database passwords stay strong. Make sure Gitea's password rules accept that format.
+5. Publish the team guide and the cheat sheet as one artifact page (no secrets, no IPs) and give me the link.
+Commit the guides.` },
+ { id:"G14", t:"Final review", m:"opus", plan:true, you:false, dep:"G13", p:String.raw`Check that everything is truly done.
+1. Go through G0 to G13 and DESIGN.md. For each promised item, find the proof (code, test, doc) or finish it now.
+2. Config audit: grep for hard-coded IPs, ports, names and paths that belong in config. Fix them.
+3. Rebuild check: destroy and rebuild a copy of the container as CT 105 on a spare IP from the scripts alone, confirm Gitea and the portal come up, then delete CT 105. (The real data stays on CT 104.)
+4. Security pass: gitleaks over the whole history, nftables rules, Gitea settings (no registration, no anonymous access), tokens scoped as small as possible, hook secret set, portal auth on every endpoint.
+5. Run all tests and test-server.sh and show both.
+6. Update STATE.md to "ready for team access", with the Later list in order of priority.
+7. Final message: what works, what surprised us, and what I should decide next about team access and backups.
+Commit and push.` },
+]},
+];
+
+let done = {};
+try { done = JSON.parse(localStorage.getItem("pdm6147git-done") || "{}"); } catch (e) { done = {}; }
+function saveDone(){ try { localStorage.setItem("pdm6147git-done", JSON.stringify(done)); } catch (e) {} }
+
+const MODEL = { opus:"Opus 5.5", sonnet:"Sonnet 5.5" };
+const byId = {};
+document.getElementById("preamble-text").textContent = PREAMBLE;
+
+const root = document.getElementById("phases");
+for (const ph of PHASES) {
+  const wrap = document.createElement("div");
+  wrap.className = "phase";
+  const head = document.createElement("div");
+  head.className = "phase-head";
+  const h = document.createElement("h3"); h.id = ph.anchor; h.textContent = ph.title;
+  const s = document.createElement("span"); s.textContent = ph.sub;
+  head.append(h, s); wrap.append(head);
+  for (const it of ph.items) {
+    byId[it.id] = it;
+    const card = document.createElement("div");
+    card.className = "card"; card.dataset.done = done[it.id] ? "1" : "0";
+    card.innerHTML =
+      '<div class="chead"><span class="cid"></span><div><div class="ctitle"></div><div class="cmeta"></div></div>' +
+      '<div class="cact"><label class="done"><input type="checkbox"> done</label><button type="button" class="primary">Copy</button></div></div>' +
+      '<details class="body"><summary>show prompt</summary><pre class="ptext"></pre></details>';
+    card.querySelector(".cid").textContent = it.id;
+    card.querySelector(".ctitle").textContent = it.t;
+    const meta = card.querySelector(".cmeta");
+    const pills = [["pill " + it.m, MODEL[it.m]]];
+    if (it.plan) pills.push(["pill plan", "plan mode"]);
+    if (it.you) pills.push(["pill you", "needs you"]);
+    pills.push(["pill dep", "after: " + it.dep]);
+    for (const [c, txt] of pills) { const p = document.createElement("span"); p.className = c; p.textContent = txt; meta.append(p); }
+    card.querySelector(".ptext").textContent = it.p;
+    const cb = card.querySelector("input");
+    cb.id = "done-" + it.id; cb.checked = !!done[it.id];
+    cb.addEventListener("change", () => { done[it.id] = cb.checked; card.dataset.done = cb.checked ? "1" : "0"; saveDone(); progress(); });
+    card.querySelector("button").dataset.copy = it.id;
+    wrap.append(card);
+  }
+  root.append(wrap);
+}
+
+function progress(){
+  const all = Object.keys(byId).length;
+  const n = Object.keys(byId).filter(k => done[k]).length;
+  document.getElementById("progress").textContent = n + " of " + all + " prompts done";
+}
+progress();
+
+const toast = document.getElementById("toast");
+let tt;
+function show(msg){ toast.textContent = msg; toast.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove("show"), 1600); }
+function fallbackSelect(btn){
+  const card = btn.closest(".card");
+  const pre = card.querySelector("pre");
+  const det = card.querySelector("details"); if (det) det.open = true;
+  const r = document.createRange(); r.selectNodeContents(pre);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  show("Copy blocked. Text selected, press Ctrl+C");
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-copy]"); if (!btn) return;
+  const id = btn.dataset.copy;
+  const text = id === "preamble" ? PREAMBLE : PREAMBLE + "\n\n---\n\nTask " + id + ": " + byId[id].t + "\n\n" + byId[id].p;
+  try {
+    navigator.clipboard.writeText(text).then(() => show("Copied " + (id === "preamble" ? "preamble" : id + " with preamble")), () => fallbackSelect(btn));
+  } catch (err) { fallbackSelect(btn); }
+});
+</script>
