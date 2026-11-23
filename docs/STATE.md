@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-11-22, after G6.
+Last updated: 2026-11-23, after G7.
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -29,6 +29,9 @@ Last updated: 2026-11-22, after G6.
 - `portal/web/run-deploy.sh` and `portal/web/deploy/deploy.sh`: build on the PC, install in the CT, switch with one link.
 - `portal/web/e2e/`: Playwright tests (24, all pass) against the deployed portal, `seed.sh` for sample data in `pdm-portal-test`, `run.sh` to run it all. Screenshots in `docs/screenshots/g6`.
 - `scripts/test-server.sh` now also checks the web app, deep links and cache headers. All checks pass.
+- The 6147 PDM add-in (G7) in `addin/`: `Pdm.Core`, `Pdm.AddIn`, `Pdm.Cli` (pdm.exe), `Pdm.Tests`, with `Build-Addin.ps1`, `Install-Dev.ps1`, `Register-Machine.ps1`, `tools/Get-Tools.ps1` and `login-second-user.sh`. Installed and tested in Luke's SOLIDWORKS. See "Add-in (G7)" below.
+- `addin/Pdm.Tests/run-tests.sh`: 48 tests (36 unit, 12 integration against the real Gitea), all pass.
+- `docs/UI.md` section 8 (the add-in) and screenshots in `docs/screenshots/g7`.
 - `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
 
@@ -94,6 +97,36 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 
 Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), [home light](screenshots/g6/home-light.png), [file 3D](screenshots/g6/file-preview-dark.png), [file 3D light](screenshots/g6/file-preview-light.png), [BOM](screenshots/g6/file-bom-dark.png), [BOM light](screenshots/g6/file-bom-light.png), [history](screenshots/g6/file-history-dark.png), [browse](screenshots/g6/browse-dark.png), [shop](screenshots/g6/shop-dark.png), [shop light](screenshots/g6/shop-light.png), [who has what](screenshots/g6/checkouts-dark.png), [break dialog](screenshots/g6/break-dialog-dark.png), [new number](screenshots/g6/numbers-dark.png), [deleted](screenshots/g6/deleted-dark.png), [admin people](screenshots/g6/admin-people-dark.png), [admin storage](screenshots/g6/admin-storage-dark.png), [phone home](screenshots/g6/phone-home-dark.png), [phone shop](screenshots/g6/phone-shop-dark.png), [phone menu](screenshots/g6/phone-menu-dark.png).
 
+## Add-in (G7)
+| Item | Value |
+|---|---|
+| Version | 0.7.0, COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
+| On Luke's PC | Installed per user in `%LOCALAPPDATA%\6147 PDM\app` (`Install-Dev.ps1`), HKLM key made (`Register-Machine.ps1`). Signed in as `luke-g`. Vault at `C:\6147 Vault`, all folders downloaded |
+| Second person | pdm.exe profile `second` signed in as `pdm-e2e`, clone at `%USERPROFILE%\6147 Vault Second` |
+| Bundled tools | MinGit 2.56.1 (64-bit) and git-lfs 3.8.1 (windows-amd64), SHA256 in config. The PC's own Git and Git config are never used |
+| Clone settings | `lfs.fetchinclude` from the folder picker, `lfs.concurrenttransfers` 8, fetchrecent 0 days, `lfs.pruneoffsetdays` 0, `locksverify` on, `core.longpaths`, `core.autocrlf false`, credential helper `pdm.exe --profile <name> credential`, read-only fix after the clone |
+| Sign in | Gitea OAuth2 public client, loopback on a free port, PKCE. Access token 1 hour (renewed by itself), refresh token 730 hours (Gitea default), stored in Windows Credential Manager |
+| Status | git status, server changes since the last Get latest, LFS locks (cached for offline), portal released and revising states, live events from `/api/events` (refresh within about 1.5 s of a lock or push) |
+| Previews | PNG and GLB made at check in (a file not open is shown for a moment, isometric), uploaded by the file's LFS oid read from Git, retried for a day |
+| Prune | `git lfs prune` 2 minutes after start when the last one is older than 7 days (`LFS_PRUNE_DAYS`) |
+| Logs | `%LOCALAPPDATA%\6147 PDM\logs`, 14 days, tokens scrubbed (tested) |
+
+Tested in Luke's SOLIDWORKS 2026 SP4.1 on 2026-11-23:
+- Sign in in the browser, setup with the folder picker, the tree with status icons and details.
+- New part, check in: data card filled by the add-in (Number, Description, Designer, Subsystem), meta file valid, read-only after, portal indexed it.
+- Editing the read-only part asked "Check out?"; checked out and saved without reopening; check in with PNG and GLB previews on the portal.
+- pdm-e2e checked the part out: the tree showed the red lock live; editing showed "pdm-e2e has this checked out".
+- pdm-e2e checked in a change; Get latest with the part open reloaded it in place (`swReloadOkay`). Undo check out with the part open reloaded it too.
+- FeatureManager right-click shows the four 6147 items. Check out from the pane opens the file.
+- A waiting (queued) check in from pdm.exe went through with `pdm send`.
+- Test part `6147-27-DT-0001 PDM Test Plate.SLDPRT` removed from the vault afterwards (`aae2ffd`, kept in history). Number 6147-27-DT-0001 stays used.
+
+Found and fixed during the test: the add-in class needs IDispatch for SOLIDWORKS's menu callbacks (`ClassInterfaceType.AutoDispatch`); the SOLIDWORKS interop DLLs ship next to the add-in as in G1; previews are filed by the oid read from Git because SOLIDWORKS holds open files; doubles in meta files are written as decimals (.NET Framework wrote 0.084000000000000005).
+
+Not tested in SOLIDWORKS yet (covered by integration tests or left for G12): check in while Tailscale is off, the outside-the-vault warning, include children on an assembly, the newer SOLIDWORKS version warning (this PC has the team version).
+
+Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22 removed DT and IN). DT and IN were put back through the portal settings endpoint (`2ee2f4a`); EE stays because it has part numbers. Subsystems now: RB, DT, IN, EE.
+
 ## Add-in spike (G1)
 - Add-ins load in SOLIDWORKS 2026 SP4.1 Student Edition. Task pane, references, custom properties, PNG and GLB export, and the open, save, modify and close events all work.
 - Per user install works except one key: `HKLM\SOFTWARE\SolidWorks\Addins\{CLSID}` needs admin once per PC. Everything else is in HKCU and `%LOCALAPPDATA%\6147 PDM`.
@@ -114,7 +147,10 @@ Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), 
 | Caddy | 2.11.9 | Latest release on 2026-11-22, official apt repo, held |
 | git, git-lfs on Luke's PC | 2.45.1.windows.1, git-lfs 3.5.1 | Used by the lock and LFS tests |
 | Debian template | debian-13-standard_13.6-1_amd64.tar.zst | Downloaded to `local` on hera in G2 |
-| git-lfs, latest | 3.8.1 (2026-10-22) | Not installed anywhere yet. G7 bundles a pinned git-lfs; 3.8 uses `core.ignoreCase`, the `.gitattributes` patterns cover both cases anyway |
+| git-lfs in the add-in | 3.8.1 (2026-10-22), `git-lfs-windows-amd64-v3.8.1.zip` | Pinned as `GIT_LFS_VERSION` and `GIT_LFS_SHA256` (matches the release's `sha256sums.asc`). Latest release on 2026-11-23 |
+| MinGit in the add-in | 2.56.1 (Git for Windows 2.56.1.windows.1, 2026-11-10), `MinGit-2.56.1-64-bit.zip` | Pinned as `MINGIT_VERSION` and `MINGIT_SHA256` (matches the release notes and GitHub's digest). Latest release on 2026-11-23 |
+| Add-in packages | JsonSchema.Net 9.7.0 (Core), xunit.v3 4.0.3 (tests), Microsoft.NETFramework.ReferenceAssemblies 1.0.3 | Same versions as the portal uses |
+| Lucide icons in the add-in | lucide-react 1.77.0 | Same as the portal, made into WPF paths by `make-icons.mjs` |
 | Node.js on Luke's PC | 24.22.2 (`NODE_MAJOR=24`), npm 11.19.1 | Builds the web app |
 | Web app packages | react and react-dom 19.3.1, react-router 8.5.2, @tanstack/react-query 5.108.3, three 0.187.0, lucide-react 1.77.0, @fontsource-variable/inter 5.3.0, @fontsource/jetbrains-mono 5.3.0 | Newest on npm 2026-11-22, exact versions in `portal/web/package.json` and the lock file |
 | Web build and test tools | vite 8.3.8, @vitejs/plugin-react 6.3.0, typescript 7.0.2, vitest 5.1.1, jsdom 31.0.1, @testing-library/react 16.3.3, @playwright/test 1.65.1 (Chromium from `npx playwright install`) | Newest on npm 2026-11-22, peer versions checked |
@@ -152,7 +188,7 @@ SSH, Gitea, the portal API and the web app are live. The update feed comes in G9
 - [x] G4 Seed the vault repo
 - [x] G5 Portal API
 - [x] G6 Portal web app
-- [ ] G7 Add-in core: setup, Get latest, Check out, Check in
+- [x] G7 Add-in core: setup, Get latest, Check out, Check in
 - [ ] G8 Add-in PDM features
 - [ ] G9 Installer and auto-update
 - [ ] G10 Templates, properties and subsystems
@@ -163,16 +199,17 @@ SSH, Gitea, the portal API and the web app are live. The update feed comes in G9
 
 ## Notes for the next prompts
 - Webhooks may only go to 127.0.0.1:5080; change `WEBHOOK_ALLOWED_HOSTS` if the portal port changes. The LFS locks list is only on the LFS endpoint (`/<owner>/<repo>.git/info/lfs/locks`), not in `/api/v1`.
-- G7: build the task pane from `docs/UI.md`: copy the tokens in `portal/web/src/styles/tokens.css` into one XAML resource file, use the same Lucide icons and the status table (section 4) word for word.
-- G7: send `X-Pdm-Client: addin/<version>` on every portal request, so Admin, Add-in versions shows it.
 - G8: the Deleted page tells students to restore from the 6147 tab: History, Deleted files, Restore. Use those words in the add-in.
 - G10: subsystems and the season can now be changed on the Admin page (a check-in to `.pdm/settings.json`). Keep `vault-seed/content` in step.
-- G7: the add-in reads `/api/auth/config`, signs in with the public client "6147 PDM add-in" on `http://127.0.0.1:<port>/callback` with PKCE and scopes `read:user write:repository`, and sends the token as Bearer. Upload previews with `PUT /api/blobs/<oid>/preview.png` after the push. Call `POST /api/locks/refresh` after a lock so others see it at once.
 - G8: release is `POST /api/files/<id>/release {commit, comment}` after the check in (the `pdm-release` push option is not needed); then upload the shop package with `PUT /api/releases/<id>/shop/<name>`. Revise is `POST /api/files/<id>/revise {reason}`, then check in with `-o pdm-revise=<number>`.
-- G7: the add-in must set `lfs.<url>.locksverify=true` in each clone (git-lfs only warns without it).
-- G7: after the setup clone, run `git lfs post-checkout <40 zeros> HEAD 1` once. Without it a new clone's lockable files stay writable (git-lfs only fixes files that changed between two commits). Plain `git clone` on Luke's PC only got it right because of the global hooks folder `~/.githooks`. Also check that Undo check out and Roll back (`git restore`) leave files read-only.
-- G5 and G7: validate `.pdm/settings.json` and meta files with the schemas in `.pdm/schema/` (draft 2020-12, JsonSchema.Net), plus the cross checks listed in `docs/vault-format.md`.
-- G10: subsystems (RB, DT, IN, folders under `2027/Robot/`), properties and lists in `.pdm/settings.json` are placeholders. Change them in the vault with a normal check in (`push-seed.sh` never overwrites), and in `vault-seed/content` so a rebuild matches. Templates need a folder again: add it to `vault-seed/content` and run `push-seed.sh`.
+- G8: the add-in checks meta files with the vault schema before each check in, but not `.pdm/settings.json` yet. Validate settings with the schemas in `.pdm/schema/` (draft 2020-12, JsonSchema.Net), plus the cross checks listed in `docs/vault-format.md`.
+- G8: new files. Students don't know how to name a part yet: G7 check in only says "the file name must start with a part number" and points to the portal's New number page. G8's New part button must get the number, name the file and pick the folder. `PortalClient.ReserveNumberAsync` and `pdm number` already exist.
+- G8: `ICadHost` (Pdm.Core) is the place for new SOLIDWORKS work (rename, release, history). SOLIDWORKS calls must run on its UI thread (`SwHost.On`). The FeatureManager menu items are `PdmAddin.Popups`; menu callbacks need the class to stay `ClassInterfaceType.AutoDispatch`.
+- G8: Delete is not in the add-in yet. The G7 test part was removed with plain git from the second clone.
+- G9: the installer replaces `Install-Dev.ps1` (same registry values) and must keep `pdm.exe` at a fixed path or let the add-in fix each clone's credential helper (it does on start). It must also clear `%LOCALAPPDATA%\6147 PDM\icons` on update. `Register-Machine.ps1` is the admin step.
+- G12: the second person is ready (`bash addin/login-second-user.sh`, profile `second`). Don't rebuild `addin/out` while that clone pushes: its credential helper points there.
+- G10: EE End Efector was added on the Admin page on 2026-11-22 and has part numbers, so it can't be removed until those go.
+- G10: subsystems (RB, DT, IN, EE, folders under `2027/Robot/`), properties and lists in `.pdm/settings.json` are placeholders. Change them in the vault with a normal check in (`push-seed.sh` never overwrites), and in `vault-seed/content` so a rebuild matches. Templates need a folder again: add it to `vault-seed/content` and run `push-seed.sh`.
 
 ## Later
 - [ ] Team access from the internet (Tailscale sharing, Cloudflare Tunnel with Access, or a reverse proxy with TLS)

@@ -198,3 +198,62 @@ SOLIDWORKS only loads add-ins listed in `HKLM\SOFTWARE\SolidWorks\Addins`. That 
 The G1 spike (`addin/Spike/README.md`) is not installed now. If you reinstall it, close SOLIDWORKS, then:
 - After a rebuild, copy new files (no admin): `powershell -File addin\Spike\Register-Spike.ps1 -CopyOnly`
 - Remove it (PowerShell as administrator, so the HKLM key goes too): `powershell -ExecutionPolicy Bypass -File "<repo>\addin\Spike\Register-Spike.ps1" -Unregister`
+
+## The 6147 PDM add-in (G7)
+Code in `addin/` (see `addin/README.md`). G9 replaces the dev install below with a real installer.
+
+### Build
+```
+powershell -File addin\Build-Addin.ps1
+```
+Downloads MinGit and git-lfs once (`addin\tools\Get-Tools.ps1`, SHA256 checked against `MINGIT_SHA256` and `GIT_LFS_SHA256`), builds everything, and stages a ready copy in `addin\out`: the add-in, `pdm.exe`, `tools\mingit`, `tools\git-lfs` and `pdm.settings.json` (written from config: server URLs, vault repo, vault path, LFS and log settings). `-NoAddin` builds without SOLIDWORKS (pdm.exe and tests only).
+
+To change the bundled Git or git-lfs: look up the new release and its SHA256 on the official release page (Git for Windows release notes, git-lfs `sha256sums.asc`), change both keys in `config/hera.env` and `config/example.env`, build, run the tests.
+
+### Install on a PC (dev install)
+1. Close SOLIDWORKS.
+2. `powershell -File addin\Install-Dev.ps1` (no admin): copies `addin\out` to `%LOCALAPPDATA%\6147 PDM\app`, registers the COM class for this user, turns on load at startup.
+3. Once per PC, PowerShell "Run as administrator": `powershell -ExecutionPolicy Bypass -File "<repo>\addin\Register-Machine.ps1"` (the one HKLM key, no path in it, never changes).
+4. Start SOLIDWORKS. The 6147 PDM tab (team logo) is in the task pane.
+
+Remove: `Install-Dev.ps1 -Uninstall`, then `Register-Machine.ps1 -Remove` as admin.
+
+### Where things are on a PC
+| What | Where |
+|---|---|
+| Add-in and pdm.exe | `%LOCALAPPDATA%\6147 PDM\app` |
+| Logs (no tokens) | `%LOCALAPPDATA%\6147 PDM\logs` (`ADDIN_LOG_DIR`, kept `ADDIN_LOG_KEEP_DAYS`). `addin-start.log` shows each SOLIDWORKS start and any start failure |
+| Sign in | Windows Credential Manager, generic credentials `6147 PDM:<profile>@<gitea host>` (and `:refresh`) |
+| Picked folders, last prune | `%LOCALAPPDATA%\6147 PDM\data\<profile>\profile.json` |
+| Previews waiting to upload | `%LOCALAPPDATA%\6147 PDM\data\<profile>\previews` |
+| Vault | `C:\6147 Vault`, or `%USERPROFILE%\6147 Vault` when C:\ is not writable |
+| Check ins waiting while offline | `<vault>\.git\pdm-queue.json` |
+
+The add-in's Git never reads the PC's own Git setup: `GIT_CONFIG_NOSYSTEM=1` and its own global config in the data folder. The clone's `credential.helper` is `pdm.exe --profile <name> credential`; the add-in puts it right again if the add-in moved.
+
+### Sign in
+Gitea OAuth2, public client "6147 PDM add-in", loopback redirect on a free port, PKCE. The access token lasts 1 hour and is renewed by itself; the refresh token lasts 730 hours (Gitea default) and is renewed with each use, so people sign in again only after about a month of not using it, after Sign out, or when an admin turns their account off.
+
+### pdm.exe
+Same features from a terminal: `pdm help`. Commands: login, logout, whoami, setup, folders, status, get, checkout, checkin, undo, send, number, locks, prune, credential. `--profile <name>` and `--vault <path>` let a second person work on the same PC.
+
+Second test person (G12): `bash addin/login-second-user.sh` signs pdm.exe in as `ADDIN_SECOND_USER` (password secret `PORTAL_E2E_PASSWORD`, token never shown), then:
+```
+addin\out\pdm.exe --profile second --vault "%USERPROFILE%\6147 Vault Second" setup
+addin\out\pdm.exe --profile second checkout "2027/Robot/DT Drivetrain/<file>"
+addin\out\pdm.exe --profile second checkin -m "comment" "2027/Robot/DT Drivetrain/<file>"
+```
+The second clone's credential helper points at the pdm.exe that set it up. Don't rebuild `addin\out` while it is pushing.
+
+### Tests
+```
+bash addin/Pdm.Tests/run-tests.sh          # unit and integration, about 6 minutes
+bash addin/Pdm.Tests/run-tests.sh --unit   # unit only, no server
+```
+Integration tests make `frc6147/pdm-addin-test` (`ADDIN_TEST_REPO`) again each run, seed it like the vault, install the server hook, give `pdm-bot` read access (the hook reads locks with it), and use `pdm-test-a` and `pdm-test-b` with fresh tokens. They never touch the vault. `PDM_TEST_KEEP=1` keeps the work folder (logs, clones) after a run.
+
+### When something goes wrong
+- No 6147 tab: Tools, Add-Ins must list 6147 PDM. If it is listed but not active, read `addin-start.log`. If it is not listed, the HKLM key is missing (step 3 above).
+- "Could not reach the server": Tailscale off or the CT down. Check ins wait in the queue and go by themselves when the server is back (or `pdm send`).
+- A check in was stopped: the message comes from the server hook, in plain words. The add-in takes the version back off so the files are just changed again; fix what it says and check in again.
+- Icons look old after a rebuild with the same version: `Install-Dev.ps1` clears `%LOCALAPPDATA%\6147 PDM\icons`.

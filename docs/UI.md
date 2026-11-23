@@ -107,3 +107,32 @@ Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button 
 - Live: the portal listens for server events and updates lists without a reload.
 - Speed: every page is usable in under 1 second on the tailnet. The 3D viewer loads only on the file page.
 - Respect "reduce motion": no transitions longer than 150ms, none at all with reduced motion.
+
+## 8. Add-in (the 6147 tab in SOLIDWORKS)
+The same tokens, icons, status table and words as the portal, made to sit next to SOLIDWORKS's own panels.
+- Tokens: `addin/Pdm.AddIn/Ui/Theme.cs` holds the same values as `tokens.css` (same names). Styles are in `Theme.xaml`, the layout in `Pane.xaml`. No other colors anywhere.
+- Light or dark follows SOLIDWORKS's own theme: Light and Medium light get the light tokens, Medium and Dark get the dark ones. It changes live when the student changes the SOLIDWORKS theme.
+- Font: Segoe UI at 12 px, the size SOLIDWORKS uses for its panels (Inter is not installed on team PCs). Part numbers use Cascadia Mono or Consolas. Titles 14 px.
+- Compact sizes: tree rows 24 px, buttons and inputs 28 px. SOLIDWORKS is used with a mouse, and its own rows are this size.
+- Icons: Lucide paths from the same pinned `lucide-react`, made by `addin/Pdm.AddIn/Icons/make-icons.mjs` into `Icons.g.cs`. 16 px, stroke 1.75.
+- Tab icon: the team logo (`portal/web/public/logo.png`).
+- One primary (yellow) button per screen: Sign in, Set up vault or Download N folders, Check in N files, or the action in a question.
+- Progress shows in place under the toolbar with words ("Downloading 12 of 40 files"); the pane never freezes.
+- Messages show under the toolbar with an icon and a colored border: success closes after 5 seconds, errors and warnings stay until closed. A warning can carry its fix as a button ("Get latest").
+- Questions asked while the student works in a model (Check out?, a part from outside the vault) use a small plain window with cancel first and the action last. Questions asked in the pane (include children, undo check out) show inside the pane.
+
+### Status in the add-in
+Section 4 applies. The add-in also shows:
+
+| Status | Icon (Lucide) | Color | Words |
+|---|---|---|---|
+| Up to date | `circle-dashed` | `--muted` | "Up to date" |
+| New file | `file-plus` | `--info` | "New, not checked in" |
+| Checked out by you and changed | `pencil` | `--link` | "Checked out by you, changed" |
+| Waiting to check in (offline) | `clock` | `--info` | "Waiting to check in" |
+| Not downloaded (folder not picked) | `cloud` | `--muted` | "Not downloaded" |
+| Deleted on the server | `trash-2` | `--muted` | "Deleted on the server" |
+
+Folders show a plain folder icon, or the icon of the most important status inside them (checked out by you, waiting, new, changed, newer version), with a tooltip that counts the files to look at.
+
+Screenshots (`docs/screenshots/g7`, made from the real pane with sample files): [main dark](screenshots/g7/main-dark.png), [main light](screenshots/g7/main-light.png), [progress](screenshots/g7/progress-dark.png), [check in](screenshots/g7/checkin-dark.png), [check in light](screenshots/g7/checkin-light.png), [released](screenshots/g7/released-light.png), [sign in](screenshots/g7/signin-dark.png), [setup](screenshots/g7/setup-dark.png), [setup progress](screenshots/g7/setup-progress-dark.png).
