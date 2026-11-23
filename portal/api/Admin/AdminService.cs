@@ -86,7 +86,7 @@ public sealed partial class AdminService(
     {
         var login = (req.Login ?? "").Trim().ToLowerInvariant();
         if (!LoginRe().IsMatch(login))
-            throw new PortalProblem(400, "User names are 2 to 39 lower case letters, digits or dashes, like alex-k.");
+            throw new PortalProblem(400, "User names are 2 to 39 lower case letters, digits or dashes, like cayden-w.");
         if (IsSystem(login)) throw new PortalProblem(400, $"Names that start with {_o.SystemUserPrefix} are kept for the system.");
         var name = (req.FullName ?? "").Trim();
         if (name.Length is 0 or > 80) throw new PortalProblem(400, "Type the person's name.");

@@ -66,12 +66,12 @@ The same icon, color and words in the portal and the add-in.
 | Status | Icon (Lucide) | Color | Words |
 |---|---|---|---|
 | Checked out by you | `pencil` | `--link` | "Checked out by you" |
-| Checked out by someone else | `lock` | `--danger` | "Alex has this checked out" |
+| Checked out by someone else | `lock` | `--danger` | "Cayden has this checked out" |
 | Out of date (add-in) | `cloud-download` | `--warning` | "Newer version on the server" |
 | Modified (add-in) | `file-pen` | `--info` | "Changed, not checked in" |
 | Work in progress | `circle-dashed` | `--muted` | "Work in progress" |
 | Released | `badge-check` | `--success` | "Released, rev B" |
-| Revising | `rotate-ccw` | `--warning` | "Being revised by Alex" |
+| Revising | `rotate-ccw` | `--warning` | "Being revised by Cayden" |
 | Deleted | `trash-2` | `--muted` | "Deleted" |
 | Made (shop) | `check` | `--success` | "Made" |
 
@@ -95,9 +95,9 @@ Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button 
 ## 6. Words
 - Short, friendly, plain. Write like you are telling a teammate.
 - Say "check out" and "check in". Never "lock", "commit", "push", "repo", "LFS" or "merge" in text students see. Admin pages may say "Git" when they must.
-- Who, what and when: "Alex has this checked out since Tuesday", "Sam released rev B 2 hours ago".
+- Who, what and when: "Cayden has this checked out since Tuesday", "Sam released rev B 2 hours ago".
 - Errors say what happened and what to do: "Could not reach the server. Check that Tailscale is on, then try again."
-- Destructive actions confirm in a dialog that names the thing: "Break Alex's check out of 6147-27-DT-0104 Bracket? Alex loses changes they have not checked in."
+- Destructive actions confirm in a dialog that names the thing: "Break Cayden's check out of 6147-27-DT-0104 Bracket? Cayden loses changes they have not checked in."
 - No em dashes or en dashes. Use a period, a comma or "to" ("A to Z").
 - Numbers: "3 files", not "3 file(s)".
 

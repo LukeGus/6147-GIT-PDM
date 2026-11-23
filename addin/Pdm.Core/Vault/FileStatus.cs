@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Frc6147.Pdm.Core.Vault
 {
@@ -49,6 +51,16 @@ namespace Frc6147.Pdm.Core.Vault
         public long? PortalId { get; set; }
 
         public string Name => VaultPaths.FileName(Path);
+
+        public string Notice(bool isOpen, VaultRules rules, IList<string> picked, DateTimeOffset now)
+        {
+            if (isOpen && (DeletedOnServer || OutOfDate))
+                return Name + (DeletedOnServer ? " was deleted on the server." : " has a newer version on the server.");
+            if (Lock == null || LockMine || Lock.LockedAt == default || now - Lock.LockedAt < TimeSpan.FromDays(3) ||
+                VaultPaths.Kind(Path) != "assembly" || rules?.SubsystemFor(Path) == null) return null;
+            if (picked.Count > 0 && !picked.Any(p => Path.StartsWith(p.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase))) return null;
+            return Lock.Owner + " has had " + Name + " checked out for at least 3 days.";
+        }
 
         public StatusKind Kind
         {

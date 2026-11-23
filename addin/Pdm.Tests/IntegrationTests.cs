@@ -104,6 +104,33 @@ namespace Frc6147.Pdm.Tests
             Assert.True(r.Ok, string.Join("\n", r.Problems.Concat(r.OutOfDate).Concat(r.Unsaved).Concat(new[] { r.Message ?? "" })));
 
         [Fact]
+        public async Task HistoricalBytesSurviveDeleteAndCanBeRestored()
+        {
+            Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);
+            var a = A();
+            await a.Setup();
+            var path = await NewPart(a, "History plate");
+            var original = a.Read(path);
+            var sha = (await a.Git("rev-parse", "HEAD")).Trim();
+            Ok(await a.V.CheckOutAsync(new[] { path }, null, Ct));
+            a.Write(path, "second version");
+            Ok(await a.V.CheckInAsync(new CheckInRequest { Files = { path }, Comment = "Change the plate", KeepCheckedOut = true }, null, Ct));
+            var b = B();
+            await b.Setup(new[] { "Library" });
+            var copy = await b.V.SnapshotAsync(sha, path, Ct);
+            Assert.True(new FileInfo(copy).IsReadOnly);
+            Assert.Equal(original, File.ReadAllText(copy));
+            Assert.True(VaultPaths.IsLfsPointer(b.V.Full(path)));
+            Ok(await a.V.DeleteAsync(path, "Delete test plate", Ct));
+            Assert.False(File.Exists(a.V.Full(path)));
+            Assert.False(File.Exists(a.V.Full(VaultPaths.MetaFor(path))));
+            File.Copy(copy, a.V.Full(path));
+            new FileInfo(a.V.Full(path)).IsReadOnly = false;
+            Ok(await a.V.CheckInAsync(new CheckInRequest { Files = { path }, Comment = "Restore plate" }, null, Ct));
+            Assert.Equal(original, a.Read(path));
+        }
+
+        [Fact]
         public async Task SetupMakesLockableFilesReadOnlyAndUsesOurHelper()
         {
             Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);

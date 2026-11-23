@@ -56,7 +56,7 @@ function BreakDialog({ lock, onClose }: { lock: Lock | null; onClose: () => void
           <Notice kind="warning">
             <p>Changes {lock.owner} has not checked in are lost. Ask them to check in first if you can.</p>
           </Notice>
-          <TextArea label="Why (shown in the activity feed)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alex is away this week" />
+          <TextArea label="Why (shown in the activity feed)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Cayden is away this week" />
           {brk.isError && (
             <Notice kind="error" title="Could not break it">
               <p>{errorText(brk.error)}</p>

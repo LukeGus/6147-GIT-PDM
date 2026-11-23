@@ -90,12 +90,12 @@ function AddUserDialog({ open, onClose, onMade }: { open: boolean; onClose: () =
         </>
       }
     >
-      <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex Kim" autoFocus />
+      <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Cayden Wiederanders" autoFocus />
       <Input
         label="User name"
         value={login}
         onChange={(e) => setLogin(e.target.value)}
-        placeholder="alex-k"
+        placeholder="cayden-w"
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}

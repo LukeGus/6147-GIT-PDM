@@ -125,7 +125,7 @@ Example: `.pdm/meta/2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json
   "number": "6147-27-DT-0104",
   "kind": "part",
   "swVersion": 2026,
-  "properties": { "Number": "6147-27-DT-0104", "Description": "Bracket", "Designer": "Alex" },
+  "properties": { "Number": "6147-27-DT-0104", "Description": "Bracket", "Designer": "Cayden" },
   "configurations": [
     { "name": "Default", "properties": { "Material": "6061-T6", "Process": "CNC router" }, "mass": 0.084, "material": "6061-T6" }
   ],

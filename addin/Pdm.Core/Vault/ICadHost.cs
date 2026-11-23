@@ -67,6 +67,11 @@ namespace Frc6147.Pdm.Core.Vault
         void Finish();
     }
 
+    public interface IDataCardHost
+    {
+        bool EditCard(string fullPath, string vaultPath, VaultRules rules, CadInfo info, string designer);
+    }
+
     public sealed class NoCadHost : ICadHost
     {
         public IList<string> UnsavedAmong(IEnumerable<string> fullPaths) => new List<string>();

@@ -28,6 +28,8 @@ namespace Frc6147.Pdm.Core.Vault
         public List<string> Files { get; set; } = new List<string>();
         public string Comment { get; set; } = "";
         public bool KeepCheckedOut { get; set; }
+        public bool Release { get; set; }
+        public string MovedFrom { get; set; }
     }
 
     public static class TimeWords
@@ -294,6 +296,19 @@ namespace Frc6147.Pdm.Core.Vault
 
             // 3. Data card.
             var rules = VaultRules.Load(Root);
+            if (res.Problems.Count > 0) return res;
+            if (Host is IDataCardHost editor)
+            {
+                foreach (var path in infos.Keys.Where(p => st.Get(p).New).ToList())
+                {
+                    if (!editor.EditCard(Full(path), path, rules, infos[path], Auth.Current?.DisplayName))
+                    {
+                        res.Problems.Add("Check in canceled.");
+                        return res;
+                    }
+                    infos[path] = Host.Describe(Full(path)) ?? throw new PdmException("Could not read the saved data card.");
+                }
+            }
             var fills = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var kv in infos)
             {
@@ -348,12 +363,23 @@ namespace Frc6147.Pdm.Core.Vault
             add.AddRange(set);
             add.AddRange(metas);
             await Git.CheckAsync(Root, add, ct).ConfigureAwait(false);
-            var staged = await G(ct, "diff", "--cached", "--quiet").ConfigureAwait(false);
+            var commitPaths = set.Concat(metas).ToList();
+            if (req.MovedFrom != null)
+            {
+                CheckedCadPath(req.MovedFrom);
+                commitPaths.Add(req.MovedFrom);
+                var oldMeta = VaultPaths.MetaFor(req.MovedFrom);
+                if ((await G(ct, "cat-file", "-e", "HEAD:" + oldMeta).ConfigureAwait(false)).Ok) commitPaths.Add(oldMeta);
+            }
+            var staged = await Git.RunAsync(Root, new[] { "diff", "--cached", "--quiet", "--" }.Concat(commitPaths), ct).ConfigureAwait(false);
             var queue = OfflineQueue.Load(Root);
             var entry = new OfflineQueue.Entry { Comment = comment, Files = set, Keep = req.KeepCheckedOut, At = DateTimeOffset.UtcNow };
+            if (req.Release) entry.PushOptions.Add("pdm-release");
+            foreach (var state in set.Select(st.Get).Where(f => f?.PortalState == "Revising" && !string.IsNullOrEmpty(f.Number)))
+                entry.PushOptions.Add("pdm-revise=" + state.Number);
             if (!staged.Ok)
             {
-                await GCheck(ct, "commit", "--quiet", "--no-verify", "-m", comment).ConfigureAwait(false);
+                await Git.CheckAsync(Root, new[] { "commit", "--only", "--quiet", "--no-verify", "-m", comment, "--" }.Concat(commitPaths), ct).ConfigureAwait(false);
                 entry.Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim();
                 res.Commit = entry.Commit;
             }
@@ -422,7 +448,7 @@ namespace Frc6147.Pdm.Core.Vault
                         return res;
                     }
                     progress?.Report(new OpProgress("Sending to the server"));
-                    var push = await LfsPushWithProgress(progress, ct).ConfigureAwait(false);
+                    var push = await LfsPushWithProgress(progress, queue, ct).ConfigureAwait(false);
                     if (!push.Ok)
                     {
                         var ge = new GitException(new[] { "push" }, push);
@@ -485,7 +511,17 @@ namespace Frc6147.Pdm.Core.Vault
             return lines.Count == 0 ? null : HookMessage.Start + "\n" + string.Join("\n", lines);
         }
 
-        private Task<GitResult> LfsPushWithProgress(IProgress<OpProgress> progress, CancellationToken ct) =>
-            LfsWithProgress(ct, progress, "Uploading", "push", "origin", "HEAD:refs/heads/" + Settings.Branch);
+        private Task<GitResult> LfsPushWithProgress(IProgress<OpProgress> progress, OfflineQueue queue, CancellationToken ct)
+        {
+            var args = new List<string> { "push" };
+            foreach (var option in queue.Entries.SelectMany(e => e.PushOptions).Distinct())
+            {
+                args.Add("-o");
+                args.Add(option);
+            }
+            args.Add("origin");
+            args.Add("HEAD:refs/heads/" + Settings.Branch);
+            return LfsWithProgress(ct, progress, "Uploading", args.ToArray());
+        }
     }
 }

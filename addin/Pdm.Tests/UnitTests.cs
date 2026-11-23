@@ -37,6 +37,8 @@ namespace Frc6147.Pdm.Tests
             var seed = Path.Combine(Root, "vault-seed", "content", ".pdm");
             File.WriteAllText(Path.Combine(dir, ".pdm", "settings.json"), File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027"));
             foreach (var f in Directory.GetFiles(Path.Combine(seed, "schema"))) File.Copy(f, Path.Combine(pdm, Path.GetFileName(f)));
+            foreach (var folder in new[] { "000 Robot", "DT Drivetrain", "IN Intake" })
+                Directory.CreateDirectory(Path.Combine(dir, "2027", "Robot", folder));
             return dir;
         }
     }
@@ -60,7 +62,7 @@ namespace Frc6147.Pdm.Tests
             i.Server.Add(new StatusEntry { Code = "D", Path = "a/Three.SLDPRT" });
             i.Server.Add(new StatusEntry { Code = "A", Path = "a/Brand.SLDPRT" });
             i.Locks.Add(new LockInfo { Path = "a/One.SLDPRT", Owner = "Luke" });
-            i.Locks.Add(new LockInfo { Path = "a/Four.SLDPRT", Owner = "alex" });
+            i.Locks.Add(new LockInfo { Path = "a/Four.SLDPRT", Owner = "cayden" });
             i.Portal["a/Five.SLDPRT"] = new PortalFileState { State = "Released", Revision = "B" };
             i.Pointers.Add("a/Five.SLDPRT");
             var m = StatusMerge.Merge(i);
@@ -71,7 +73,7 @@ namespace Frc6147.Pdm.Tests
             Assert.Equal("Newer version on the server", m["a/Two.SLDPRT"].Words);
             Assert.Equal(StatusKind.DeletedOnServer, m["a/Three.SLDPRT"].Kind);
             Assert.Equal(StatusKind.CheckedOutByOther, m["a/Four.SLDPRT"].Kind);
-            Assert.Equal("alex has this checked out", m["a/Four.SLDPRT"].Words);
+            Assert.Equal("cayden has this checked out", m["a/Four.SLDPRT"].Words);
             Assert.Equal(StatusKind.Released, m["a/Five.SLDPRT"].Kind);
             Assert.Equal("Released, rev B", m["a/Five.SLDPRT"].Words);
             Assert.Equal(StatusKind.New, m["a/New.SLDPRT"].Kind);
@@ -138,9 +140,9 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void ParsesLocksBothShapes()
         {
-            var list = StatusMerge.ParseLocks("[{\"id\":\"1\",\"path\":\"a/x.SLDPRT\",\"owner\":{\"name\":\"alex\"},\"locked_at\":\"2026-11-20T10:00:00Z\"}]");
+            var list = StatusMerge.ParseLocks("[{\"id\":\"1\",\"path\":\"a/x.SLDPRT\",\"owner\":{\"name\":\"cayden\"},\"locked_at\":\"2026-11-20T10:00:00Z\"}]");
             Assert.Single(list);
-            Assert.Equal("alex", list[0].Owner);
+            Assert.Equal("cayden", list[0].Owner);
             Assert.Equal(2026, list[0].LockedAt.Year);
             var v = StatusMerge.ParseLocks("{\"ours\":[{\"id\":\"1\",\"path\":\"a\",\"owner\":{\"name\":\"me\"}}],\"theirs\":[{\"id\":\"2\",\"path\":\"b\",\"owner\":{\"name\":\"you\"}}]}");
             Assert.Equal(new[] { "me", "you" }, v.Select(x => x.Owner));
@@ -154,11 +156,11 @@ namespace Frc6147.Pdm.Tests
         public void PullsTheServerMessageOutOfPushOutput()
         {
             var err = "Enumerating objects: 5, done.\nremote: \nremote: Your check-in was stopped. Nothing was changed on the server.\n" +
-                      "remote:   Bracket.SLDPRT is checked out by alex. Ask alex to check it in first.\n" +
+                      "remote:   Bracket.SLDPRT is checked out by cayden. Ask cayden to check it in first.\n" +
                       "remote: Your changes are still on your computer.\nremote: \nTo http://x/y.git\n ! [remote rejected] HEAD -> main (pre-receive hook declined)\n";
             var m = HookMessage.From(err);
             Assert.StartsWith("Your check-in was stopped.", m);
-            Assert.Contains("Bracket.SLDPRT is checked out by alex.", m);
+            Assert.Contains("Bracket.SLDPRT is checked out by cayden.", m);
             Assert.Contains("Your changes are still on your computer.", m);
             Assert.DoesNotContain("remote rejected", m);
             Assert.Null(HookMessage.From("everything fine"));
@@ -167,9 +169,9 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void ReadsGitLfsLockRefusal()
         {
-            var err = "Unable to push locked files:\n* 2027/Robot/DT Drivetrain/Plate.SLDPRT - alex\nERROR: Cannot update locked files.\nerror: failed to push some refs";
+            var err = "Unable to push locked files:\n* 2027/Robot/DT Drivetrain/Plate.SLDPRT - cayden\nERROR: Cannot update locked files.\nerror: failed to push some refs";
             var m = HookMessage.FromLfs(err);
-            Assert.Contains("Plate.SLDPRT is checked out by alex. Ask alex to check it in first.", m);
+            Assert.Contains("Plate.SLDPRT is checked out by cayden. Ask cayden to check it in first.", m);
         }
 
         [Fact]
@@ -248,7 +250,68 @@ namespace Frc6147.Pdm.Tests
 
     public class DataCardTests
     {
+        [Fact]
+        public void DrawingUsesModelNumberAndSubsystemFolder()
+        {
+            Assert.Equal("Robot/DT/6147-27-DT-0104 Plate.SLDDRW", DesignRules.NamedFile("Robot/DT", "6147-27-DT-0104", " Plate ", "drawing"));
+            Assert.Throws<PdmException>(() => DesignRules.NamedFile("Robot/DT", "6147-27-DT-0104", "../Bad", "part"));
+        }
+
+        [Fact]
+        public void MoveNamesTheParentLockOwner()
+        {
+            var status = new FileStatus { Path = "Frame.SLDASM", Lock = new LockInfo { Owner = "Sam" } };
+            Assert.Contains("Sam has Frame.SLDASM", Assert.Throws<PdmException>(() => DesignRules.CheckMove(status)).Message);
+            status.LockMine = true;
+            DesignRules.CheckMove(status);
+        }
+
+        [Fact]
+        public void CopyIncludesIntermediateParentsAndKeepsOtherPartsShared()
+        {
+            var graph = new Dictionary<string,List<string>>
+            {
+                ["Frame"] = new List<string> { "Left", "Right" },
+                ["Left"] = new List<string> { "Plate", "Bolt" },
+                ["Right"] = new List<string> { "Bolt" }
+            };
+            Assert.Equal(new[] { "Frame", "Left", "Plate" }, DesignRules.CopySet("Frame", new[] { "Plate" }, graph));
+        }
+        [Fact]
+        public void SubsystemAssemblyNoticeStartsAtThreeDays()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var folder = _rules.Subsystems.First().Folder;
+            var picked = new List<string> { folder };
+            var file = new FileStatus { Path = folder + "/Frame.SLDASM", Lock = new LockInfo { Owner = "Sam", LockedAt = now.AddDays(-3) } };
+            Assert.Null(file.Notice(false, _rules, picked, now.AddSeconds(-1)));
+            Assert.Contains("Sam", file.Notice(false, _rules, picked, now));
+            Assert.Null(file.Notice(false, _rules, new List<string> { "Library" }, now));
+            file.LockMine = true;
+            Assert.Null(file.Notice(false, _rules, picked, now));
+            file.OutOfDate = true;
+            Assert.Contains("newer version", file.Notice(true, _rules, picked, now));
+        }
         private readonly VaultRules _rules = VaultRules.Load(Repo.FakeVault());
+
+        [Fact]
+        public void ReleaseUsesVaultLettersAndChecksEveryConfiguration()
+        {
+            Assert.Equal("A", _rules.Revisions.Next(null));
+            Assert.Equal("J", _rules.Revisions.Next("H"));
+            Assert.Equal("AA", _rules.Revisions.Next("Y"));
+            Assert.Contains("Laser", _rules.Lists["Process"]);
+            var path = _rules.Subsystems[1].Folder + "/6147-27-DT-0104 Plate.SLDPRT";
+            var file = DataCard.Fill(_rules, path, new Dictionary<string,string>(), "Sam");
+            file["Revision"] = "A";
+            var configs = new List<KeyValuePair<string, IDictionary<string,string>>>
+            {
+                new KeyValuePair<string, IDictionary<string,string>>("Thin", new Dictionary<string,string> { ["Material"] = "HDPE", ["Process"] = "Laser" }),
+                new KeyValuePair<string, IDictionary<string,string>>("Thick", new Dictionary<string,string> { ["Material"] = "HDPE" })
+            };
+            Assert.Empty(DataCard.Check(_rules, path, file, configs));
+            Assert.Contains("Thick", Assert.Single(DataCard.Check(_rules, path, file, configs, true)));
+        }
 
         [Fact]
         public void FillsNumberDescriptionDesignerSubsystem()
@@ -290,7 +353,7 @@ namespace Frc6147.Pdm.Tests
             var info = new CadInfo
             {
                 SwVersion = 2026,
-                Properties = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "Alex" },
+                Properties = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "Cayden" },
                 Configurations = { new CadConfiguration { Name = "Default", Properties = { ["Material"] = "6061-T6", ["Process"] = "CNC router" }, Mass = 0.084, Material = "6061-T6" } },
                 Mass = 0.084,
                 Material = "6061-T6",
@@ -381,11 +444,11 @@ namespace Frc6147.Pdm.Tests
         public void CredentialHelperOnlyAnswersForOurServer()
         {
             var s = new PdmSettings { GiteaUrl = "http://10.10.10.11:3000/", PortalUrl = "http://10.10.10.11/", Repo = "vault" };
-            var store = new MemoryTokenStore(new TokenSet { Login = "alex", AccessToken = "tok123" });
+            var store = new MemoryTokenStore(new TokenSet { Login = "cayden", AccessToken = "tok123" });
             var auth = new AuthService(s, store, new System.Net.Http.HttpClient());
             var ours = CredentialHelper.Parse(new StringReader("protocol=http\nhost=10.10.10.11:3000\n\n"));
             var answer = CredentialHelper.Answer("get", ours, s, auth);
-            Assert.Contains("username=alex\n", answer);
+            Assert.Contains("username=cayden\n", answer);
             Assert.Contains("password=tok123\n", answer);
             var other = CredentialHelper.Parse(new StringReader("protocol=https\nhost=github.com\n"));
             Assert.Equal("", CredentialHelper.Answer("get", other, s, auth));
@@ -407,9 +470,9 @@ namespace Frc6147.Pdm.Tests
             var store = new WindowsTokenStore("unit-" + Guid.NewGuid().ToString("N").Substring(0, 8), "example.invalid");
             try
             {
-                store.Save(new TokenSet { Login = "alex", FullName = "Alex P", AccessToken = new string('a', 900), RefreshToken = new string('r', 900), ExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+                store.Save(new TokenSet { Login = "cayden", FullName = "Cayden Wiederanders", AccessToken = new string('a', 900), RefreshToken = new string('r', 900), ExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
                 var t = store.Load();
-                Assert.Equal("alex", t.Login);
+                Assert.Equal("cayden", t.Login);
                 Assert.Equal(900, t.AccessToken.Length);
                 Assert.Equal(900, t.RefreshToken.Length);
             }
@@ -423,10 +486,10 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void ScrubRemovesSecrets()
         {
-            var s = Log.Scrub("Authorization: Bearer abc.def password=hunter2 http://alex:tok@10.10.10.11:3000/x access_token\":\"eyJabc.eyJdef.sig\"");
+            var s = Log.Scrub("Authorization: Bearer abc.def password=hunter2 http://cayden:tok@10.10.10.11:3000/x access_token\":\"eyJabc.eyJdef.sig\"");
             Assert.DoesNotContain("abc.def", s);
             Assert.DoesNotContain("hunter2", s);
-            Assert.DoesNotContain("alex:tok", s);
+            Assert.DoesNotContain("cayden:tok", s);
             Assert.DoesNotContain("eyJabc", s);
             Assert.Contains("10.10.10.11:3000/x", s);
         }

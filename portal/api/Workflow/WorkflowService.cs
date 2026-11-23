@@ -14,7 +14,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
 {
     private readonly PortalOptions _o = options.Value;
 
-    public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct)
+    public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct, string? expectedRevision = null)
     {
         if (string.IsNullOrWhiteSpace(comment)) throw new PortalProblem(400, "Add a comment that says what this release is for.");
         var file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
@@ -49,6 +49,8 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         var last = await db.Releases.Where(r => r.Repo == file.Repo && r.Number == file.Number)
             .OrderByDescending(r => r.ReleasedAt).Select(r => r.Revision).FirstOrDefaultAsync(ct);
         var rev = Revisions.Next(last, settings.RevFirst, settings.RevSkip);
+        if (expectedRevision != null && rev != expectedRevision)
+            throw new PortalProblem(409, $"The next revision is {rev}. Make the shop package again with that revision.");
         var tag = $"release/{file.Number}/{rev}";
         if (await gitea.TagExists(file.Repo, tag, ct))
             throw new PortalProblem(409, $"The tag {tag} already exists. Ask an admin to look at it.");

@@ -132,7 +132,7 @@ Why: a number on every part is what the shop, the BOM and the build team talk in
 Three layers:
 1. On the PC: lockable files are read-only until checked out. Editing one in SOLIDWORKS asks "Check out?"
 2. In the add-in: check in only includes files you hold the lock for, plus new files.
-3. On the server: the pre-receive hook refuses a push that changes a file locked by someone else, a Released file (unless the push carries the revise option from the person who revised it), or anything under `Archive/`. Messages are plain, for example "Bracket.SLDPRT is checked out by Alex. Ask Alex to check it in first."
+3. On the server: the pre-receive hook refuses a push that changes a file locked by someone else, a Released file (unless the push carries the revise option from the person who revised it), or anything under `Archive/`. Messages are plain, for example "Bracket.SLDPRT is checked out by Cayden. Ask Cayden to check it in first."
 
 Why the hook: the Git LFS lock spec leaves enforcement to the server. G3 tested it (`docs/notes/lock-test.md`): Gitea alone accepts a push that changes a file someone else has locked, and git-lfs on the PC only warns unless `locksverify` is on. With the hook every such push is refused, even from plain Git. Only the admin account may change `Archive/`, with the push option `pdm-archive`.
 

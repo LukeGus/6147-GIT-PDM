@@ -25,7 +25,7 @@ namespace Pdm.Portal.Endpoints;
 public sealed record NumberRequest(string Subsystem, string Kind, string? Description);
 public sealed record NumberDto(string Number, string Subsystem, string Kind, string? Description, string ReservedBy,
     DateTimeOffset ReservedAt, DateTimeOffset? UsedAt, DateTimeOffset? ReleasedAt, DateTimeOffset ExpiresAt);
-public sealed record ReleaseRequest(string? Commit, string Comment);
+public sealed record ReleaseRequest(string? Commit, string Comment, string? ExpectedRevision = null);
 public sealed record ReviseRequest(string Reason);
 public sealed record BreakRequest(string? Reason);
 public sealed record HookCheckRequest(string Repo, string Pusher, List<string>? Options, List<string>? Paths);
@@ -95,7 +95,7 @@ public static class Api
         api.MapGet("/files/{id:long}/releases", (long id, QueryService qs, CancellationToken ct) => qs.Releases(id, ct)).WithTags("Workflow");
 
         api.MapPost("/files/{id:long}/release", async (long id, ReleaseRequest req, ClaimsPrincipal user, WorkflowService wf,
-            CancellationToken ct) => QueryService.ToDto(await wf.Release(user.User(), id, req.Commit, req.Comment, ct)))
+            CancellationToken ct) => QueryService.ToDto(await wf.Release(user.User(), id, req.Commit, req.Comment, ct, req.ExpectedRevision)))
             .WithTags("Workflow");
         api.MapPost("/files/{id:long}/revise", async (long id, ReviseRequest req, ClaimsPrincipal user, WorkflowService wf,
             CancellationToken ct) => QueryService.Summary(await wf.Revise(user.User(), id, req.Reason, ct)))

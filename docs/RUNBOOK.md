@@ -169,7 +169,7 @@ bash portal/web/e2e/run.sh --no-seed    skip the seed
 The seed (`portal/web/e2e/seed.sh`) remakes `frc6147/pdm-portal-test` with sample parts and clears what the portal knows about that repo. It never touches the vault. Tests sign in through the real Gitea page as `pdm-e2e` (a Team member) and `pdm-admin`. Screenshots go to `docs/screenshots/g6`. One test gets a real part number (it goes back after 7 days if unused).
 
 ### People (Admin page)
-- Add a person: Admin, People, Add a person. Type their name and a user name (lower case, like `alex-k`). You get a temporary password like `blue-gear-42` once. Give it to them. Gitea makes them pick their own at first sign in. New people are in the Team group; tick Admin for the Admins group.
+- Add a person: Admin, People, Add a person. Type their name and a user name (lower case, like `cayden-w`). You get a temporary password like `blue-gear-42` once. Give it to them. Gitea makes them pick their own at first sign in. New people are in the Team group; tick Admin for the Admins group.
 - Forgot password: Reset password. Same kind of temporary password.
 - Someone leaves: Turn off. They cannot sign in to the portal, Gitea or Git any more. Files and history stay. Turn on brings them back.
 - Accounts that start with `pdm-` (`PORTAL_SYSTEM_USER_PREFIX`) are setup and test accounts. The Admin page lists them apart and will not change them.
@@ -258,3 +258,9 @@ Integration tests make `frc6147/pdm-addin-test` (`ADDIN_TEST_REPO`) again each r
 - "Could not reach the server": Tailscale off or the CT down. Check ins wait in the queue and go by themselves when the server is back (or `pdm send`).
 - A check in was stopped: the message comes from the server hook, in plain words. The add-in takes the version back off so the files are just changed again; fix what it says and check in again.
 - Icons look old after a rebuild with the same version: `Install-Dev.ps1` clears `%LOCALAPPDATA%\6147 PDM\icons`.
+
+## G8 add-in checks
+
+Build with `addin\Build-Addin.ps1`, close SOLIDWORKS, then run `addin\Install-Dev.ps1`. The G7 machine registration also works for G8. Follow [the G8 test](g8-test.md) in the 6147 tab.
+
+If a shop upload stops after check in, reconnect and choose **Release** again on that file. The add-in reads the pending package from the account's local data folder and uses the saved commit. Keep that folder until the upload finishes. Confirm the revision and downloads on the portal.

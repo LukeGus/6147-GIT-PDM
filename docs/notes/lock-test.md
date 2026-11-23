@@ -1,6 +1,6 @@
 # Lock test (G3)
 
-Question: if Alex has a file checked out (LFS lock), does Gitea refuse a push from someone else that changes it?
+Question: if Cayden has a file checked out (LFS lock), does Gitea refuse a push from someone else that changes it?
 Run on 2026-11-22 with Gitea 28.4.0 on the server and git 2.45.1 with git-lfs 3.5.1 on Luke's PC.
 Script: `server/hooks/test-locks.sh` (`--no-hook` and `--hook`). It makes `frc6147/pdm-lock-test` fresh each run.
 

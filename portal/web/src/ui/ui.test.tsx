@@ -22,9 +22,9 @@ describe("ui", () => {
   });
 
   it("says who has a file checked out", () => {
-    const { rerender } = render(<CheckoutBadge owner="alex" me="alex" />);
+    const { rerender } = render(<CheckoutBadge owner="cayden" me="cayden" />);
     expect(screen.getByText("Checked out by you")).toBeInTheDocument();
-    rerender(<CheckoutBadge owner="sam" me="alex" />);
+    rerender(<CheckoutBadge owner="sam" me="cayden" />);
     expect(screen.getByText("Checked out by sam")).toBeInTheDocument();
   });
 

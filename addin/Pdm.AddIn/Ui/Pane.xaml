@@ -60,7 +60,12 @@
       </Grid.RowDefinitions>
 
       <Border Grid.Row="0" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="4">
-        <WrapPanel x:Name="Toolbar" />
+        <StackPanel>
+          <WrapPanel x:Name="Toolbar" />
+          <ScrollViewer MaxHeight="84" VerticalScrollBarVisibility="Auto">
+            <TextBlock x:Name="Notices" Style="{DynamicResource TextBody}" TextWrapping="Wrap" Visibility="Collapsed"/>
+          </ScrollViewer>
+        </StackPanel>
       </Border>
 
       <Border Grid.Row="1" x:Name="ProgressPanel" Padding="12,8" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Visibility="Collapsed">
@@ -89,6 +94,12 @@
           <TextBlock x:Name="TreeEmptyTitle" Style="{DynamicResource TextBody}" Text="Loading your vault" />
           <TextBlock x:Name="TreeEmptyText" Style="{DynamicResource TextMuted}" Margin="0,4,0,0" />
         </StackPanel>
+
+        <DockPanel x:Name="ReferencesPanel" Background="{DynamicResource Surface}" Visibility="Collapsed" Margin="0">
+          <Button x:Name="ReferencesBack" Style="{DynamicResource BtnSecondary}" Content="Back to files" DockPanel.Dock="Bottom" Margin="12"/>
+          <TextBlock x:Name="ReferencesTitle" Style="{DynamicResource TextTitle}" DockPanel.Dock="Top" Margin="12"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ReferenceRows" Margin="12,0"/></ScrollViewer>
+        </DockPanel>
 
         <!-- Check in form, over the tree -->
         <Border x:Name="CheckInView" Background="{DynamicResource Surface}" Visibility="Collapsed">

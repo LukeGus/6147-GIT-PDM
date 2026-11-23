@@ -37,6 +37,7 @@ namespace Frc6147.Pdm.AddIn
 
         public Screen Screen { get; private set; } = Screen.SignIn;
         public VaultStatus Status { get; private set; }
+        public List<string> Notices { get; private set; } = new List<string>();
         public bool Busy { get; private set; }
         public OpProgress Progress { get; private set; }
         public PaneMessage Message { get; private set; }
@@ -117,6 +118,7 @@ namespace Frc6147.Pdm.AddIn
             Session.Auth.SignOut();
             Vault = null;
             Status = null;
+            Notices.Clear();
             Message = null;
             Screen = Screen.SignIn;
             Raise();
@@ -267,7 +269,14 @@ namespace Frc6147.Pdm.AddIn
             if (Vault == null || Busy) return;
             try
             {
-                Status = await Vault.StatusAsync(fetch, CancellationToken.None);
+                var vault = Vault;
+                var status = await vault.StatusAsync(fetch, CancellationToken.None);
+                if (vault != Vault) return;
+                Status = status;
+                var open = new HashSet<string>(Host.OpenDocs().Keys.Select(vault.ToVault), StringComparer.OrdinalIgnoreCase);
+                var folders = ProfileState.Load(vault.DataDir).Folders;
+                Notices = status.Files.Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                    .Select(f => f.Notice(open.Contains(f.Path), Rules, folders, status.At)).Where(n => n != null).ToList();
                 if (Status.Problem != null) Log.Warn("Refresh: " + Status.Problem);
             }
             catch (SignInNeededException) { SignOut(); return; }

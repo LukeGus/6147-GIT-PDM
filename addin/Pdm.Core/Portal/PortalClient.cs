@@ -49,11 +49,27 @@ namespace Frc6147.Pdm.Core.Portal
 
     public sealed class VersionDto
     {
+        public string Path { get; set; }
         public string Commit { get; set; } = "";
         public string Author { get; set; } = "";
         public string Comment { get; set; } = "";
         public DateTimeOffset Date { get; set; }
         public string LfsOid { get; set; }
+    }
+
+    public sealed class ReleaseInfo
+    {
+        public long Id { get; set; }
+        public string Revision { get; set; }
+        public string Commit { get; set; }
+        public string Number { get; set; }
+        public string Path { get; set; }
+    }
+
+    public sealed class DeletedFile
+    {
+        public string Path { get; set; }
+        public string RestoreFromCommit { get; set; }
     }
 
     public sealed class FileDetail
@@ -124,6 +140,50 @@ namespace Frc6147.Pdm.Core.Portal
         }
 
         public Task<MeDto> MeAsync(CancellationToken ct) => GetAsync<MeDto>("/me", ct);
+
+        public async Task<T> PostAsync<T>(string path, object data, CancellationToken ct)
+        {
+            using (var req = await Request(HttpMethod.Post, path, ct).ConfigureAwait(false))
+            {
+                req.Content = new StringContent(JsonSerializer.Serialize(data, PdmSettings.Json), System.Text.Encoding.UTF8, "application/json");
+                using (var response = await Send(req, ct).ConfigureAwait(false))
+                {
+                    await Ensure(response).ConfigureAwait(false);
+                    return JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync().ConfigureAwait(false), PdmSettings.Json);
+                }
+            }
+        }
+
+        public async Task UploadShopAsync(long release, string file, CancellationToken ct)
+        {
+            using (var req = await Request(HttpMethod.Put, "/releases/" + release + "/shop/" + Uri.EscapeDataString(Path.GetFileName(file)), ct).ConfigureAwait(false))
+            using (var stream = File.OpenRead(file))
+            {
+                req.Content = new StreamContent(stream);
+                using (var response = await Send(req, ct).ConfigureAwait(false)) await Ensure(response).ConfigureAwait(false);
+            }
+        }
+
+        public Task<List<VersionDto>> HistoryAsync(long id, CancellationToken ct) =>
+            GetAsync<List<VersionDto>>("/files/" + id + "/history", ct);
+
+        public Task<List<DeletedFile>> DeletedAsync(CancellationToken ct) =>
+            GetAsync<List<DeletedFile>>("/deleted" + RepoArg("?"), ct);
+
+        public async Task<byte[]> PreviewAsync(string oid, CancellationToken ct)
+        {
+            if (oid == null || !System.Text.RegularExpressions.Regex.IsMatch(oid, "^[0-9a-f]{64}$")) return null;
+            using (var req = await Request(HttpMethod.Get, "/blobs/" + oid + "/preview.png", ct).ConfigureAwait(false))
+            using (var response = await Send(req, ct).ConfigureAwait(false))
+            {
+                if (response.StatusCode == HttpStatusCode.NotFound) return null;
+                await Ensure(response).ConfigureAwait(false);
+                return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            }
+        }
+
+        public Task<List<ReferenceRow>> ReferencesAsync(long id, bool bom, CancellationToken ct) =>
+            GetAsync<List<ReferenceRow>>("/files/" + id + (bom ? "/bom" : "/where-used"), ct);
 
         public Task<TreeDto> TreeAsync(string folder, CancellationToken ct) =>
             GetAsync<TreeDto>("/tree?path=" + Uri.EscapeDataString(folder ?? "") + RepoArg("&"), ct);

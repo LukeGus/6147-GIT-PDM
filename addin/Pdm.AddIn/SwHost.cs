@@ -11,7 +11,7 @@ using SolidWorks.Interop.swconst;
 namespace Frc6147.Pdm.AddIn
 {
     // ICadHost with SOLIDWORKS. Pdm.Core calls in from background threads; every SOLIDWORKS call runs on its own thread.
-    internal sealed class SwHost : ICadHost
+    internal sealed class SwHost : ICadHost, IDataCardHost
     {
         private readonly SldWorks _app;
         private readonly Dispatcher _ui;
@@ -125,6 +125,174 @@ namespace Frc6147.Pdm.AddIn
             }
         }
 
+        public void ExportShop(string fullPath, string directory, string prefix, CadInfo info) => On(() =>
+        {
+            var doc = Get(fullPath, true) ?? throw new PdmException("Could not open the file for export.");
+            var active = _app.ActiveDoc as ModelDoc2;
+            var hidden = !doc.Visible;
+            if (hidden) doc.Visible = true;
+            int activationError = 0;
+            doc = _app.ActivateDoc3(doc.GetTitle(), false, (int)swRebuildOnActivation_e.swDontRebuildActiveDoc, ref activationError) as ModelDoc2;
+            if (doc == null || !string.Equals(doc.GetPathName(), fullPath, StringComparison.OrdinalIgnoreCase))
+                throw new PdmException("Could not activate the file for export.");
+            var original = (doc.GetActiveConfiguration() as Configuration)?.Name;
+            void Export(string file)
+            {
+                int errors = 0, warnings = 0;
+                doc.ClearSelection2(true);
+                if (!doc.Extension.SaveAs3(file, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                    (int)(swSaveAsOptions_e.swSaveAsOptions_Silent | swSaveAsOptions_e.swSaveAsOptions_Copy), null, null, ref errors, ref warnings) ||
+                    !File.Exists(file) || new FileInfo(file).Length == 0) throw new PdmException("Could not export " + Path.GetFileName(file) + ".");
+            }
+            string Output(string name)
+            {
+                var path = Path.Combine(directory, name);
+                if (File.Exists(path)) throw new PdmException("Two shop files have the same name: " + name);
+                return path;
+            }
+            try
+            {
+                if (doc is DrawingDoc) { Export(Output(prefix + ".pdf")); return; }
+                foreach (var config in info.Configurations.OrderByDescending(c => c.Name == original))
+                {
+                    if (config.Name != (doc.GetActiveConfiguration() as Configuration)?.Name && !doc.ShowConfiguration2(config.Name))
+                        throw new PdmException("Could not open configuration " + config.Name + ".");
+                    var name = prefix + " " + System.Text.RegularExpressions.Regex.Replace(config.Name, "[^a-zA-Z0-9._ -]", "_");
+                    config.Properties.TryGetValue("Process", out var process);
+                    if (string.IsNullOrWhiteSpace(process)) info.Properties.TryGetValue("Process", out process);
+                    if (process == "CNC router" || process == "Laser")
+                    {
+                        if (!(doc is PartDoc part)) throw new PdmException("Choose the part to export as DXF.");
+                        var file = Output(name + ".dxf");
+                        var sheetMetal = (part.GetBodies2((int)swBodyType_e.swSolidBody, true) as object[])?.OfType<Body2>().Any(b => b.IsSheetMetal()) == true;
+                        var selection = (SelectionMgr)doc.SelectionManager;
+                        if (!sheetMetal && (selection.GetSelectedObjectCount2(-1) != 1 ||
+                            !(selection.GetSelectedObject6(1, -1) is Face2 face) || !((Surface)face.GetSurface()).IsPlane()))
+                            throw new PdmException("In " + config.Name + ", select one flat face for the DXF, then release again.");
+                        var mode = sheetMetal ? swExportToDWG_e.swExportToDWG_ExportSheetMetal : swExportToDWG_e.swExportToDWG_ExportSelectedFacesOrLoops;
+                        if (!part.ExportToDWG2(file, fullPath, (int)mode, true, null, false, false, sheetMetal ? 1 : 0, null) ||
+                            !File.Exists(file) || new FileInfo(file).Length == 0) throw new PdmException("Could not export the DXF for " + config.Name + ".");
+                    }
+                    Export(Output(name + ".step"));
+                    if (process == "3D print") Export(Output(name + ".stl"));
+                }
+            }
+            finally
+            {
+                if (original != null) doc.ShowConfiguration2(original);
+                if (active != null && active.GetPathName() != doc.GetPathName())
+                    _app.ActivateDoc3(active.GetTitle(), false, (int)swRebuildOnActivation_e.swDontRebuildActiveDoc, ref activationError);
+                if (hidden) doc.Visible = false;
+            }
+        });
+
+        public SldWorks OpenHistorical(string snapshot, string vaultPath, string vaultRoot)
+        {
+            var root = snapshot.Substring(0, snapshot.Length - vaultPath.Length).TrimEnd('\\');
+            var viewer = SwSession.Start(System.Diagnostics.Process.GetProcessById(_app.GetProcessID()).MainModule.FileName);
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                {
+                    if (VaultPaths.Kind(file) == "part") continue;
+                    if (!(viewer.GetDocumentDependencies2(file, false, false, false) is object[] deps)) continue;
+                    for (var i = 1; i < deps.Length; i += 2)
+                    {
+                        var oldPath = (string)deps[i];
+                        if (VaultPaths.IsInside(root, oldPath)) continue;
+                        var relative = VaultPaths.ToVault(vaultRoot, oldPath);
+                        if (relative == null || !File.Exists(VaultPaths.ToFull(root, relative)))
+                            throw new PdmException("History could not find the saved reference for " + Path.GetFileName(oldPath) + ".");
+                        var copy = new FileInfo(file);
+                        copy.IsReadOnly = false;
+                        try
+                        {
+                            if (!viewer.ReplaceReferencedDocument(file, oldPath, VaultPaths.ToFull(root, relative)))
+                                throw new PdmException("Could not open the historical reference for " + Path.GetFileName(oldPath) + ".");
+                        }
+                        finally { copy.IsReadOnly = true; }
+                    }
+                }
+                int errors = 0, warnings = 0;
+                var doc = viewer.OpenDoc6(snapshot, (int)TypeOf(snapshot), (int)(swOpenDocOptions_e.swOpenDocOptions_ReadOnly |
+                    swOpenDocOptions_e.swOpenDocOptions_Silent), "", ref errors, ref warnings);
+                if (doc == null || errors != 0) throw new PdmException("The historical file could not be opened.");
+                if (viewer.GetDocumentDependencies2(snapshot, true, true, false) is object[] resolved)
+                    for (int i = 1; i < resolved.Length; i += 2)
+                        if (!(resolved[i] is string p) || !File.Exists(p) || !VaultPaths.IsInside(root, p))
+                            throw new PdmException("The historical file could not resolve all references inside its temporary folder.");
+                viewer.Visible = true;
+                viewer.UserControl = true;
+                return viewer;
+            }
+            catch { viewer.ExitApp(); throw; }
+        }
+
+        public List<string> OpenParents(string child) => OpenDocs().Where(p =>
+            Dependencies(p.Key).Any(d => string.Equals(d, child, StringComparison.OrdinalIgnoreCase))).Select(p => p.Key).ToList();
+
+        public void CloseClean(string path)
+        {
+            if (!OpenDocs().TryGetValue(path, out var doc)) return;
+            if (doc.GetSaveFlag()) throw new PdmException("Save changes to " + doc.GetTitle() + " first.");
+            _app.CloseDoc(doc.GetTitle());
+            if (OpenDocs().ContainsKey(path)) throw new PdmException("Close assemblies using " + Path.GetFileName(path) + " first.");
+        }
+
+        public void CopyCad(string source, string target)
+        {
+            if (File.Exists(target)) throw new PdmException("The destination already exists.");
+            var doc = Get(source, true) ?? throw new PdmException("Could not open " + Path.GetFileName(source) + ".");
+            int errors = 0, warnings = 0;
+            if (!doc.Extension.SaveAs3(target, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                (int)(swSaveAsOptions_e.swSaveAsOptions_Copy | swSaveAsOptions_e.swSaveAsOptions_Silent), null, null, ref errors, ref warnings))
+                throw new PdmException("Could not save " + Path.GetFileName(target) + ".");
+        }
+
+        public void RepointClosed(string parent, string oldChild, string newChild)
+        {
+            if (OpenDocs().ContainsKey(parent)) throw new PdmException("Close " + Path.GetFileName(parent) + " to update its references.");
+            if (!_app.ReplaceReferencedDocument(parent, oldChild, newChild))
+                throw new PdmException("Could not update the reference in " + Path.GetFileName(parent) + ".");
+        }
+
+        public List<string> DirectDependencies(string path)
+        {
+            var deps = _app.GetDocumentDependencies2(path, false, true, false) as object[] ?? new object[0];
+            return deps.Where((s, i) => i % 2 == 1).OfType<string>().Where(Path.IsPathRooted).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public void InsertComponent(string fullPath)
+        {
+            if (!(_app.ActiveDoc is AssemblyDoc assembly)) throw new PdmException("Open an assembly first.");
+            var active = (ModelDoc2)assembly;
+            if (active.IsOpenedReadOnly()) throw new PdmException("Check out the assembly first.");
+            if (Get(fullPath, true) == null) throw new PdmException("Could not load the library file.");
+            if (assembly.AddComponent5(fullPath, (int)swAddComponentConfigOptions_e.swAddComponentConfigOptions_CurrentSelectedConfig,
+                "", false, "", 0, 0, 0) == null) throw new PdmException("Could not insert the library file.");
+        }
+
+        public string DefaultTemplate(string kind)
+        {
+            var preference = kind == "part" ? swUserPreferenceStringValue_e.swDefaultTemplatePart :
+                kind == "drawing" ? swUserPreferenceStringValue_e.swDefaultTemplateDrawing : swUserPreferenceStringValue_e.swDefaultTemplateAssembly;
+            return _app.GetUserPreferenceStringValue((int)preference);
+        }
+
+        public void NewDocument(string template, string destination, string model)
+        {
+            if (File.Exists(destination)) throw new PdmException("A file with this name already exists.");
+            var doc = _app.NewDocument(template, 0, 0, 0) as ModelDoc2;
+            if (doc == null) throw new PdmException("SOLIDWORKS could not open this template.");
+            if (model != null && (!(doc is DrawingDoc drawing) ||
+                drawing.Create3rdAngleViews2(model) == false))
+                throw new PdmException("SOLIDWORKS could not add the model views to the drawing.");
+            int errors = 0, warnings = 0;
+            if (!doc.Extension.SaveAs3(destination, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref errors, ref warnings))
+                throw new PdmException("SOLIDWORKS could not save the new file (error " + errors + ").");
+        }
+
         public CadInfo Describe(string fullPath) => On(() =>
         {
             var doc = Get(fullPath, true);
@@ -203,9 +371,34 @@ namespace Frc6147.Pdm.AddIn
             var doc = Get(fullPath, true) ?? throw new PdmException("Could not open " + Path.GetFileName(fullPath) + " to fill in its data card.");
             var mgr = doc.Extension.CustomPropertyManager[""];
             foreach (var kv in fileProps)
-                mgr.Add3(kv.Key, (int)swCustomInfoType_e.swCustomInfoText, kv.Value, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
+            {
+                if (kv.Value == null)
+                {
+                    mgr.Delete2(kv.Key);
+                    continue;
+                }
+                if (mgr.Add3(kv.Key, (int)swCustomInfoType_e.swCustomInfoText, kv.Value, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue) != 0)
+                    throw new PdmException("SOLIDWORKS could not set " + kv.Key + ".");
+            }
             // Writing a property does not mark the file changed (G1), so save it on purpose.
             Save(doc);
+        });
+
+        public bool EditCard(string fullPath, string vaultPath, VaultRules rules, CadInfo info, string designer) => On(() =>
+        {
+            var doc = Get(fullPath, true) ?? throw new PdmException("Could not open this file.");
+            if (doc.IsOpenedReadOnly()) throw new PdmException("Check out this file to edit its data card.");
+            var changes = Ui.CardForm.Edit(vaultPath, rules, info, designer);
+            if (changes == null) return false;
+            foreach (var edit in changes)
+            {
+                var manager = doc.Extension.CustomPropertyManager[edit.Configuration];
+                var result = manager.Add3(edit.Name, (int)(edit.IsNumber ? swCustomInfoType_e.swCustomInfoNumber : swCustomInfoType_e.swCustomInfoText), edit.Value,
+                    (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
+                if (result != 0) throw new PdmException("Could not set " + edit.Name + ". Check its property type in SOLIDWORKS.");
+            }
+            if (changes.Count > 0) Save(doc);
+            return true;
         });
 
         public void SaveAll(IEnumerable<string> fullPaths) => On(() =>
