@@ -33,3 +33,7 @@ node_modules/
 Thumbs.db
 desktop.ini
 ~$*
+
+# Add-in build
+addin/tools/cache/
+addin/out/

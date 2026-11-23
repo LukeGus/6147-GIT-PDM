@@ -1,0 +1,17 @@
+<Project>
+  <!-- Shared by every add-in project. Build with addin\Build-Addin.ps1, which passes SwInstallDir from config. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.7.0</Version>
+    <Company>FRC Team 6147</Company>
+    <Product>6147 PDM</Product>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <SwRedist>$(SwInstallDir)\api\redist</SwRedist>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
