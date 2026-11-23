@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# 6147 PDM server hook. Gitea runs it before it accepts a push (installed as hooks/pre-receive.d/pdm).
+# Refuses a push that changes:
+#   a) a file checked out (LFS locked) by someone else
+#   b) anything in the Archive folder (only the admin account with push option pdm-archive may)
+#   c) a Released file (asks the portal, comes in G5)
+# Settings come from pdm-hook.env next to app.ini. Messages are shown to the student, so keep them plain.
+set -uo pipefail
+
+conf="${PDM_HOOK_CONF:-/etc/gitea/pdm-hook.env}"
+declare -A cfg=()
+if [[ -r "$conf" ]]; then
+    while IFS='=' read -r k v; do
+        [[ "$k" =~ ^[A-Z_]+$ ]] && cfg[$k]="$v"
+    done < "$conf"
+fi
+api="${cfg[GITEA_LOCAL_URL]:-}"
+bot_user="${cfg[BOT_USER]:-}"
+bot_token="${cfg[BOT_TOKEN]:-}"
+archive="${cfg[ARCHIVE_DIR]:-Archive}"
+admin_user="${cfg[ADMIN_USER]:-}"
+portal_url="${cfg[PORTAL_HOOK_URL]:-}"
+
+say() { printf '%s\n' "$*" >&2; }
+stop() {
+    say ""
+    say "Your check-in was stopped. Nothing was changed on the server."
+    for line in "$@"; do say "  $line"; done
+    say "Your changes are still on your computer."
+    say ""
+    exit 1
+}
+broken() {
+    stop "The server could not check your files ($1)." "Try again in a minute. If it keeps happening, tell an admin."
+}
+
+# Wiki pushes are not part of the vault.
+[[ "${GITEA_REPO_IS_WIKI:-false}" == "true" ]] && exit 0
+
+pusher="${GITEA_PUSHER_NAME:-}"
+owner="${GITEA_REPO_USER_NAME:-}"
+repo="${GITEA_REPO_NAME:-}"
+[[ -n "$pusher" && -n "$owner" && -n "$repo" ]] || broken "no user or repo name from Gitea"
+
+has_option() {
+    local i n="${GIT_PUSH_OPTION_COUNT:-0}" var
+    for ((i = 0; i < n; i++)); do
+        var="GIT_PUSH_OPTION_$i"
+        [[ "${!var:-}" == "$1" || "${!var:-}" == "$1="* ]] && return 0
+    done
+    return 1
+}
+
+zero="$(git hash-object --stdin < /dev/null | tr '0-9a-f' '0')"
+
+# Every path changed by the new commits in this push.
+declare -A changed=()
+while read -r old new _ref; do
+    [[ "$new" == "$zero" ]] && continue
+    if [[ "$old" == "$zero" ]]; then
+        commits="$(git rev-list "$new" --not --all)"
+    else
+        commits="$(git rev-list "$old..$new")"
+    fi
+    for c in $commits; do
+        # For a merge, -c lists only paths that differ from every parent, so files merged in from main do not count.
+        merge=()
+        (($(git rev-list --parents -n 1 "$c" | wc -w) > 2)) && merge=(-c)
+        while IFS= read -r -d '' p; do
+            [[ -n "$p" ]] && changed["$p"]=1
+        done < <(git diff-tree -r --root --name-only -z --no-commit-id "${merge[@]}" "$c")
+    done
+done
+((${#changed[@]} == 0)) && exit 0
+
+problems=()
+
+# b) Archive is read only.
+if ! { [[ "${pusher,,}" == "${admin_user,,}" ]] && has_option pdm-archive; }; then
+    for p in "${!changed[@]}"; do
+        if [[ "${p,,}" == "${archive,,}/"* ]]; then
+            problems+=("$p is in the $archive folder. $archive is read-only.")
+        fi
+    done
+fi
+
+# a) Files checked out by someone else. Reads all LFS locks once.
+[[ -n "$api" && -n "$bot_user" && -n "$bot_token" ]] || broken "hook settings are missing"
+declare -A lock_owner=()
+cursor=""
+for _ in $(seq 1 1000); do
+    url="${api%/}/$owner/$repo.git/info/lfs/locks?limit=100"
+    [[ -n "$cursor" ]] && url+="&cursor=$cursor"
+    # The token goes in through stdin so it never shows in the process list.
+    body="$(curl -fsS --max-time 20 -K - -H "Accept: application/vnd.git-lfs+json" "$url" 2>/dev/null \
+        <<< "user = \"$bot_user:$bot_token\"")" ||
+        broken "could not read who has files checked out"
+    while IFS=$'\t' read -r path who; do
+        [[ -n "$path" ]] && lock_owner["${path,,}"]="$who"
+    done < <(jq -r '.locks[]? | [.path, .owner.name] | @tsv' <<< "$body") || broken "bad lock list"
+    cursor="$(jq -r '.next_cursor // ""' <<< "$body")"
+    [[ -z "$cursor" ]] && break
+done
+for p in "${!changed[@]}"; do
+    who="${lock_owner[${p,,}]:-}"
+    if [[ -n "$who" && "${who,,}" != "${pusher,,}" ]]; then
+        problems+=("$p is checked out by $who. Ask $who to check it in first.")
+    fi
+done
+
+# c) Released files.
+# G5: send the changed paths to the portal (PORTAL_HOOK_URL, GET /api/hooks/check with HOOK_SHARED_SECRET)
+# and refuse Released files unless the push has the pdm-revise option from the person who revised it.
+# Until the portal exists, PORTAL_HOOK_URL is empty and this check lets everything through.
+if [[ -n "$portal_url" ]]; then
+    broken "the release check is not built yet"
+fi
+
+if ((${#problems[@]} > 0)); then
+    mapfile -t sorted < <(printf '%s\n' "${problems[@]}" | sort)
+    stop "${sorted[@]}"
+fi
+exit 0
