@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-11-22, after G4.
+Last updated: 2026-11-22, after G5.
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -11,13 +11,18 @@ Last updated: 2026-11-22, after G4.
 - `docs/DESIGN.md`, this file, `docs/RUNBOOK.md`.
 - CT 104 `pdm-git` on hera, running, set up by `infra/hera/create-ct.sh` and `infra/container/run-base.sh`. `infra/container/check.sh` passes, also after a reboot of the CT.
 - Git server in CT 104 (G3): PostgreSQL, Gitea and Caddy, set up by `server/gitea/run-setup.sh` and `server/gitea/admin-setup.sh`. See "Git server" below.
-- `server/hooks/pre-receive`: refuses pushes that change files checked out by someone else or anything in `Archive/`. Installed in `frc6147/vault` by `server/hooks/install-hook.sh`. Released check is a stub until G5.
+- `server/hooks/pre-receive`: refuses pushes that change files checked out by someone else, anything in `Archive/`, and (asking the portal) released files or files being revised by someone else. Installed in `frc6147/vault` by `server/hooks/install-hook.sh`. If the portal is down, check-ins stop with a plain message.
 - `server/hooks/test-locks.sh` (lock test) and `scripts/test-server.sh` (all server checks). Both pass. Results: `docs/notes/lock-test.md`.
 - `scripts/lib.sh` can now write secrets (`pdm_set_secret`, `pdm_ensure_secret`) and run a folder of files in the CT (`pdm_ct_run_dir`). `scripts/gitea-api.sh` has Gitea API, CLI and git helpers.
 - `scripts/lib.sh` has `pdm_quote` for sending arguments over SSH.
 - The vault `frc6147/vault` is seeded (G4): `.gitattributes`, `.gitignore`, `.pdm/settings.json`, `.pdm/schema/`, and the per year folder layout (`Library/Hardware`, `Library/Electronics`, `2027/Field`, `2027/Robot`, `2027/Offseason`) with a one-line README.txt in each folder. No Templates, Prototypes, Archive, COTS or KoP for now (Luke's choice). README.txt lines have no commas. Format: `docs/vault-format.md`.
 - `vault-seed/`: the seed (`content/`), `render.sh` (fills in config values), `push-seed.sh` (adds missing seed files, never overwrites unless you name a file with `--replace`), `migrate-per-year.sh` (moved the vault from the first layout, only README.txt files), `remove-folders.sh` (removes folders that only hold README.txt files), `test-seed.sh` (checks on this PC) and `test-vault.sh` (round trip on the server). Both tests pass. `scripts/test-server.sh` now runs `test-vault.sh` too.
 - `scripts/Install-DotnetSdk.ps1`: installs the pinned .NET SDK per user (no admin) into `%LOCALAPPDATA%\Microsoft\dotnet`. Done on Luke's PC.
+- Portal API (G5) in `portal/api`, running in CT 104. See "Portal API" below and `portal/api/README.md`.
+- `portal/api.Tests`: 37 unit tests and 10 integration tests against the real Gitea and a `portal_test` database. All pass (`bash portal/api.Tests/run-tests.sh`, about 4 minutes).
+- `portal/api/gitea-setup.sh`, `portal/run-deploy.sh`, `portal/reindex.sh`. `server/gitea/admin-setup.sh` now runs `gitea-setup.sh`.
+- `scripts/test-server.sh` now also checks the portal: health, OpenAPI, sign in like a browser and like the add-in, a live check-in indexed through the webhook, a release, and the hook refusing a change to the released part. All checks pass.
+- `scripts/lib.sh` has `pdm_dotnet` (finds the per user .NET SDK).
 - `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
 
@@ -46,14 +51,27 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Gitea | 28.4.0, binary at `/usr/local/bin/gitea-28.4.0` (link `/usr/local/bin/gitea`), SHA256 and GPG signature checked at install. systemd `gitea.service`, user `git`. Listens on 127.0.0.1:3001 only. |
 | Gitea files | Config `/etc/gitea/app.ini` (made from `server/gitea/app.ini.template`, root:git 640). Data `/var/lib/gitea`, repos `/var/lib/gitea/data/gitea-repositories`, LFS `/var/lib/gitea/lfs`. Logs: `journalctl -u gitea`. |
 | Gitea settings | LFS on, no file size limit, locks on. Offline mode. No sign up, login needed for every page and the API. SSH off (HTTP only). Server hooks allowed for admins. Webhooks only to 127.0.0.1:5080 (`[security] EGRESS_MODE=strict`, `ALLOWED_HOST_LIST`). OAuth2 provider on. |
-| PostgreSQL | 17.12 (Debian `postgresql-17` 17.12-0+deb13u1), 127.0.0.1:5432 only. Databases `gitea` and `portal`, each owned by its own user. Tuning in `/etc/postgresql/17/main/conf.d/pdm.conf`: shared_buffers 1 GB, effective_cache_size 4 GB, work_mem 16 MB, maintenance_work_mem 256 MB, max_connections 100. |
-| Caddy | 2.11.9 from the official Caddy apt repo (key `65760C51EDEA2017CEA2CA15155B6D79CA56EA34`), held with `apt-mark hold`. `/etc/caddy/Caddyfile` from `server/gitea/Caddyfile.template`. Port 3000 to Gitea with no body limit and no read or write timeouts. Port 80 answers 503 "not set up yet" until G5. HTTP only. |
-| Gitea accounts | `pdm-admin` (site admin, in Owners and Admins). `pdm-bot` (restricted, read only on the vault, its token is used by the hook). `pdm-test-a` and `pdm-test-b` (restricted, only on `pdm-lock-test`). |
-| Org and repos | Org `frc6147` (private). Teams `Team` (write on code and releases, all repos) and `Admins` (admin, all repos). Repo `frc6147/vault`: private, seeded in G4, default branch `main`, protected (push on, force push off, cannot be deleted), wiki, issues, pull requests, projects, packages and actions off. Repo `frc6147/pdm-lock-test` is made again by every lock test, `frc6147/pdm-seed-test` by every vault seed test (both have the hook). |
+| PostgreSQL | 17.12 (Debian `postgresql-17` 17.12-0+deb13u1), 127.0.0.1:5432 only. Databases `gitea`, `portal` and `portal_test` (tests only), each owned by its own user. Tuning in `/etc/postgresql/17/main/conf.d/pdm.conf`: shared_buffers 1 GB, effective_cache_size 4 GB, work_mem 16 MB, maintenance_work_mem 256 MB, max_connections 100. |
+| Caddy | 2.11.9 from the official Caddy apt repo (key `65760C51EDEA2017CEA2CA15155B6D79CA56EA34`), held with `apt-mark hold`. `/etc/caddy/Caddyfile` from `server/gitea/Caddyfile.template`. Port 3000 to Gitea with no body limit and no read or write timeouts. Port 80: `/api/*` to the portal API (body limit `PORTAL_MAX_SHOP_FILE_MB`, no buffering for live events); everything else answers 503 until the web app (G6). HTTP only. |
+| Gitea accounts | `pdm-admin` (site admin, in Owners and Admins). `pdm-bot` (restricted, read only on the vault, its token is used by the hook). `pdm-portal` (site admin, the portal's service account; token scopes write:admin, write:organization, write:repository, write:user). `pdm-test-a` and `pdm-test-b` (restricted, only on the test repos; in the test teams `PortalTestTeam` and `PortalTestAdmins`). |
+| Org and repos | Org `frc6147` (private). Teams `Team` (write on code and releases, all repos) and `Admins` (admin, all repos). Repo `frc6147/vault`: private, seeded in G4, default branch `main`, protected (push on, force push off, cannot be deleted), wiki, issues, pull requests, projects, packages and actions off. Repo `frc6147/pdm-lock-test` is made again by every lock test, `frc6147/pdm-seed-test` by every vault seed test, `frc6147/pdm-portal-test` by the portal tests and `test-server.sh` (all have the hook except the one the integration tests make). |
 | Vault | Seeded in G4 by `vault-seed/push-seed.sh` as `pdm-admin` (first layout `0e993c4`), then moved to the per year layout by `migrate-per-year.sh` (`39915c0`, `652f5d4`). COTS and KoP removed and text rewritten (`77a37c6`, `5e64de4`). 17 files, no CAD yet. |
 | Lock test | Gitea alone accepts pushes that change files someone else has locked. git-lfs on a PC only warns unless `locksverify` is on. With the hook every such push is refused. Details: `docs/notes/lock-test.md`. |
 | LFS speed from Luke's PC | 50 MB up in 21.0 s (2.4 MB/s), down in 5.5 s (9.1 MB/s), over Tailscale. Likely the home connection, not the server. |
-| Secret names added | `GITEA_DB_PASSWORD` (replaces `POSTGRES_PASSWORD`, which is no longer used), `GITEA_SECRET_KEY`, `GITEA_INTERNAL_TOKEN`, `GITEA_LFS_JWT_SECRET`, `GITEA_OAUTH2_JWT_SECRET`, `GITEA_BOT_TOKEN`, `GITEA_TEST_A_PASSWORD`, `GITEA_TEST_B_PASSWORD`. Filled: those plus `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `PORTAL_DB_PASSWORD`. Still empty: `PORTAL_OAUTH_CLIENT_SECRET`, `HOOK_SHARED_SECRET` (G5). |
+| Secret names added | `GITEA_DB_PASSWORD` (replaces `POSTGRES_PASSWORD`, which is no longer used), `GITEA_SECRET_KEY`, `GITEA_INTERNAL_TOKEN`, `GITEA_LFS_JWT_SECRET`, `GITEA_OAUTH2_JWT_SECRET`, `GITEA_BOT_TOKEN`, `GITEA_TEST_A_PASSWORD`, `GITEA_TEST_B_PASSWORD`. Filled: those plus `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `PORTAL_DB_PASSWORD`. G5 added and filled: `PORTAL_GITEA_TOKEN`, `PORTAL_OAUTH_CLIENT_SECRET`, `WEBHOOK_SECRET`, `HOOK_SHARED_SECRET`, `PORTAL_TEST_DB_PASSWORD`. None are empty. |
+
+## Portal API (G5)
+| Item | Value |
+|---|---|
+| Service | `pdm-portal.service`, user `pdm-portal`, 127.0.0.1:5080 only, behind Caddy at http://10.10.10.11/api. Self-contained linux-x64 build (no .NET installed in the CT). Release folders `/opt/pdm-portal/releases/<time>-<commit>`, link `current`. Config `/etc/pdm-portal/portal.env` (root:pdm-portal 640, holds secrets). Data `/var/lib/pdm-portal`. |
+| Database | `portal`, made by EF Core migrations (first: `Initial`). Tables: commits, files (with a `tsvector` search column and GIN index), file_versions, file_references, repo_settings, number_counters, number_reservations, locks, releases, shop_files, blobs, activity, index_state. |
+| Sign in | Gitea OAuth2. App "6147 Portal" (confidential, redirect http://10.10.10.11/api/auth/callback, client id `f9879c68-c30f-4425-9fa8-8be57ebf0d79`) for the web, with PKCE S256 and a 12 hour cookie. App "6147 PDM add-in" (public, redirect `http://127.0.0.1/callback` on any port, client id `755c4aff-ff14-4077-a317-afda969bd7e3`) for the add-in, which sends the Gitea token as Bearer. Gitea shows an "Allow" page once per person and app, then skips it. Team or Admins membership is checked through the Gitea API, cached 5 minutes. |
+| Indexer | Webhook on push (signed with `WEBHOOK_SECRET`), plus a full check every 5 minutes and at start. Indexes the vault and `pdm-portal-test`. The vault is indexed: 5 commits, settings read (subsystems RB, DT, IN). Rebuild from scratch tested on the server (`portal/reindex.sh`). |
+| Locks | Mirrored from Gitea every 30 s, after each index run, and on `POST /api/locks/refresh`. Admins break them through the API (force unlock as `pdm-portal`), logged in the activity feed. |
+| Releases | Revision letters from settings (A to Y without I, O, Q, S, X, Z, then AA). Annotated tag `release/<number>/<rev>` made by `pdm-portal`. Revise sets the file to Revising; only the reviser can check it in, with `-o pdm-revise=<number>`; the next indexed change puts it back to work in progress. |
+| Uploads | Previews `preview.png` and `preview.glb` by LFS oid, max 50 MB. Shop files per release (pdf, dxf, dwg, step, stp, stl, 3mf, zip), max 200 MB. |
+| Live events | `GET /api/events`, Server-Sent Events: lock, push, release, revise, number, and a ping every 25 s. |
+| Speed | A live check-in was indexed through the webhook in under 1 second. 50 parallel number requests over the SSH tunnel all got different numbers. |
 
 ## Add-in spike (G1)
 - Add-ins load in SOLIDWORKS 2026 SP4.1 Student Edition. Task pane, references, custom properties, PNG and GLB export, and the open, save, modify and close events all work.
@@ -66,7 +84,9 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Thing | Version | Status |
 |---|---|---|
 | SOLIDWORKS on Luke's PC | 2026 SP4.1 (34.4.1.1011), Student Edition | Interop DLLs 34.4.1.1011 from `api\redist` |
-| .NET SDK (add-in build) | 10.0.404 | Pinned as `DOTNET_SDK_VERSION`. Latest SDK in the official .NET 10 release list on 2026-11-22 |
+| .NET SDK (add-in and portal build) | 10.0.404 (runtime 10.0.15) | Pinned as `DOTNET_SDK_VERSION` and in `portal/global.json`. Latest .NET 10 SDK and runtime in the official release list on 2026-11-22 (10.0.15 is a security release). .NET 11 is out; the portal stays on .NET 10 as decided |
+| Portal NuGet packages | Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, EFCore.NamingConventions 10.0.1, Microsoft.EntityFrameworkCore.Design 10.0.15, Microsoft.AspNetCore.OpenApi 10.0.15, JsonSchema.Net 9.7.0 | Newest 10.x on NuGet 2026-11-22 |
+| Portal test packages | xunit.v3 4.0.3 (Microsoft Testing Platform runner, set in `portal/global.json`), Microsoft.AspNetCore.TestHost 10.0.15, dotnet-ef 10.0.15 (local tool) | Newest 10.x and xunit.v3 on NuGet 2026-11-22 |
 | .NET Framework target | 4.8 (x64), runs on CLR 4.0.30319 | PC has 4.8.1. Reference assemblies from NuGet `Microsoft.NETFramework.ReferenceAssemblies` 1.0.3 |
 | Gitea | 28.4.0 | Installed in G3. Latest stable on dl.gitea.com and GitHub on 2026-11-22. SHA256 `0b60b8ef...a237` and GPG key `7C9E6815...EC1592E2` pinned in config |
 | PostgreSQL | 17.12 | Debian 13 package `postgresql-17` 17.12-0+deb13u1, gets Debian security updates |
@@ -79,15 +99,16 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Proxmox VE on hera | pve-manager 9.2.21, kernel 7.0.14 | Read only check |
 
 ## Ports and URLs
-SSH, Gitea and the port 80 placeholder are live. The portal and update feed come in G5 and G9.
+SSH, Gitea and the portal API are live. The web app and update feed come in G6 and G9.
 
 | What | Where |
 |---|---|
 | SSH to the container | 10.10.10.11:22 |
 | Gitea (through Caddy), live | http://10.10.10.11:3000/ (log in as `pdm-admin`) |
 | Gitea itself, live | 127.0.0.1:3001 in the container |
-| Portal web and API (through Caddy) | http://10.10.10.11/ and /api (answers 503 until G5) |
-| Portal API itself | 127.0.0.1:5080 in the container |
+| Portal API (through Caddy), live | http://10.10.10.11/api (spec /api/openapi.json, health /api/health) |
+| Portal web app | http://10.10.10.11/ (answers 503 until G6) |
+| Portal API itself, live | 127.0.0.1:5080 in the container |
 | Add-in update feed | http://10.10.10.11/updates/ |
 | PostgreSQL, live | 127.0.0.1:5432 in the container |
 
@@ -105,7 +126,7 @@ SSH, Gitea and the port 80 placeholder are live. The portal and update feed come
 - [x] G2 Debian 13 container on hera
 - [x] G3 Gitea, PostgreSQL, Caddy and lock enforcement
 - [x] G4 Seed the vault repo
-- [ ] G5 Portal API
+- [x] G5 Portal API
 - [ ] G6 Portal web app
 - [ ] G7 Add-in core: setup, Get latest, Check out, Check in
 - [ ] G8 Add-in PDM features
@@ -117,7 +138,10 @@ SSH, Gitea and the port 80 placeholder are live. The portal and update feed come
 - [ ] G14 Final review
 
 ## Notes for the next prompts
-- G5: finish the released check in `server/hooks/pre-receive` (`PORTAL_HOOK_URL`, `HOOK_SHARED_SECRET`), then rerun `install-hook.sh vault`. Webhooks may only go to 127.0.0.1:5080; change `WEBHOOK_ALLOWED_HOSTS` if the portal port changes. The LFS locks list is only on the LFS endpoint (`/<owner>/<repo>.git/info/lfs/locks`), not in `/api/v1`.
+- Webhooks may only go to 127.0.0.1:5080; change `WEBHOOK_ALLOWED_HOSTS` if the portal port changes. The LFS locks list is only on the LFS endpoint (`/<owner>/<repo>.git/info/lfs/locks`), not in `/api/v1`.
+- G6: sign in with `/api/auth/login?returnUrl=...`; send `X-Pdm-Csrf: 1` on every POST, PUT and DELETE; listen to `/api/events`. Endpoints are in `portal/api/README.md` and `/api/openapi.json`. Caddy sends everything except `/api/*` to a 503 page until the web app is served. User admin can use the `pdm-portal` token (it has `write:admin`).
+- G7: the add-in reads `/api/auth/config`, signs in with the public client "6147 PDM add-in" on `http://127.0.0.1:<port>/callback` with PKCE and scopes `read:user write:repository`, and sends the token as Bearer. Upload previews with `PUT /api/blobs/<oid>/preview.png` after the push. Call `POST /api/locks/refresh` after a lock so others see it at once.
+- G8: release is `POST /api/files/<id>/release {commit, comment}` after the check in (the `pdm-release` push option is not needed); then upload the shop package with `PUT /api/releases/<id>/shop/<name>`. Revise is `POST /api/files/<id>/revise {reason}`, then check in with `-o pdm-revise=<number>`.
 - G7: the add-in must set `lfs.<url>.locksverify=true` in each clone (git-lfs only warns without it).
 - G7: after the setup clone, run `git lfs post-checkout <40 zeros> HEAD 1` once. Without it a new clone's lockable files stay writable (git-lfs only fixes files that changed between two commits). Plain `git clone` on Luke's PC only got it right because of the global hooks folder `~/.githooks`. Also check that Undo check out and Roll back (`git restore`) leave files read-only.
 - G5 and G7: validate `.pdm/settings.json` and meta files with the schemas in `.pdm/schema/` (draft 2020-12, JsonSchema.Net), plus the cross checks listed in `docs/vault-format.md`.

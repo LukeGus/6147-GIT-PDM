@@ -198,15 +198,15 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 | Rename or move | Check out the file and its parents; rename through the SOLIDWORKS API; `git mv "<old meta>" "<new meta>"`; `git add -A -- "<old>" "<new>"`; check in together; `git lfs unlock --id <lock id>` for the old path |
 | Delete | Check out; `git rm -- "<p>" "<meta>"`; check in; `git lfs unlock --id <lock id>` |
 | Restore deleted | `git log --diff-filter=D --format=%H -1 -- "<p>"` gives `<c>`; `git restore --source=<c>^ -- "<p>" "<meta>"`; check in |
-| Release | Check in with `git push -o pdm-release=<rev> origin main`; the portal records it and creates the annotated tag `release/<number>/<rev>` through the Gitea API |
-| Revise | Portal call, then the next check in uses `git push -o pdm-revise=<number> origin main` |
+| Release | Check in, then `POST /api/files/<id>/release` with a comment; the portal records it and creates the annotated tag `release/<number>/<rev>` through the Gitea API |
+| Revise | `POST /api/files/<id>/revise` with a reason, then the next check in uses `git push -o pdm-revise=<number> origin main` |
 | Who has what | `git lfs locks --json`, or the portal's mirror of Gitea's LFS locks |
 | Free disk space | `git lfs prune` (on a schedule) |
 | Server side check | pre-receive hook (`hooks/pre-receive.d/pdm`) reads old and new refs from stdin, lists the paths each new commit changes with `git diff-tree`, checks locks (Gitea LFS locks endpoint `/<owner>/<repo>.git/info/lfs/locks`), released files (portal) and `Archive/`. The pusher is `GITEA_PUSHER_NAME`; push options are in `GIT_PUSH_OPTION_*` |
 
 git-lfs only makes lockable files read-only when they change between two commits, so a new clone's first checkout leaves them writable. The `post-checkout` call in Setup fixes that once; after it, `git lfs pull`, Get latest, lock and unlock keep them right (G4, `vault-seed/test-vault.sh`).
 
-Push options reach the hook (confirmed in G3 with `pdm-archive`). The Gitea API calls for releases and tags are confirmed in G5.
+Push options reach the hook (confirmed in G3 with `pdm-archive`). Annotated tags through `POST /repos/{owner}/{repo}/tags` with a message, and force unlock through the LFS locks endpoint as a site admin, are confirmed in G5.
 
 ## 12. Later (not in G0 to G14)
 

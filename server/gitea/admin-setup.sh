@@ -155,7 +155,7 @@ else
     pdm_log "Saved GITEA_BOT_TOKEN. Copy it to your password manager."
 fi
 
-pdm_log "Installing the server hook in $GITEA_ORG/$VAULT_REPO"
-bash "$PDM_ROOT/server/hooks/install-hook.sh" "$VAULT_REPO"
+# Portal service account, OAuth apps, webhooks and the server hook (it needs the portal's hook secret).
+bash "$PDM_ROOT/portal/api/gitea-setup.sh"
 
 pdm_log "Done. Gitea: $GITEA_URL  Admin user: $GITEA_ADMIN_USER (password: GITEA_ADMIN_PASSWORD in the secrets file)"

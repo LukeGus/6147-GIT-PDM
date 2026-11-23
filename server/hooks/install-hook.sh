@@ -38,7 +38,8 @@ fi
 conf="$GITEA_CONFIG_DIR/pdm-hook.env"
 tmp="$(mktemp)"
 printf '%s\n' "GITEA_LOCAL_URL=http://127.0.0.1:$GITEA_INTERNAL_PORT/" "BOT_USER=$GITEA_BOT_USER" \
-    "BOT_TOKEN=$GITEA_BOT_TOKEN" "ARCHIVE_DIR=$ARCHIVE_DIR" "ADMIN_USER=$GITEA_ADMIN_USER"     "PORTAL_HOOK_URL=http://127.0.0.1:$PORTAL_INTERNAL_PORT/api/hooks/check" "HOOK_SECRET=$HOOK_SHARED_SECRET" > "$tmp"
+    "BOT_TOKEN=$GITEA_BOT_TOKEN" "ARCHIVE_DIR=$ARCHIVE_DIR" "ADMIN_USER=$GITEA_ADMIN_USER" \
+    "PORTAL_HOOK_URL=http://127.0.0.1:$PORTAL_INTERNAL_PORT/api/hooks/check" "HOOK_SECRET=$HOOK_SHARED_SECRET" > "$tmp"
 install -m 640 -o root -g "$GITEA_USER" "$tmp" "$conf"
 rm -f "$tmp"
 sed "s#/etc/gitea/pdm-hook.env#$conf#" pre-receive > hook

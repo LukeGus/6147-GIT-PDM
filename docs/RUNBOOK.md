@@ -61,7 +61,7 @@ All scripts run from your PC in Git Bash, read `config/hera.env`, and are safe t
    bash server/gitea/admin-setup.sh
    ```
    Saves `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `GITEA_BOT_TOKEN` and the test user passwords in the secrets file. Copy new values to your password manager.
-3. Check everything (takes about 3 minutes, uploads a 50 MB test file):
+3. Check everything (takes about 4 minutes, uploads a 50 MB test file):
    ```
    bash scripts/test-server.sh
    ```
@@ -76,7 +76,7 @@ Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` in the container. C
 - Gitea's admin task "Resynchronize git hooks" can remove it. Run the line above again after using that task.
 - Lock test only: `bash server/hooks/test-locks.sh --hook` (with the hook) or `--no-hook` (without). It remakes the `pdm-lock-test` repo and never touches the vault.
 - Changes in `Archive/` are refused for everyone. To change Archive on purpose, push as `pdm-admin` with `git push -o pdm-archive`.
-- Break someone's lock by hand (until the portal does it): in Gitea open the repo, Settings, LFS, Locks, and remove it. Or as an admin: `git lfs unlock --force --id <lock id>`. Ask the person first if you can.
+- Break someone's lock: use the portal (see Portal API below). By hand: in Gitea open the repo, Settings, LFS, Locks, and remove it, or as an admin `git lfs unlock --force --id <lock id>`. Ask the person first if you can.
 
 ### Passwords and tokens
 - New admin password: put the new value on the `GITEA_ADMIN_PASSWORD` line in the secrets file, then run `admin-setup.sh`.
@@ -111,7 +111,44 @@ To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace 
 To change settings or `.gitattributes` once the vault is in use, change the file in the vault with a normal check in, and change `vault-seed/content` the same way so a rebuild matches.
 
 ### Logs
-- `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main` (in the container, with sudo).
+- `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main`, `journalctl -u pdm-portal` (in the container, with sudo).
+
+## Portal API
+All scripts run from your PC in Git Bash and are safe to run again. On a new server the order is: `run-setup.sh`, `admin-setup.sh`, `run-deploy.sh`, then `push-seed.sh`. The server hook asks the portal about released files, so check-ins stop until the portal is up.
+
+1. Gitea side (service account `pdm-portal`, its token, the OAuth2 apps "6147 Portal" and "6147 PDM add-in", the push webhooks, the hook settings). `admin-setup.sh` runs it too:
+   ```
+   bash portal/api/gitea-setup.sh
+   ```
+   Saves `PORTAL_GITEA_TOKEN`, `PORTAL_OAUTH_CLIENT_SECRET`, `WEBHOOK_SECRET` and `HOOK_SHARED_SECRET`. Copy new values to your password manager. It only changes an OAuth app (and its secret) if the app's settings differ or the secret is missing from the secrets file; then run step 2 again.
+2. Build and install (needs the .NET SDK from `scripts\Install-DotnetSdk.ps1`):
+   ```
+   bash portal/run-deploy.sh
+   ```
+   Publishes a self-contained Linux build, sends it to `/opt/pdm-portal/releases/<time>-<commit>`, writes `/etc/pdm-portal/portal.env` and `pdm-portal.service`, updates the database, switches `current`, restarts and waits for `/api/health`. Keeps the newest 3 releases. To go back, point `/opt/pdm-portal/current` at an older release and `systemctl restart pdm-portal` (only safe if no database change came in between).
+3. Check: `bash scripts/test-server.sh` (it also signs in like a browser and like the add-in, and does a live check-in on `pdm-portal-test`).
+
+Data lives in `/var/lib/pdm-portal` (mirror repos, previews, shop files, sign in keys) and the `portal` database.
+
+### Tests
+```
+bash portal/api.Tests/run-tests.sh          all tests, about 4 minutes
+bash portal/api.Tests/run-tests.sh --unit   unit tests only, no server needed
+```
+The integration tests remake `frc6147/pdm-portal-test` and the teams `PortalTestTeam` (pdm-test-a) and `PortalTestAdmins` (pdm-test-b), make short lived `read:user` tokens for the test users, open an SSH tunnel to PostgreSQL and use the `portal_test` database. They never touch the vault or the `portal` database.
+
+### Everyday admin
+- Break a lock: in the API `POST /api/locks/{id}/break` as an admin (the web app gets a button in G6). It is written to the activity feed.
+- The index looks wrong, or after restoring the database: `bash portal/reindex.sh`. It stops the portal, reads every commit again, and starts it. Releases, part numbers, uploads and activity stay. A file that was in "being revised" with no check in since comes back as Revising only if its release row has the revise recorded (it always does for revises made through the API).
+- Run the indexer now: `POST /api/index/run?repo=vault` as an admin. Normally the webhook does it within a second, with a full check every 5 minutes.
+- Unused part numbers go back after `reserveDays` (in `.pdm/settings.json`, now 7), checked every hour.
+- Upload limits: `PORTAL_MAX_PREVIEW_MB` and `PORTAL_MAX_SHOP_FILE_MB` in config, then `run-setup.sh` (Caddy) and `run-deploy.sh`.
+- The live check in `test-server.sh` leaves releases for `pdm-portal-test` in the portal database. They are harmless.
+
+### Secrets
+- New portal token: empty `PORTAL_GITEA_TOKEN`, run `gitea-setup.sh`, then `run-deploy.sh`.
+- New webhook or hook secret: empty `WEBHOOK_SECRET` or `HOOK_SHARED_SECRET`, run `gitea-setup.sh`, then `run-deploy.sh`.
+- New OAuth secret: empty `PORTAL_OAUTH_CLIENT_SECRET`, run `gitea-setup.sh`, then `run-deploy.sh`. Everyone signed in to the web app stays signed in.
 
 ## Add-in build tools (Windows, no admin)
 Install the pinned .NET SDK for your user (safe to run again):
