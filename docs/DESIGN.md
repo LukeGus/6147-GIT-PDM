@@ -28,7 +28,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 | Container | CT 104 `pdm-git` on hera: Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on `local` (300 GB later), vmbr1 at 10.10.10.11/24, gateway 10.10.10.1, starts on boot. nftables drops all inbound except 22, 80 and 3000 from 10.10.10.0/24. Unattended security updates. | One small box is easy to rebuild from scripts. Unprivileged is safer. Tailscale traffic arrives NATed from hera, so the subnet rule covers it. |
 | Gitea | Pinned version (`GITEA_VERSION`). Org `frc6147`, repo `vault`, teams Team and Admins. LFS and LFS locks on. No open registration, no anonymous access. `main` is protected: no force push, no deletion. | Free, light, has LFS locks, an OAuth2 provider and a good API. |
 | PostgreSQL | Debian package, local only. Databases `gitea` and `portal`, each with its own user. | One database server for both, already in Debian. |
-| Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else, Released files, or anything in `Archive`. Asks the portal for the released check. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
+| Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else, Released files, or anything in `Archive`. Reads locks with the read only `pdm-bot` account and asks the portal for the released check. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
 | Portal API | ASP.NET Core on .NET 10, EF Core, PostgreSQL. Hands out part numbers, indexes each push (Gitea webhook) from the meta files, stores previews and shop files by LFS oid, tracks release state, mirrors locks, sends live events (Server-Sent Events). | Gitea does not know about part numbers, properties, BOMs or releases. |
 | Portal web | React, Vite, TypeScript, three.js. Search, file pages (data card, history, where used, BOM, downloads), 3D viewer, Shop, Who has what, Activity, Admin. | One place for the whole team, including people without SOLIDWORKS open. |
 | Caddy | Port 3000 to Gitea (127.0.0.1:3001). Port 80 to the portal web app, `/api` to the API (127.0.0.1:5080), `/updates` for the add-in update feed. Large bodies and long timeouts for LFS. HTTP for now, TLS with internet access. | One front door. Gitea and the API only listen on localhost. |
@@ -133,7 +133,7 @@ Three layers:
 2. In the add-in: check in only includes files you hold the lock for, plus new files.
 3. On the server: the pre-receive hook refuses a push that changes a file locked by someone else, a Released file (unless the push carries the revise option from the person who revised it), or anything under `Archive/`. Messages are plain, for example "Bracket.SLDPRT is checked out by Alex. Ask Alex to check it in first."
 
-Why the hook: the Git LFS lock spec leaves enforcement to the server, and the docs do not say Gitea blocks such pushes. G3 tests this. The hook makes it certain, even for someone using plain Git.
+Why the hook: the Git LFS lock spec leaves enforcement to the server. G3 tested it (`docs/notes/lock-test.md`): Gitea alone accepts a push that changes a file someone else has locked, and git-lfs on the PC only warns unless `locksverify` is on. With the hook every such push is refused, even from plain Git. Only the admin account may change `Archive/`, with the push option `pdm-archive`.
 
 ## 8. Permissions
 
@@ -181,7 +181,7 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 
 | PDM action | Git and LFS commands |
 |---|---|
-| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "00 Templates,01 Library,2027 Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs pull` |
+| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "00 Templates,01 Library,2027 Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs pull` |
 | Pick folders | `git config lfs.fetchinclude "<folders>"`; `git lfs pull`. Files outside stay as small pointer files, shown as "not downloaded". |
 | Download one file on demand | `git lfs pull --include "<p>"` |
 | Get latest | `git fetch origin`; `git merge --ff-only origin/main` when nothing is waiting to check in, else `git rebase origin/main`; `git lfs pull` |
@@ -201,9 +201,9 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 | Revise | Portal call, then the next check in uses `git push -o pdm-revise=<number> origin main` |
 | Who has what | `git lfs locks --json`, or the portal's mirror of Gitea's LFS locks |
 | Free disk space | `git lfs prune` (on a schedule) |
-| Server side check | pre-receive hook reads old and new refs from stdin, lists changed paths with `git diff --name-only <old> <new>`, checks locks (Gitea LFS locks), released files (portal) and `Archive/`, reads push options from `GIT_PUSH_OPTION_*` |
+| Server side check | pre-receive hook (`hooks/pre-receive.d/pdm`) reads old and new refs from stdin, lists the paths each new commit changes with `git diff-tree`, checks locks (Gitea LFS locks endpoint `/<owner>/<repo>.git/info/lfs/locks`), released files (portal) and `Archive/`. The pusher is `GITEA_PUSHER_NAME`; push options are in `GIT_PUSH_OPTION_*` |
 
-Push option names and the Gitea API calls are confirmed in G3 and G5 against the Gitea docs.
+Push options reach the hook (confirmed in G3 with `pdm-archive`). The Gitea API calls for releases and tags are confirmed in G5.
 
 ## 12. Later (not in G0 to G14)
 

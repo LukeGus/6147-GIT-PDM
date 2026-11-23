@@ -48,6 +48,50 @@ If you get locked out of SSH, go through hera: `ssh root@100.114.44.76`, then `p
 
 Start over from nothing (deletes everything in the CT, ask first): on hera `pct stop 104 && pct destroy 104`, then steps 1 to 3.
 
+## Git server (Gitea, PostgreSQL, Caddy)
+All scripts run from your PC in Git Bash, read `config/hera.env`, and are safe to run again. Run them in this order on a new container (after the three container steps above).
+
+1. Install or update PostgreSQL, Gitea and Caddy:
+   ```
+   bash server/gitea/run-setup.sh
+   ```
+   Makes any missing database passwords and Gitea keys in the secrets file, checks the Gitea download (SHA256 and GPG signature), writes the config files from the templates in `server/gitea/`, and only restarts what changed.
+2. Accounts, org, teams, the vault repo, branch protection, tokens and the server hook:
+   ```
+   bash server/gitea/admin-setup.sh
+   ```
+   Saves `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `GITEA_BOT_TOKEN` and the test user passwords in the secrets file. Copy new values to your password manager.
+3. Check everything (takes about 2 minutes, uploads a 50 MB test file):
+   ```
+   bash scripts/test-server.sh
+   ```
+   Ends with "All checks passed".
+
+Log in to Gitea: http://10.10.10.11:3000/ as `pdm-admin` with `GITEA_ADMIN_PASSWORD`.
+
+Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` in the container. Change the template in `server/gitea/` (or a value in config), then run step 1 again.
+
+### The server hook
+- Install or update it in a repo: `bash server/hooks/install-hook.sh vault`. `admin-setup.sh` does this for the vault.
+- Gitea's admin task "Resynchronize git hooks" can remove it. Run the line above again after using that task.
+- Lock test only: `bash server/hooks/test-locks.sh --hook` (with the hook) or `--no-hook` (without). It remakes the `pdm-lock-test` repo and never touches the vault.
+- Changes in `Archive/` are refused for everyone. To change Archive on purpose, push as `pdm-admin` with `git push -o pdm-archive`.
+- Break someone's lock by hand (until the portal does it): in Gitea open the repo, Settings, LFS, Locks, and remove it. Or as an admin: `git lfs unlock --force --id <lock id>`. Ask the person first if you can.
+
+### Passwords and tokens
+- New admin password: put the new value on the `GITEA_ADMIN_PASSWORD` line in the secrets file, then run `admin-setup.sh`.
+- New admin or bot token: empty the `GITEA_ADMIN_TOKEN` or `GITEA_BOT_TOKEN` line, then run `admin-setup.sh`. It makes a new token, removes old `pdm-setup-*` admin tokens, and reinstalls the hook with the new bot token.
+- Database passwords: change `GITEA_DB_PASSWORD` or `PORTAL_DB_PASSWORD`, then run `run-setup.sh` (it updates PostgreSQL and app.ini together).
+- Never change `GITEA_SECRET_KEY` once Gitea has data. Gitea uses it to encrypt things like 2FA secrets.
+
+### Upgrades
+- Gitea: read the release notes, then set `GITEA_VERSION` and `GITEA_SHA256` (from `https://dl.gitea.com/gitea/<version>/gitea-<version>-linux-amd64.xz.sha256`) in both config files. Run `run-setup.sh`, then `test-server.sh`. The old binary stays as `/usr/local/bin/gitea-<old version>`; to go back, put the old values back and run `run-setup.sh`. Gitea may change its database on upgrade, so going back is only safe right after.
+- Caddy: set `CADDY_VERSION`, run `run-setup.sh`. It is held so automatic updates never change it.
+- PostgreSQL: gets Debian security updates by itself. A new major version is a bigger job; ask first.
+
+### Logs
+- `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main` (in the container, with sudo).
+
 ## Add-in build tools (Windows, no admin)
 Install the pinned .NET SDK for your user (safe to run again):
 ```
