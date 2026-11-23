@@ -18,6 +18,8 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
     public DbSet<StoredBlob> Blobs => Set<StoredBlob>();
     public DbSet<Activity> Activities => Set<Activity>();
     public DbSet<IndexState> IndexStates => Set<IndexState>();
+    public DbSet<ShopMark> ShopMarks => Set<ShopMark>();
+    public DbSet<ClientSeen> Clients => Set<ClientSeen>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -96,6 +98,12 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
         b.Entity<StoredBlob>(e => e.ToTable("blobs").HasKey(x => new { x.Oid, x.Name }));
         b.Entity<Activity>(e => e.ToTable("activity").HasIndex(x => x.Time));
         b.Entity<IndexState>(e => e.ToTable("index_state").HasKey(x => x.Repo));
+        b.Entity<ShopMark>(e =>
+        {
+            e.ToTable("shop_marks").HasKey(x => x.ReleaseId);
+            e.HasOne<Release>().WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ClientSeen>(e => e.ToTable("clients_seen").HasKey(x => new { x.User, x.Client }));
     }
 }
 

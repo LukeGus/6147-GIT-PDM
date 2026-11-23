@@ -30,6 +30,24 @@ public sealed class Indexer(
         return g;
     }
 
+    private readonly Dictionary<string, (string Head, List<string> Folders)> _folders = new();
+
+    // Every folder on the branch head of the mirror, except .pdm. Cached until the head moves.
+    public async Task<List<string>> Folders(string repo, CancellationToken ct)
+    {
+        if (!Directory.Exists(MirrorDir(repo))) return new();
+        var git = GitFor(repo);
+        var head = await git.ResolveRef($"refs/heads/{_o.Branch}", ct);
+        if (head == null) return new();
+        lock (_folders)
+            if (_folders.TryGetValue(repo, out var c) && c.Head == head) return c.Folders;
+        var text = await git.Run(ct, "ls-tree", "-r", "-d", "-z", "--name-only", head);
+        var list = text.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => p != ".pdm" && !p.StartsWith(".pdm/", StringComparison.Ordinal)).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        lock (_folders) _folders[repo] = (head, list);
+        return list;
+    }
+
     public async Task<List<IndexResult>> RunAll(CancellationToken ct)
     {
         var results = new List<IndexResult>();
@@ -336,7 +354,7 @@ public sealed class Indexer(
 
         var first = c.Message.Split('\n')[0];
         ActivityLog.Add(db, "push", c.Author, repo,
-            changedFiles == 0 ? $"{c.Author} checked in: {first}" : $"{c.Author} checked in {changedFiles} file(s): {first}",
+            changedFiles == 0 ? $"{c.Author} checked in: {first}" : $"{c.Author} checked in {changedFiles} {(changedFiles == 1 ? "file" : "files")}: {first}",
             commit: c.Sha);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

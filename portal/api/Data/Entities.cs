@@ -193,3 +193,21 @@ public sealed class IndexState
     public DateTimeOffset? LastRunAt { get; set; }
     public string? LastError { get; set; }
 }
+
+// "Made it" mark on the Shop page, one per release.
+public sealed class ShopMark
+{
+    public long ReleaseId { get; set; }
+    public bool Made { get; set; }
+    public string By { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+}
+
+// Which add-in version each person used last, from the X-Pdm-Client header.
+public sealed class ClientSeen
+{
+    public string User { get; set; } = "";
+    public string Client { get; set; } = "";
+    public string Version { get; set; } = "";
+    public DateTimeOffset LastSeen { get; set; }
+}

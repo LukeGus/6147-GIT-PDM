@@ -23,9 +23,18 @@ The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs in t
 | Activity, deleted files | `GET /api/activity?before=&limit=`, `GET /api/deleted` |
 | Live events | `GET /api/events` (Server-Sent Events: `lock`, `push`, `release`, `revise`, `number`, `ping`) |
 | Indexer | `GET /api/index/status`, `POST /api/index/run` (admins) |
+| Folders (G6) | `GET /api/tree?path=` (folders from Git, files with state and who has them checked out) |
+| Newest releases (G6) | `GET /api/releases?limit=` |
+| Shop (G6) | `GET /api/shop` (released parts by Process, with shop files and made marks), `PUT /api/shop/{releaseId}/made {made}` |
+| Download a version (G6) | `GET /api/files/{id}/versions/{versionId}/download` (streamed from Gitea, old versions get the short commit in the name) |
+| Admin (G6, admins) | `GET /api/repos`, `GET` and `POST /api/admin/users`, `POST /api/admin/users/{login}/disable`, `/enable`, `/reset-password`, `GET` and `PUT /api/admin/settings`, `GET /api/admin/storage`, `GET /api/admin/clients` |
 | For Gitea and the hook | `POST /api/hooks/gitea` (webhook, signed), `GET` or `POST /api/hooks/check` (hook secret) |
 
 Most list endpoints take `?repo=`; the default is the vault.
+
+The add-in should send `X-Pdm-Client: addin/<version>` on every request. The portal remembers the newest version per person (at most every 10 minutes) for Admin, Add-in versions.
+
+Turning an account off in the portal blocks it at once, also an open web session. Accounts turned off in Gitea itself lose portal access within 5 minutes.
 
 ## How it works
 - `Indexing/`: a mirror clone per repo in `/var/lib/pdm-portal/repos`, fetched as `pdm-portal`. Each new commit is read with `git diff-tree` and `git cat-file`; `.pdm/meta/*.json` gives number, properties and references, LFS pointers give the oid. If the history was rewritten, the repo is indexed again from the start.

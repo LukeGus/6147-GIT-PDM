@@ -122,6 +122,7 @@ public static class Api
         }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Locks");
 
         MapStorage(api);
+        WebApi.Map(api);
 
         api.MapGet("/activity", (string? repo, long? before, int? limit, QueryService qs, CancellationToken ct) =>
             qs.Activity(repo, before, limit ?? 50, ct)).WithTags("Activity");

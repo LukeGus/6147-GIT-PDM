@@ -36,6 +36,17 @@ public sealed record DeletedDto(long FileId, string Repo, string Path, string? N
 
 public sealed record SearchHit(FileSummary File, float Rank);
 
+public sealed record TreeFolder(string Name, string Path, int Files);
+public sealed record TreeFile(FileSummary File, string? CheckedOutBy, DateTimeOffset? CheckedOutAt);
+public sealed record TreeDto(string Path, List<TreeFolder> Folders, List<TreeFile> Files);
+
+public sealed record RecentRelease(ReleaseDto Release, long? FileId, string Name, string? Description, string Kind, bool Current);
+
+public sealed record ShopItem(long ReleaseId, long? FileId, string Number, string Name, string? Description, string Revision,
+    string? Material, string ReleasedBy, DateTimeOffset ReleasedAt, string Comment, List<ShopFileDto> Files,
+    bool Made, string? MadeBy, DateTimeOffset? MadeAt);
+public sealed record ShopGroup(string Process, List<ShopItem> Items);
+
 public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
 {
     private readonly PortalOptions _o = options.Value;
@@ -139,7 +150,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
         return (f.Repo, c.Seq);
     }
 
-    private static string? Prop(FileVersion v, string name, string? configuration)
+    public static string? Prop(FileVersion v, string name, string? configuration)
     {
         if (v.Meta == null) return null;
         var root = v.Meta.RootElement;
@@ -227,5 +238,94 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
         var q = db.Activities.AsNoTracking().Where(a => a.Repo == repo);
         if (before != null) q = q.Where(a => a.Id < before);
         return await q.OrderByDescending(a => a.Id).Take(limit).ToListAsync(ct);
+    }
+
+    // One folder level. Folders come from Git (so empty vault folders show) and from indexed files.
+    public async Task<TreeDto> Tree(string? repo, string? path, Indexer indexer, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var dir = (path ?? "").Replace('\\', '/').Trim('/');
+        var prefix = dir.Length == 0 ? "" : dir + "/";
+        var files = await db.Files.AsNoTracking().Where(f => f.Repo == repo && !f.Deleted).ToListAsync(ct);
+        var folders = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in await indexer.Folders(repo, ct))
+            if (f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && f.Length > prefix.Length && !f[prefix.Length..].Contains('/'))
+                folders[f] = 0;
+        foreach (var f in files)
+        {
+            if (!f.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            var rest = f.Path[prefix.Length..];
+            var slash = rest.IndexOf('/');
+            if (slash < 0) continue;
+            var sub = prefix + rest[..slash];
+            folders[sub] = folders.GetValueOrDefault(sub) + 1;
+        }
+        var locks = await Locks(repo, ct);
+        var here = files.Where(f => f.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !f.Path[prefix.Length..].Contains('/'))
+            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(f =>
+            {
+                var l = locks.FirstOrDefault(x => x.Path.Equals(f.Path, StringComparison.OrdinalIgnoreCase));
+                return new TreeFile(Summary(f), l?.Owner, l?.LockedAt);
+            }).ToList();
+        if (dir.Length > 0 && folders.Count == 0 && here.Count == 0 && !(await indexer.Folders(repo, ct)).Contains(dir, StringComparer.OrdinalIgnoreCase))
+            throw new PortalProblem(404, "That folder is not in the vault.");
+        return new TreeDto(dir,
+            folders.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(k => new TreeFolder(VaultPaths.FileName(k.Key), k.Key, k.Value)).ToList(),
+            here);
+    }
+
+    public async Task<List<RecentRelease>> RecentReleases(string? repo, int limit, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        limit = Math.Clamp(limit, 1, 100);
+        var rows = await db.Releases.AsNoTracking().Include(r => r.ShopFiles).Include(r => r.File)
+            .Where(r => r.Repo == repo).OrderByDescending(r => r.ReleasedAt).Take(limit).ToListAsync(ct);
+        return rows.Select(r => new RecentRelease(ToDto(r), r.FileId, r.File?.Name ?? VaultPaths.FileName(r.Path), r.File?.Description,
+            r.File?.Kind ?? VaultPaths.KindFromPath(r.Path), r.RevisedAt == null && r.File?.State == FileState.Released)).ToList();
+    }
+
+    public async Task<List<ShopGroup>> Shop(string? repo, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var rels = await db.Releases.AsNoTracking().Include(r => r.ShopFiles).Include(r => r.File)
+            .Where(r => r.Repo == repo && r.RevisedAt == null && r.File != null && !r.File.Deleted && r.File.Kind == "part")
+            .ToListAsync(ct);
+        var versionIds = rels.Select(r => r.File!.LatestVersionId).Where(x => x != null).ToList();
+        var versions = await db.Versions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
+        var ids = rels.Select(r => r.Id).ToList();
+        var marks = await db.ShopMarks.AsNoTracking().Where(m => ids.Contains(m.ReleaseId)).ToDictionaryAsync(m => m.ReleaseId, ct);
+        var order = await ProcessOrder(repo, ct);
+
+        var items = rels.Select(r =>
+        {
+            var v = r.File!.LatestVersionId is { } vid && versions.TryGetValue(vid, out var vv) ? vv : null;
+            var process = v == null ? null : Prop(v, "Process", null);
+            var material = v == null ? null : Prop(v, "Material", null);
+            marks.TryGetValue(r.Id, out var m);
+            var item = new ShopItem(r.Id, r.FileId, r.Number, r.File.Name, r.File.Description, r.Revision, material, r.ReleasedBy,
+                r.ReleasedAt, r.Comment, r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(),
+                m?.Made ?? false, m?.By, m?.At);
+            return (Process: string.IsNullOrWhiteSpace(process) ? NoProcess : process.Trim(), item);
+        }).ToList();
+
+        return items.GroupBy(x => x.Process, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key == NoProcess ? int.MaxValue : order.IndexOf(g.Key) is var i and >= 0 ? i : order.Count)
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ShopGroup(g.Key, g.Select(x => x.item).OrderBy(x => x.Made).ThenBy(x => x.Number).ToList()))
+            .ToList();
+    }
+
+    public const string NoProcess = "No process set";
+
+    private async Task<List<string>> ProcessOrder(string repo, CancellationToken ct)
+    {
+        var row = await db.Settings.AsNoTracking().Where(s => s.Repo == repo).OrderByDescending(s => s.Seq).FirstOrDefaultAsync(ct);
+        if (row == null) return new();
+        var root = row.Json.RootElement;
+        if (root.TryGetProperty("lists", out var lists) && lists.TryGetProperty("Process", out var p) && p.ValueKind == JsonValueKind.Array)
+            return p.EnumerateArray().Select(x => x.GetString() ?? "").ToList();
+        return new();
     }
 }

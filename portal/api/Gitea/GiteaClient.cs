@@ -4,11 +4,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
+using Pdm.Portal.Numbers;
 
 namespace Pdm.Portal.Gitea;
 
-public sealed record GiteaUser(long Id, string Login, string FullName, bool IsAdmin);
+public sealed record GiteaUser(long Id, string Login, string FullName, bool IsAdmin, bool Blocked = false);
 public sealed record GiteaLock(string Id, string Path, string Owner, DateTimeOffset LockedAt);
+public sealed record GiteaAccount(string Login, string FullName, bool IsAdmin, bool Active, bool ProhibitLogin, bool Restricted,
+    DateTimeOffset? LastLogin, DateTimeOffset? Created);
 
 public sealed class GiteaException(string message, HttpStatusCode? status = null) : Exception(message)
 {
@@ -74,7 +77,7 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         if (res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /users", ct);
         var u = await res.Content.ReadFromJsonAsync<UserDto>(Json, ct);
-        return u == null ? null : new GiteaUser(u.Id, u.Login, u.FullName ?? "", u.IsAdmin);
+        return u == null ? null : new GiteaUser(u.Id, u.Login, u.FullName ?? "", u.IsAdmin, u.ProhibitLogin || u.Active == false);
     }
 
     private async Task<long?> TeamId(string team, CancellationToken ct)
@@ -173,7 +176,136 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         return tok?.AccessToken ?? throw new GiteaException("Gitea gave no access token");
     }
 
-    private sealed record UserDto(long Id, string Login, string? FullName, bool IsAdmin);
+    // Streams one file at a commit. LFS files come back as their real content, not the pointer.
+    public async Task<HttpResponseMessage> Media(string repo, string path, string sha, CancellationToken ct)
+    {
+        var p = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+        var res = await http.SendAsync(Api(HttpMethod.Get, $"/repos/{_o.Org}/{repo}/media/{p}?ref={Uri.EscapeDataString(sha)}"),
+            HttpCompletionOption.ResponseHeadersRead, ct);
+        if (res.IsSuccessStatusCode) return res;
+        using (res) throw await Fail(res, "GET /media", ct);
+    }
+
+    public async Task<List<GiteaAccount>> AllUsers(CancellationToken ct)
+    {
+        var all = new List<GiteaAccount>();
+        for (var page = 1; page < 100; page++)
+        {
+            using var res = await http.SendAsync(Api(HttpMethod.Get, $"/admin/users?limit=50&page={page}"), ct);
+            if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /admin/users", ct);
+            var list = await res.Content.ReadFromJsonAsync<List<AccountDto>>(Json, ct) ?? new();
+            all.AddRange(list.Select(ToAccount));
+            if (list.Count < 50) break;
+        }
+        return all;
+    }
+
+    public async Task<GiteaAccount?> Account(string login, CancellationToken ct) =>
+        (await AllUsers(ct)).FirstOrDefault(u => u.Login.Equals(login, StringComparison.OrdinalIgnoreCase));
+
+    public async Task<List<string>> TeamMembers(string team, CancellationToken ct)
+    {
+        var id = await TeamId(team, ct) ?? throw new GiteaException($"Team {team} was not found");
+        var all = new List<string>();
+        for (var page = 1; page < 100; page++)
+        {
+            using var res = await http.SendAsync(Api(HttpMethod.Get, $"/teams/{id}/members?limit=50&page={page}"), ct);
+            if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /teams/members", ct);
+            var list = await res.Content.ReadFromJsonAsync<List<AccountDto>>(Json, ct) ?? new();
+            all.AddRange(list.Select(u => u.Login));
+            if (list.Count < 50) break;
+        }
+        return all;
+    }
+
+    public async Task SetTeamMember(string team, string login, bool member, CancellationToken ct)
+    {
+        var id = await TeamId(team, ct) ?? throw new GiteaException($"Team {team} was not found");
+        using var res = await http.SendAsync(Api(member ? HttpMethod.Put : HttpMethod.Delete,
+            $"/teams/{id}/members/{Uri.EscapeDataString(login)}"), ct);
+        if (!res.IsSuccessStatusCode && !(res.StatusCode == HttpStatusCode.NotFound && !member))
+            throw await Fail(res, "PUT /teams/members", ct);
+    }
+
+    // New local account. The person must pick their own password when they first sign in.
+    public async Task CreateUser(string login, string fullName, string email, string password, CancellationToken ct)
+    {
+        using var res = await http.SendAsync(Api(HttpMethod.Post, "/admin/users", new
+        {
+            username = login, login_name = login, source_id = 0, full_name = fullName, email, password,
+            must_change_password = true, send_notify = false, visibility = "private",
+        }), ct);
+        if (res.StatusCode is HttpStatusCode.UnprocessableEntity or HttpStatusCode.Conflict)
+        {
+            var text = await res.Content.ReadAsStringAsync(ct);
+            throw new PortalProblem(409, text.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+                ? "That user name is taken. Pick another one." : "Gitea did not accept that user name. Use letters, digits and dashes.");
+        }
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "POST /admin/users", ct);
+    }
+
+    // Gitea wants login_name and source_id on every edit of a local account.
+    public async Task EditUser(string login, Dictionary<string, object> changes, CancellationToken ct)
+    {
+        changes["login_name"] = login;
+        changes["source_id"] = 0;
+        using var res = await http.SendAsync(Api(HttpMethod.Patch, $"/admin/users/{Uri.EscapeDataString(login)}", changes), ct);
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "PATCH /admin/users", ct);
+    }
+
+    public async Task<long> RepoSizeKb(string repo, CancellationToken ct)
+    {
+        using var res = await http.SendAsync(Api(HttpMethod.Get, $"/repos/{_o.Org}/{repo}"), ct);
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /repos", ct);
+        return (await res.Content.ReadFromJsonAsync<RepoDto>(Json, ct))?.Size ?? 0;
+    }
+
+    // Text file at the branch head, with its blob sha. Null if missing.
+    public async Task<(string Sha, string Text)?> ReadText(string repo, string path, CancellationToken ct)
+    {
+        var p = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+        using var res = await http.SendAsync(Api(HttpMethod.Get, $"/repos/{_o.Org}/{repo}/contents/{p}?ref={Uri.EscapeDataString(_o.Branch)}"), ct);
+        if (res.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /contents", ct);
+        var c = await res.Content.ReadFromJsonAsync<ContentDto>(Json, ct) ?? throw new GiteaException("Gitea gave no content");
+        return (c.Sha, Encoding.UTF8.GetString(Convert.FromBase64String(c.Content ?? "")));
+    }
+
+    // One commit on the branch that creates or updates text files. Sha is the old blob for updates (null to create).
+    public async Task<string> CommitFiles(string repo, string message, string authorName, string authorEmail,
+        IEnumerable<(string Path, string Text, string? Sha)> files, CancellationToken ct)
+    {
+        var body = new
+        {
+            branch = _o.Branch,
+            message,
+            author = new { name = authorName, email = authorEmail },
+            files = files.Select(f => new Dictionary<string, object?>
+            {
+                ["operation"] = f.Sha == null ? "create" : "update",
+                ["path"] = f.Path,
+                ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(f.Text)),
+                ["sha"] = f.Sha,
+            }).ToList(),
+        };
+        using var res = await http.SendAsync(Api(HttpMethod.Post, $"/repos/{_o.Org}/{repo}/contents", body), ct);
+        if (res.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
+            throw new PortalProblem(409, "Someone else changed the settings at the same time. Reload the page and try again.");
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "POST /contents", ct);
+        var r = await res.Content.ReadFromJsonAsync<ChangeResult>(Json, ct);
+        return r?.Commit?.Sha ?? "";
+    }
+
+    private static GiteaAccount ToAccount(AccountDto u) =>
+        new(u.Login, u.FullName ?? "", u.IsAdmin, u.Active, u.ProhibitLogin, u.Restricted, u.LastLogin, u.Created);
+
+    private sealed record AccountDto(long Id, string Login, string? FullName, bool IsAdmin, bool Active, bool ProhibitLogin,
+        bool Restricted, DateTimeOffset? LastLogin, DateTimeOffset? Created);
+    private sealed record RepoDto(long Size);
+    private sealed record ContentDto(string Sha, string? Content);
+    private sealed record CommitRef(string? Sha);
+    private sealed record ChangeResult(CommitRef? Commit);
+    private sealed record UserDto(long Id, string Login, string? FullName, bool IsAdmin, bool ProhibitLogin = false, bool? Active = null);
     private sealed record TeamDto(long Id, string Name);
     private sealed record LockOwner(string Name);
     private sealed record LockDto(string Id, string Path, DateTimeOffset LockedAt, LockOwner? Owner);

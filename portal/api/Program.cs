@@ -78,6 +78,7 @@ public static class PortalApp
         builder.Services.AddScoped<LockService>();
         builder.Services.AddScoped<WorkflowService>();
         builder.Services.AddScoped<QueryService>();
+        builder.Services.AddScoped<Pdm.Portal.Admin.AdminService>();
         if (o.BackgroundJobs)
         {
             builder.Services.AddHostedService<IndexWorker>();
@@ -136,6 +137,7 @@ public static class PortalApp
         }));
         app.UseAuthentication();
         app.UseMiddleware<CsrfMiddleware>();
+        app.UseMiddleware<ClientSeenMiddleware>();
         app.UseAuthorization();
         app.MapOpenApi("/api/openapi.json").AllowAnonymous();
         Api.Map(app);

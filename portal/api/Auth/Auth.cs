@@ -35,12 +35,20 @@ public sealed class Membership(IServiceScopeFactory scopes, IMemoryCache cache, 
         if (cache.TryGetValue(key, out Access? a) && a != null) return a;
         await using var scope = scopes.CreateAsyncScope();
         var gitea = scope.ServiceProvider.GetRequiredService<GiteaClient>();
+        if ((await gitea.GetUser(login, ct))?.Blocked != false)
+        {
+            a = new Access(false, false);
+            cache.Set(key, a, TimeSpan.FromMinutes(5));
+            return a;
+        }
         var admin = await gitea.IsTeamMember(options.Value.AdminsTeamName, login, ct);
         var team = admin || await gitea.IsTeamMember(options.Value.TeamName, login, ct);
         a = new Access(team, admin);
         cache.Set(key, a, TimeSpan.FromMinutes(5));
         return a;
     }
+
+    public void Forget(string login) => cache.Remove("access:" + login.ToLowerInvariant());
 }
 
 // Accepts a Gitea token (from the add-in's OAuth sign in) as "Authorization: Bearer ...".

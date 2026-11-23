@@ -1,0 +1,256 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Json.Schema;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Pdm.Portal.Auth;
+using Pdm.Portal.Data;
+using Pdm.Portal.Events;
+using Pdm.Portal.Gitea;
+using Pdm.Portal.Indexing;
+using Pdm.Portal.Numbers;
+
+namespace Pdm.Portal.Admin;
+
+public sealed record UserRow(string Login, string FullName, bool Team, bool Admin, bool Disabled, bool System,
+    DateTimeOffset? LastLogin, DateTimeOffset? Created);
+public sealed record NewUserRequest(string Login, string FullName, bool Admin);
+public sealed record TempPasswordDto(string Login, string Password);
+public sealed record SubsystemEdit(string Code, string Name, string? Folder);
+public sealed record SettingsDto(int Season, List<SubsystemEdit> Subsystems, string Commit);
+public sealed record SettingsRequest(int Season, List<SubsystemEdit> Subsystems);
+public sealed record StorageDto(long DiskTotal, long DiskFree, long PortalFiles, long VaultSizeOnServer, long CadVersionsSize,
+    int CadFiles, int Versions);
+public sealed record ClientDto(string User, string Client, string Version, DateTimeOffset LastSeen);
+
+public static partial class TempPassword
+{
+    // Short plain words, so a temporary password is easy to read out loud in the shop.
+    private static readonly string[] Words =
+    [
+        "blue", "red", "green", "gold", "gray", "black", "white", "pink", "teal", "lime",
+        "gear", "bolt", "nut", "shaft", "wheel", "belt", "chain", "motor", "drill", "lathe",
+        "mill", "file", "saw", "vise", "clamp", "rivet", "screw", "spring", "plate", "tube",
+        "arm", "claw", "hook", "lift", "drive", "robot", "field", "ramp", "ball", "cone",
+        "cube", "note", "ring", "bar", "pin", "cam", "hub", "axle", "frame", "panel",
+        "fast", "quick", "bright", "calm", "brave", "bold", "sharp", "smart", "steady", "lucky",
+        "north", "south", "east", "west", "river", "lake", "hill", "stone", "cloud", "storm",
+        "maple", "oak", "pine", "cedar", "birch", "fox", "hawk", "owl", "bear", "wolf",
+        "tiger", "otter", "eagle", "robin", "crane", "moose", "bison", "seal", "whale", "shark",
+        "apple", "lemon", "mango", "plum", "pear", "peach", "berry", "melon", "olive", "bean",
+    ];
+
+    public static string Make() =>
+        $"{Words[RandomNumberGenerator.GetInt32(Words.Length)]}-{Words[RandomNumberGenerator.GetInt32(Words.Length)]}-" +
+        $"{RandomNumberGenerator.GetInt32(10, 100)}";
+
+    public static bool LooksRight(string p) => Shape().IsMatch(p);
+
+    [GeneratedRegex("^[a-z]+-[a-z]+-[0-9]{2}$")]
+    private static partial Regex Shape();
+}
+
+public sealed partial class AdminService(
+    PortalDb db, GiteaClient gitea, Membership membership, Indexer indexer, EventHub hub, IOptions<PortalOptions> options)
+{
+    private readonly PortalOptions _o = options.Value;
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,38}$")]
+    private static partial Regex LoginRe();
+
+    [GeneratedRegex("^[A-Z]{2}$")]
+    private static partial Regex CodeRe();
+
+    public bool IsSystem(string login) =>
+        !string.IsNullOrEmpty(_o.SystemUserPrefix) && login.StartsWith(_o.SystemUserPrefix, StringComparison.OrdinalIgnoreCase);
+
+    public async Task<List<UserRow>> Users(CancellationToken ct)
+    {
+        var all = await gitea.AllUsers(ct);
+        var team = (await gitea.TeamMembers(_o.TeamName, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var admins = (await gitea.TeamMembers(_o.AdminsTeamName, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return all
+            .Where(u => team.Contains(u.Login) || admins.Contains(u.Login) || !IsSystem(u.Login))
+            .Select(u => new UserRow(u.Login, u.FullName, team.Contains(u.Login) || admins.Contains(u.Login), admins.Contains(u.Login),
+                u.ProhibitLogin || !u.Active, IsSystem(u.Login), Real(u.LastLogin), Real(u.Created)))
+            .OrderBy(u => u.System).ThenBy(u => u.Disabled).ThenBy(u => u.Login, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    // Gitea sends year 1 for "never".
+    private static DateTimeOffset? Real(DateTimeOffset? t) => t is { Year: > 2000 } ? t : null;
+
+    public async Task<TempPasswordDto> AddUser(string admin, NewUserRequest req, CancellationToken ct)
+    {
+        var login = (req.Login ?? "").Trim().ToLowerInvariant();
+        if (!LoginRe().IsMatch(login))
+            throw new PortalProblem(400, "User names are 2 to 39 lower case letters, digits or dashes, like alex-k.");
+        if (IsSystem(login)) throw new PortalProblem(400, $"Names that start with {_o.SystemUserPrefix} are kept for the system.");
+        var name = (req.FullName ?? "").Trim();
+        if (name.Length is 0 or > 80) throw new PortalProblem(400, "Type the person's name.");
+        var pw = TempPassword.Make();
+        await gitea.CreateUser(login, name, $"{login}@{_o.UserEmailDomain}", pw, ct);
+        await gitea.SetTeamMember(_o.TeamName, login, true, ct);
+        if (req.Admin) await gitea.SetTeamMember(_o.AdminsTeamName, login, true, ct);
+        membership.Forget(login);
+        Log(admin, "user.add", $"{admin} added {name} ({login}){(req.Admin ? " as an admin" : "")}");
+        await db.SaveChangesAsync(ct);
+        return new TempPasswordDto(login, pw);
+    }
+
+    private async Task<GiteaAccount> Person(string login, CancellationToken ct)
+    {
+        var u = await gitea.Account(login, ct) ?? throw new PortalProblem(404, "That person was not found.");
+        if (IsSystem(u.Login)) throw new PortalProblem(400, "System accounts are managed by the setup scripts, not here.");
+        return u;
+    }
+
+    public async Task SetDisabled(string admin, string login, bool disabled, CancellationToken ct)
+    {
+        var u = await Person(login, ct);
+        if (disabled && u.Login.Equals(admin, StringComparison.OrdinalIgnoreCase))
+            throw new PortalProblem(400, "You cannot turn off your own account.");
+        await gitea.EditUser(u.Login, new Dictionary<string, object> { ["prohibit_login"] = disabled, ["active"] = true }, ct);
+        membership.Forget(u.Login);
+        Log(admin, disabled ? "user.disable" : "user.enable",
+            disabled ? $"{admin} turned off the account of {u.Login}" : $"{admin} turned the account of {u.Login} back on");
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<TempPasswordDto> ResetPassword(string admin, string login, CancellationToken ct)
+    {
+        var u = await Person(login, ct);
+        var pw = TempPassword.Make();
+        await gitea.EditUser(u.Login, new Dictionary<string, object> { ["password"] = pw, ["must_change_password"] = true }, ct);
+        Log(admin, "user.reset", $"{admin} reset the password of {u.Login}");
+        await db.SaveChangesAsync(ct);
+        return new TempPasswordDto(u.Login, pw);
+    }
+
+    private void Log(string user, string type, string text) => ActivityLog.Add(db, type, user, _o.VaultRepo, text);
+
+    public async Task<SettingsDto> Settings(string? repo, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var file = await gitea.ReadText(repo, VaultPaths.SettingsPath, ct)
+            ?? throw new PortalProblem(404, "This vault has no settings file yet.");
+        var s = VaultSettings.Parse(JsonDocument.Parse(file.Text).RootElement);
+        return new SettingsDto(s.Season, s.Subsystems.Select(x => new SubsystemEdit(x.Code, x.Name, x.Folder)).ToList(), file.Sha);
+    }
+
+    public static string DefaultFolder(int season, string code, string name) => $"{season}/Robot/{code} {name}";
+
+    // Checks in a new settings.json, plus a README.txt for each new folder, as one change in the vault.
+    public async Task<SettingsDto> SaveSettings(string admin, string adminName, string? repo, SettingsRequest req, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var file = await gitea.ReadText(repo, VaultPaths.SettingsPath, ct)
+            ?? throw new PortalProblem(404, "This vault has no settings file yet.");
+        var root = JsonNode.Parse(file.Text)!.AsObject();
+        var old = VaultSettings.Parse(JsonDocument.Parse(file.Text).RootElement);
+
+        if (req.Season < 2000 || req.Season > 2099) throw new PortalProblem(400, "The season is a year like 2027.");
+        var subs = new List<Subsystem>();
+        foreach (var e in req.Subsystems ?? new())
+        {
+            var code = (e.Code ?? "").Trim().ToUpperInvariant();
+            var name = (e.Name ?? "").Trim();
+            if (!CodeRe().IsMatch(code)) throw new PortalProblem(400, $"Subsystem code \"{e.Code}\" must be 2 capital letters, like DT.");
+            if (name.Length is 0 or > 40) throw new PortalProblem(400, $"Give subsystem {code} a name of up to 40 letters.");
+            if (name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+                throw new PortalProblem(400, $"The name of {code} cannot have / \\ : * ? \" < > or |.");
+            if (subs.Any(s => s.Code == code)) throw new PortalProblem(400, $"Code {code} is used twice.");
+            var was = old.Subsystems.FirstOrDefault(s => s.Code == code);
+            var folder = string.IsNullOrWhiteSpace(e.Folder) ? was?.Folder ?? DefaultFolder(req.Season, code, name) : e.Folder.Trim().Trim('/');
+            if (req.Season != old.Season && folder.StartsWith(old.Season + "/", StringComparison.Ordinal))
+                folder = req.Season + folder[old.Season.ToString().Length..];
+            subs.Add(new Subsystem(code, name, folder));
+        }
+        if (subs.Count == 0) throw new PortalProblem(400, "Keep at least one subsystem.");
+
+        foreach (var gone in old.Subsystems.Where(o => subs.All(s => s.Code != o.Code)))
+        {
+            var inUse = await db.Reservations.AnyAsync(r => r.Subsystem == gone.Code && r.Season == old.Season, ct)
+                || await db.Files.AnyAsync(f => f.Repo == repo && !f.Deleted && f.Path.StartsWith(gone.Folder + "/"), ct);
+            if (inUse)
+                throw new PortalProblem(409, $"{gone.Code} {gone.Name} already has part numbers or files, so it cannot be removed.");
+        }
+
+        root["season"] = req.Season;
+        var arr = new JsonArray();
+        foreach (var s in subs) arr.Add(new JsonObject { ["code"] = s.Code, ["name"] = s.Name, ["folder"] = s.Folder });
+        root["subsystems"] = arr;
+        var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+
+        var schemaText = await gitea.ReadText(repo, ".pdm/schema/settings.schema.json", ct);
+        if (schemaText != null)
+        {
+            var schema = JsonSchema.FromText(schemaText.Value.Text, new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+            var r = schema.Evaluate(JsonDocument.Parse(text).RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+            if (!r.IsValid)
+            {
+                var first = r.Details?.Where(d => d.Errors is { Count: > 0 })
+                    .Select(d => $"{d.InstanceLocation}: {d.Errors!.Values.First()}").FirstOrDefault();
+                throw new PortalProblem(400, "The new settings do not pass the settings check" + (first == null ? "." : $" ({first})."));
+            }
+        }
+
+        if (text == file.Text) return await Settings(repo, ct);
+
+        var folders = (await indexer.Folders(repo, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changes = new List<(string Path, string Text, string? Sha)> { (VaultPaths.SettingsPath, text, file.Sha) };
+        var newFolders = subs.Select(s => (s.Folder, $"Parts and assemblies for the {s.Name} subsystem."))
+            .Concat(req.Season != old.Season
+                ? [($"{req.Season}/Field", $"The {req.Season} game field from FIRST."), ($"{req.Season}/Offseason", $"Offseason projects for {req.Season}.")]
+                : Array.Empty<(string, string)>());
+        foreach (var (folder, line) in newFolders)
+        {
+            if (folders.Contains(folder) || changes.Any(c => c.Path == folder + "/README.txt")) continue;
+            if (await gitea.ReadText(repo, folder + "/README.txt", ct) != null) continue;
+            changes.Add((folder + "/README.txt", line + "\n", null));
+        }
+
+        var what = Describe(old, req.Season, subs);
+        await gitea.CommitFiles(repo, what, string.IsNullOrWhiteSpace(adminName) ? admin : adminName,
+            $"{admin}@{_o.UserEmailDomain}", changes, ct);
+        // The check-in itself shows up in the activity feed when it is indexed.
+        hub.Publish(new PortalEvent("settings", repo, admin, VaultPaths.SettingsPath, null, what));
+        await indexer.Run(repo, false, ct);
+        return await Settings(repo, ct);
+    }
+
+    public static string Describe(VaultSettings old, int season, List<Subsystem> subs)
+    {
+        var parts = new List<string>();
+        if (season != old.Season) parts.Add($"season {old.Season} to {season}");
+        var added = subs.Where(s => old.Subsystems.All(o => o.Code != s.Code)).Select(s => $"{s.Code} {s.Name}").ToList();
+        var removed = old.Subsystems.Where(o => subs.All(s => s.Code != o.Code)).Select(s => $"{s.Code} {s.Name}").ToList();
+        var renamed = subs.Where(s => old.Subsystems.Any(o => o.Code == s.Code && o.Name != s.Name)).Select(s => $"{s.Code} {s.Name}").ToList();
+        if (added.Count > 0) parts.Add("add " + string.Join(", ", added));
+        if (removed.Count > 0) parts.Add("remove " + string.Join(", ", removed));
+        if (renamed.Count > 0) parts.Add("rename " + string.Join(", ", renamed));
+        return parts.Count == 0 ? "Change subsystem folders" : "Change settings: " + string.Join("; ", parts);
+    }
+
+    public async Task<StorageDto> Storage(CancellationToken ct)
+    {
+        var dir = string.IsNullOrEmpty(_o.DataDir) ? "/" : _o.DataDir;
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir)) ?? "/");
+        long portalFiles = 0;
+        var files = Path.Combine(dir, "files");
+        if (Directory.Exists(files))
+            portalFiles = new DirectoryInfo(files).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        var repo = _o.VaultRepo;
+        var vaultKb = await gitea.RepoSizeKb(repo, ct);
+        var oids = await db.Versions.Where(v => v.Repo == repo && v.LfsOid != null)
+            .GroupBy(v => v.LfsOid).Select(g => g.Max(v => v.LfsSize ?? 0)).ToListAsync(ct);
+        var cadFiles = await db.Files.CountAsync(f => f.Repo == repo && !f.Deleted, ct);
+        return new StorageDto(drive.TotalSize, drive.AvailableFreeSpace, portalFiles, vaultKb * 1024, oids.Sum(), cadFiles, oids.Count);
+    }
+
+    public async Task<List<ClientDto>> Clients(CancellationToken ct) =>
+        (await db.Clients.AsNoTracking().OrderByDescending(c => c.LastSeen).ToListAsync(ct))
+            .Select(c => new ClientDto(c.User, c.Client, c.Version, c.LastSeen)).ToList();
+}

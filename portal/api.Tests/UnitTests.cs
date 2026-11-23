@@ -203,3 +203,59 @@ public class MetaSchemaTests
         Assert.NotNull(MetaValidator.Check(Schema(), doc.RootElement, "somewhere/else.SLDPRT"));
     }
 }
+
+public class WebApiTests
+{
+    [Fact]
+    public void Temp_passwords_are_two_words_and_two_digits()
+    {
+        var seen = new HashSet<string>();
+        for (var i = 0; i < 200; i++)
+        {
+            var p = Pdm.Portal.Admin.TempPassword.Make();
+            Assert.True(Pdm.Portal.Admin.TempPassword.LooksRight(p), p);
+            Assert.True(p.Length >= 8, "Gitea needs 8 characters: " + p);
+            seen.Add(p);
+        }
+        Assert.True(seen.Count > 190);
+    }
+
+    [Theory]
+    [InlineData("addin/1.2.3", "addin", "1.2.3")]
+    [InlineData("addin/0.1.0-beta+5", "addin", "0.1.0-beta+5")]
+    [InlineData("cli/2026.11.22", "cli", "2026.11.22")]
+    public void Client_header_is_read(string header, string client, string version)
+    {
+        var c = ClientSeenMiddleware.Parse(header);
+        Assert.Equal((client, version), c);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0)")]
+    [InlineData("addin")]
+    [InlineData("addin/1 2")]
+    public void Bad_client_headers_are_ignored(string? header) => Assert.Null(ClientSeenMiddleware.Parse(header));
+
+    [Fact]
+    public void Old_versions_get_the_commit_in_the_download_name()
+    {
+        Assert.Equal("6147-27-DT-0104 Bracket.SLDPRT", WebApi.DownloadName("6147-27-DT-0104 Bracket.SLDPRT", null));
+        Assert.Equal("6147-27-DT-0104 Bracket (abcdef1).SLDPRT",
+            WebApi.DownloadName("6147-27-DT-0104 Bracket.SLDPRT", "abcdef1234567890"));
+    }
+
+    [Fact]
+    public void Settings_changes_are_described_in_plain_words()
+    {
+        var old = VaultSettings.Default(6147, 2027) with
+        {
+            Subsystems = [new("DT", "Drivetrain", "2027/Robot/DT Drivetrain"), new("IN", "Intake", "2027/Robot/IN Intake")],
+        };
+        var msg = Pdm.Portal.Admin.AdminService.Describe(old, 2028,
+            [new("DT", "Drive", "2028/Robot/DT Drivetrain"), new("SH", "Shooter", "2028/Robot/SH Shooter")]);
+        Assert.Equal("Change settings: season 2027 to 2028; add SH Shooter; remove IN Intake; rename DT Drive", msg);
+        Assert.DoesNotContain((char)0x2014, msg);
+    }
+}

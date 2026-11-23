@@ -31,6 +31,10 @@ public sealed class PortalOptions
     public int MaxShopFileMb { get; set; } = 200;
     public bool BackgroundJobs { get; set; } = true;
     public string GitPath { get; set; } = "git";
+    // Gitea accounts that start with this are setup and test accounts, not people.
+    public string SystemUserPrefix { get; set; } = "pdm-";
+    // Email domain for accounts made in the portal. Nobody gets mail, Gitea just needs an address.
+    public string UserEmailDomain { get; set; } = "pdm.invalid";
 
     public IEnumerable<string> Repos =>
         new[] { VaultRepo }.Concat(ExtraRepos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

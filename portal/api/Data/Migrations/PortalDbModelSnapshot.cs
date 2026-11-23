@@ -82,6 +82,31 @@ namespace Pdm.Portal.Data.Migrations
                     b.ToTable("activity", (string)null);
                 });
 
+            modelBuilder.Entity("Pdm.Portal.Data.ClientSeen", b =>
+                {
+                    b.Property<string>("User")
+                        .HasColumnType("text")
+                        .HasColumnName("user");
+
+                    b.Property<string>("Client")
+                        .HasColumnType("text")
+                        .HasColumnName("client");
+
+                    b.Property<DateTimeOffset>("LastSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("version");
+
+                    b.HasKey("User", "Client")
+                        .HasName("pk_clients_seen");
+
+                    b.ToTable("clients_seen", (string)null);
+                });
+
             modelBuilder.Entity("Pdm.Portal.Data.FileReference", b =>
                 {
                     b.Property<long>("Id")
@@ -708,6 +733,31 @@ namespace Pdm.Portal.Data.Migrations
                     b.ToTable("shop_files", (string)null);
                 });
 
+            modelBuilder.Entity("Pdm.Portal.Data.ShopMark", b =>
+                {
+                    b.Property<long>("ReleaseId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("release_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("by");
+
+                    b.Property<bool>("Made")
+                        .HasColumnType("boolean")
+                        .HasColumnName("made");
+
+                    b.HasKey("ReleaseId")
+                        .HasName("pk_shop_marks");
+
+                    b.ToTable("shop_marks", (string)null);
+                });
+
             modelBuilder.Entity("Pdm.Portal.Data.StoredBlob", b =>
                 {
                     b.Property<string>("Oid")
@@ -806,6 +856,16 @@ namespace Pdm.Portal.Data.Migrations
                         .HasConstraintName("fk_shop_files_releases_release_id");
 
                     b.Navigation("Release");
+                });
+
+            modelBuilder.Entity("Pdm.Portal.Data.ShopMark", b =>
+                {
+                    b.HasOne("Pdm.Portal.Data.Release", null)
+                        .WithMany()
+                        .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_shop_marks_releases_release_id");
                 });
 
             modelBuilder.Entity("Pdm.Portal.Data.FileVersion", b =>
