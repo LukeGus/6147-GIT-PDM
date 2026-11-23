@@ -1,1 +1,1 @@
-The @SEASON@ competition robot, one folder per subsystem.
+The @SEASON@ robot with one folder per subsystem.

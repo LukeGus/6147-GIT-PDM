@@ -1,1 +1,1 @@
-Drivetrain parts and assemblies (code DT).
+Drivetrain parts and assemblies.

@@ -1,1 +1,1 @@
-Offseason projects and practice designs after the @SEASON@ season.
+Offseason projects for @SEASON@.

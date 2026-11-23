@@ -1,1 +1,1 @@
-Data cards of every CAD file, written by the 6147 add-in at check-in. Do not edit by hand.
+Data cards for each CAD file. The 6147 add-in writes them so do not edit them.

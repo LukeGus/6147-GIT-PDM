@@ -1,1 +1,1 @@
-Screws, nuts, washers, rivets, bearings and shaft collars.
+Screws and nuts and other hardware.

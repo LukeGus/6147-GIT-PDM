@@ -1,1 +1,1 @@
-Intake parts and assemblies (code IN).
+Intake parts and assemblies.

@@ -1,1 +1,1 @@
-The top-level robot assembly.
+The top level robot assembly.

@@ -1,8 +1,8 @@
-# 6147 vault: which files Git LFS stores and locks. Changes here affect every PC, so ask an admin first.
-# Text files: Git picks line endings.
+# Which files Git LFS stores and locks. Ask an admin before you change this.
+# Git picks line endings for text files.
 * text=auto
 
-# CAD and export files: stored in Git LFS, never merged, read-only until checked out.
+# CAD and export files go in Git LFS and stay read-only until you check them out.
 # Each letter is written as [xX] so .SLDPRT and .sldprt both match.
 *.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable
 *.[sS][lL][dD][aA][sS][mM] filter=lfs diff=lfs merge=lfs -text lockable
@@ -29,5 +29,5 @@
 *.[gG][lL][bB] filter=lfs diff=lfs merge=lfs -text lockable
 *.[zZ][iI][pP] filter=lfs diff=lfs merge=lfs -text lockable
 
-# PDM settings, schemas and meta files: plain text with LF line endings.
+# PDM files are plain text with LF line endings.
 .pdm/**/*.json text eol=lf

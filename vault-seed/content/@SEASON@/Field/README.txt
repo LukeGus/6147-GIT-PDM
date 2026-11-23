@@ -1,1 +1,1 @@
-The @SEASON@ game field and field elements, from FIRST.
+The @SEASON@ game field from FIRST.

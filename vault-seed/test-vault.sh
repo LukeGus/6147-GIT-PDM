@@ -68,6 +68,26 @@ check "third run keeps the changed README.txt" grep -qx 'Kept as is (different f
 check "third run adds back only $SEASON/Offseason/README.txt" test "$(grep '^Adding: ' <<< "$out")" = "Adding: $SEASON/Offseason/README.txt"
 as_admin -C edit pull -q --rebase origin "$VAULT_BRANCH" 2>/dev/null
 check "the server still has the admin's README.txt" grep -qx 'Changed on the server by an admin.' edit/README.txt
+if bash "$here/push-seed.sh" "$SEED_TEST_REPO" --replace "nope.txt" >/dev/null 2>&1; then fail "--replace took a path that is not a seed file"; else ok "--replace refuses a path that is not a seed file"; fi
+out="$(bash "$here/push-seed.sh" "$SEED_TEST_REPO" --replace README.txt 2>&1)"
+check "--replace README.txt puts the seed text back" grep -qx 'Replacing: README.txt' <<< "$out"
+as_admin -C edit pull -q --rebase origin "$VAULT_BRANCH" 2>/dev/null
+check "the server has the seed README.txt again" test "$(tr -d '\r' < edit/README.txt)" = "$(tr -d '\r' < "$here/content/README.txt")"
+
+echo "== remove-folders.sh"
+mkdir -p edit/Extra/Inner
+echo "Extra folder." > edit/Extra/README.txt
+echo "Inner folder." > edit/Extra/Inner/README.txt
+head -c 1000 /dev/urandom > edit/Extra/Inner/Plate.SLDPRT
+as_admin -C edit add -A && as_admin -C edit commit -qm "Add Extra"
+as_admin -C edit push -q origin "HEAD:$VAULT_BRANCH" 2>/dev/null || fail "could not push Extra"
+if bash "$here/remove-folders.sh" --repo "$SEED_TEST_REPO" Extra >/dev/null 2>&1; then fail "removed a folder with a CAD file in it"; else ok "refuses to remove a folder with a CAD file in it"; fi
+as_admin -C edit rm -q -- Extra/Inner/Plate.SLDPRT && as_admin -C edit commit -qm "Remove Plate"
+as_admin -C edit push -q origin "HEAD:$VAULT_BRANCH" 2>/dev/null || fail "could not push the Plate removal"
+out="$(bash "$here/remove-folders.sh" --repo "$SEED_TEST_REPO" Extra 2>&1)"
+check "removes a folder that only has README.txt files" grep -q '^Pushed ' <<< "$out"
+out="$(bash "$here/remove-folders.sh" --repo "$SEED_TEST_REPO" Extra 2>&1)"
+check "second run has nothing to remove" grep -q '^Nothing to remove' <<< "$out"
 
 echo "== CAD files in both letter cases"
 as_a clone -q "$remote" a 2>/dev/null
@@ -132,7 +152,7 @@ if GIT_LFS_SKIP_SMUDGE=1 as_admin clone -q "${GITEA_URL}$GITEA_ORG/$VAULT_REPO.g
         [[ -n "${have[${rel,,}]:-}" ]] || missing+=" '$rel'"
     done < <(find "$work/seed" -type f -print0)
     if [[ -z "$missing" ]]; then ok "the vault has every seed file"; else fail "the vault is missing:$missing"; fi
-    old="$(as_admin -C vault ls-files | grep -E "^(00 Templates|01 Library|02 Field and KoP|$SEASON Robot|Prototypes|Offseason)/" | head -3)"
+    old="$(as_admin -C vault ls-files | grep -E "^(00 Templates|01 Library|02 Field and KoP|$SEASON Robot|Prototypes|Offseason|Library/COTS|$SEASON/KoP)/" | head -3)"
     if [[ -z "$old" ]]; then ok "no folders from the old layout are left"; else fail "old layout files left: $old"; fi
     bad=""
     for e in sldprt SLDPRT sldasm SLDASM slddrw SLDDRW step STEP stl pdf; do
