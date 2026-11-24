@@ -56,7 +56,7 @@ C:\6147 Vault                 (repo frc6147/vault)
     COTS\                     vendor parts such as motors and gearboxes
   2027\                       one folder per season
     Field\                    the game field and field elements
-    KoP\                      the season's Kit of Parts models
+    KoP\                      Kit of Parts models when imported
     Robot\
       000 Robot\              top-level robot assembly
       DT Drivetrain\

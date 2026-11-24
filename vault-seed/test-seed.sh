@@ -78,7 +78,7 @@ while IFS= read -r -d '' d; do
     if [[ ! -f "$r" ]] || [[ "$(wc -l < "$r")" -ne 1 ]] || [[ -z "$(tr -d '[:space:]' < "$r")" ]]; then bad+=" '${rel:-.}'"; fi
 done < <(find "$seed" -type d -print0)
 if [[ -z "$bad" ]]; then ok "every folder has a one-line README.txt"; else fail "folders without a one-line README.txt:$bad"; fi
-for d in "$LIBRARY_FOLDER/Hardware" "$LIBRARY_FOLDER/Electronics" "$SEASON/Field" "$SEASON/KoP" "$SEASON/Robot/000 Robot" "$SEASON/Offseason" .pdm/meta .pdm/schema; do
+for d in "$LIBRARY_FOLDER/Hardware" "$LIBRARY_FOLDER/Electronics" "$SEASON/Field" "$SEASON/Robot/000 Robot" "$SEASON/Offseason" .pdm/meta .pdm/schema; do
     check "folder $d exists" test -d "$seed/$d"
 done
 if grep -rlF , --include=README.txt "$seed" >/dev/null; then fail "a README.txt has a comma"; else ok "no commas in README.txt files"; fi

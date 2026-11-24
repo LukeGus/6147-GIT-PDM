@@ -1,49 +1,18 @@
 [
   {
-    "name": "6061-T6",
-    "kind": "stock",
-    "densityKgM3": 2700.0
-  },
-  {
-    "name": "7075-T6",
-    "kind": "stock",
-    "densityKgM3": 2810.000061
-  },
-  {
-    "name": "Polycarbonate",
-    "kind": "stock",
-    "densityKgM3": 1190.0
-  },
-  {
-    "name": "HDPE",
-    "kind": "stock",
-    "densityKgM3": 952.0
-  },
-  {
-    "name": "Nylon",
-    "kind": "stock",
-    "densityKgM3": 1150.0
+    "name": "ABS",
+    "kind": "print",
+    "densityKgM3": 1120,
+    "filament": "ABS",
+    "printSettings": "Printer and slicer settings vary.",
+    "notes": "Solid filament reference density from the PolyLite ABS technical data sheet. Printed part mass depends on infill."
   },
   {
     "name": "PLA",
-    "kind": "stock",
-    "densityKgM3": 1240.0
-  },
-  {
-    "name": "PETG",
-    "kind": "stock",
-    "densityKgM3": 1270.0
-  },
-  {
-    "name": "Steel",
-    "kind": "stock",
-    "densityKgM3": 7850,
-    "notes": "Typical plain carbon steel. Use the actual grade when known."
-  },
-  {
-    "name": "Aluminum",
-    "kind": "stock",
-    "densityKgM3": 2700,
-    "notes": "Typical aluminum. Use a specific alloy when known."
+    "kind": "print",
+    "densityKgM3": 1240,
+    "filament": "PLA",
+    "printSettings": "Printer and slicer settings vary.",
+    "notes": "Solid filament reference density from the Prusament PLA technical data sheet. Printed part mass depends on infill."
   }
 ]
