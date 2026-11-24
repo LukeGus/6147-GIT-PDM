@@ -105,9 +105,16 @@ push() {
         pdm_die "Could not push: $1"
 }
 (cd "$work/repo" && git init -q -b "$VAULT_BRANCH" && git lfs install --local >/dev/null)
+(
+    cd "$work/repo"
+    git add .pdm/materials.json
+    gitea_git "$GITEA_ADMIN_USER" "$admin_token" commit -qm "Seed the shared material catalog"
+    gitea_git "$GITEA_ADMIN_USER" "$admin_token" push -q -o pdm-maintenance "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH"
+)
 push "Start the intake: side plate, roller, bracket, shaft and spacer"
 
 # Second check-in: a new side plate version, and the spacer is no longer used.
+chmod u+w -- "$work/repo/$DIR/$PLATE" "$work/repo/$DIR/$SPACER"
 head -c 6000 /dev/urandom > "$work/repo/$DIR/$PLATE"
 rm "$work/repo/$DIR/$SPACER" "$work/repo/.pdm/meta/$DIR/$SPACER.json"
 jq --arg o "$DIR/$SPACER" '.references |= map(select(.path != $o))' "$work/repo/.pdm/meta/$DIR/$ASM.json" > "$work/asm.json"

@@ -54,7 +54,7 @@ function BreakDialog({ lock, onClose }: { lock: Lock | null; onClose: () => void
             <strong>{lock.owner}</strong> has <strong>{what}</strong> checked out <Time value={lock.lockedAt} mode="since" />.
           </p>
           <Notice kind="warning">
-            <p>Changes {lock.owner} has not checked in are lost. Ask them to check in first if you can.</p>
+            <p>Any changes {lock.owner} has not shared stay on their PC. Ask them to check in first if you can.</p>
           </Notice>
           <TextArea label="Why (shown in the activity feed)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Cayden is away this week" />
           {brk.isError && (

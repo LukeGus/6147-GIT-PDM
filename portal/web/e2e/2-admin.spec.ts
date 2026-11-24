@@ -19,7 +19,7 @@ test("admins break a check out after a dialog that names it", async ({ page }) =
   const dialog = page.getByRole("dialog", { name: "Break this check out?" });
   await expect(dialog).toContainText("pdm-test-a has");
   await expect(dialog).toContainText(`${num("0104")} Hex Shaft.SLDPRT`);
-  await expect(dialog).toContainText("Changes pdm-test-a has not checked in are lost");
+  await expect(dialog).toContainText("Any changes pdm-test-a has not shared stay on their PC.");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(row).toBeVisible();

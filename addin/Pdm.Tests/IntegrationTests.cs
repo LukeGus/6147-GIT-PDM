@@ -374,6 +374,31 @@ namespace Frc6147.Pdm.Tests
         }
 
         [Fact]
+        public async Task QueuedCheckInStopsIfItsCheckoutWasReleased()
+        {
+            Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);
+            var a = A();
+            await a.Setup();
+            var path = await NewPart(a, "Released Checkout");
+            Ok(await a.V.CheckOutAsync(new[] { path }, null, Ct));
+            var lockId = (await a.V.LocksAsync(Ct)).Single(l => l.Path == path).Id;
+            var url = (await a.Git("config", "--get", "remote.origin.url")).Trim();
+            await a.Git("config", "remote.origin.url", "http://127.0.0.1:9/nowhere/vault.git");
+            a.Write(path, "unsent changes");
+            Assert.True((await a.V.CheckInAsync(new CheckInRequest { Files = { path }, Comment = "Offline edit" }, null, Ct)).Queued);
+            await a.Git("config", "remote.origin.url", url);
+            var peer = A();
+            await peer.Setup();
+            await peer.Git("lfs", "unlock", "--id", lockId);
+            var rejected = await a.V.SendQueuedAsync(null, Ct);
+            Assert.Contains(rejected.Problems, problem => problem.Contains("changed before this check in was sent"));
+            Assert.Equal("unsent changes", a.Read(path));
+            Assert.Single(OfflineQueue.Load(a.V.Root).Entries);
+            await peer.V.GetLatestAsync(null, Ct);
+            Assert.StartsWith("first version", peer.Read(path));
+        }
+
+        [Fact]
         public async Task TwoPeopleCheckInCloseTogether()
         {
             Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);

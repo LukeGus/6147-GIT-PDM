@@ -159,7 +159,7 @@ Why: students can do all daily work alone; only actions that can lose someone's 
 |---|---|---|
 | Someone breaks a part | Every check-in is kept | Roll back from History in the add-in |
 | Someone deletes a folder | The CAD files and cards are removed in one check-in | In the 6147 tab, open History, then Deleted files. Pick a file and restore all CAD files from the same deletion. |
-| A file is left checked out | Admins can break locks | Ask them to check in, or break the lock in the portal. Their unsaved work is lost. |
+| A file is left checked out | Admins can break locks | Ask them to check in, or break the lock in the portal. Their local edits stay on their PC. A waiting check-in needs recovery if it used the broken check out. |
 | A push is rejected | The hook says why in plain words | The add-in shows the message and how to fix it |
 | Container breaks | Everything is rebuilt by scripts | Rebuild from the repo. Data survives only if the disk does, until backups exist. |
 
