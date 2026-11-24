@@ -21,6 +21,23 @@ public sealed class PortalOptions
     public string OAuthClientId { get; set; } = "";
     public string OAuthClientSecret { get; set; } = "";
     public string AddinClientId { get; set; } = "";
+    public string AddinMinVersion { get; set; } = "0.0.0";
+    public string AddinMaintenanceUser { get; set; } = "";
+    public string AddinDownloadUrl { get; set; } = "";
+
+    public static bool TryAddinVersion(string? value, out Version? version)
+    {
+        return Version.TryParse(value, out version) && version.Build >= 0 &&
+            version.Revision < 0 && version.ToString(3) == value;
+    }
+
+    public string? CheckAddinVersion(string? value)
+    {
+        var minimum = Version.Parse(AddinMinVersion);
+        if (minimum == new Version(0, 0, 0) ||
+            (TryAddinVersion(value, out var version) && version >= minimum)) return null;
+        return $"Update 6147 PDM to version {minimum} or newer before checking in.";
+    }
     public string AddinRedirect { get; set; } = "http://127.0.0.1/callback";
     public string WebhookSecret { get; set; } = "";
     public string HookSecret { get; set; } = "";

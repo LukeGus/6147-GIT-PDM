@@ -16,7 +16,11 @@ $progId = [regex]::Match($src, 'ProgId\("([^"]+)"\)').Groups[1].Value
 $className = 'Frc6147.Pdm.AddIn.PdmAddin'
 if ($clsid.Length -ne 38 -or -not $progId) { throw 'Could not read Guid and ProgId from PdmAddin.cs' }
 
-$appDir = Join-Path (Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)) 'app'
+$installDir = Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)
+if (Test-Path 'HKCU:\Software\FRC 6147\PDM\Installer') {
+    throw 'The portal installer owns this copy. Use Windows Installed apps to remove it.'
+}
+$appDir = Join-Path $installDir 'app'
 $classes = 'HKCU:\Software\Classes'
 $clsKey = "$classes\CLSID\$clsid"
 $startupKey = "HKCU:\Software\SolidWorks\AddInsStartup\$clsid"
@@ -48,7 +52,7 @@ if (Test-Path $appDir) { Remove-Item -Recurse -Force $appDir }
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $out '*') $appDir
 # The add-in makes its tab icons again from the new build.
-$icons = Join-Path (Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)) 'icons'
+$icons = Join-Path $installDir 'icons'
 if (Test-Path $icons) { Remove-Item -Recurse -Force $icons }
 $target = Join-Path $appDir 'Frc6147.Pdm.AddIn.dll'
 $asmName = [Reflection.AssemblyName]::GetAssemblyName($target)

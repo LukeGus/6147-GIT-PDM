@@ -98,6 +98,18 @@ namespace Frc6147.Pdm.AddIn
             _sw.InterfaceBrightnessThemeChangeNotify += OnThemeChange;
             AddMenus();
             _app.Start();
+            if (!string.IsNullOrEmpty(settings.UpdateCaSha256) &&
+                string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PDM_SETTINGS")))
+            {
+                try
+                {
+                    using (var host = System.Diagnostics.Process.GetCurrentProcess())
+                    using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PdmPaths.PdmExe,
+                        "update-worker " + host.Id + " " + host.StartTime.ToUniversalTime().Ticks)
+                    { UseShellExecute = false, CreateNoWindow = true })) { }
+                }
+                catch (Exception ex) { Log.Error("Start update check", ex); }
+            }
         }
 
         public bool DisconnectFromSW()

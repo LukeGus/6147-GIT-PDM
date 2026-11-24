@@ -27,6 +27,8 @@ export const keys = {
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api<T.Me>("/me"), staleTime: 5 * 60_000 });
+export const useAddin = () =>
+  useQuery({ queryKey: ["addin"], queryFn: () => api<{ downloadUrl: string }>("/addin"), staleTime: 5 * 60_000 });
 
 export const useSearch = (q: string) =>
   useQuery({

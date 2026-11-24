@@ -1,0 +1,18 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="6147 PDM Machine Setup" Manufacturer="FRC Team 6147" Version="$(var.Version)"
+           UpgradeCode="{BEEBD318-E64B-4D98-A29F-7720758BF45B}" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer 6147 PDM machine setup is already installed." />
+    <StandardDirectory Id="TARGETDIR">
+      <Component Id="SolidWorksAddinDiscovery" Guid="{95575984-208A-4D34-9FAD-830143C53BD9}" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\SolidWorks\Addins\$(var.ComId)">
+          <RegistryValue Type="integer" Value="1" KeyPath="yes" />
+          <RegistryValue Name="Title" Type="string" Value="6147 PDM" />
+          <RegistryValue Name="Description" Type="string" Value="Check files in and out of the FRC 6147 vault" />
+        </RegistryKey>
+      </Component>
+    </StandardDirectory>
+    <Feature Id="MachineRegistration" Title="SOLIDWORKS add-in registration">
+      <ComponentRef Id="SolidWorksAddinDiscovery" />
+    </Feature>
+  </Package>
+</Wix>

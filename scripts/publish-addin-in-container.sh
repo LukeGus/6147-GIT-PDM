@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+source ./env.sh
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+[[ $EUID -eq 0 && "$ADDIN_UPDATE_DIR" == /* && "$ADDIN_UPDATE_DIR" != / ]] || die "Invalid publish target."
+version="$1"
+[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die "Invalid add-in version."
+
+install -d -m 755 -o root -g root "$ADDIN_UPDATE_DIR"
+exec 9>"$ADDIN_UPDATE_DIR/.publish.lock"
+flock -x 9
+stage="$(mktemp -d "$ADDIN_UPDATE_DIR/.stage.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+
+if [[ -f "$ADDIN_UPDATE_DIR/latest.json" ]]; then
+    current="$(jq -er '.version' "$ADDIN_UPDATE_DIR/latest.json")"
+    [[ "$(printf '%s\n' "$version" "$current" | sort -V | tail -1)" == "$version" ]] ||
+        die "The update feed already has a newer version."
+fi
+
+installer="6147-PDM-$version-Setup.exe"
+machine="6147-PDM-$version-Machine.msi"
+for file in "$installer" "$machine"; do
+    [[ -s "$file" ]] || die "Missing $file."
+    if [[ -f "$ADDIN_UPDATE_DIR/$file" ]]; then
+        cmp -s "$file" "$ADDIN_UPDATE_DIR/$file" || die "Version $version was already published with different files."
+    else
+        install -m 644 "$file" "$stage/$file"
+        cmp -s "$file" "$stage/$file" || die "Copy of $file did not match."
+        mv -T "$stage/$file" "$ADDIN_UPDATE_DIR/$file"
+    fi
+done
+
+hash="$(sha256sum "$installer" | cut -d ' ' -f 1)"
+jq -n --arg version "$version" --arg installer "$installer" --arg sha256 "$hash" \
+    '{version: $version, installer: $installer, sha256: $sha256}' > "$stage/latest.json"
+
+cat > "$stage/index.html" <<EOF
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get 6147 PDM</title>
+<style>
+body { color-scheme: dark; color: #eeeDE8; background: #1a1917; font: 1rem system-ui; margin: 2rem auto; max-width: 40rem; padding: 0 1rem; }
+a { color: #ffd105; } li { margin-block: 0.75rem; }
+</style>
+<main>
+<h1>Get 6147 PDM</h1>
+<p>Version $version. Save your work and close SOLIDWORKS before you run setup.</p>
+<ul>
+<li><a href="$installer">Download 6147 PDM for Windows</a></li>
+<li><a href="$machine">Download machine setup for school IT</a></li>
+</ul>
+<p>Open SOLIDWORKS 2026 after setup, then open the 6147 PDM tab. If setup says you need machine setup, ask your admin.</p>
+</main>
+</html>
+EOF
+
+chmod 644 "$stage/latest.json" "$stage/index.html"
+mv -T "$stage/index.html" "$ADDIN_UPDATE_DIR/index.html"
+mv -T "$stage/latest.json" "$ADDIN_UPDATE_DIR/latest.json"
+printf 'Published 6147 PDM %s\n' "$version"

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Frc6147.Pdm.Core.Git;
+using Frc6147.Pdm.Core.Portal;
 
 namespace Frc6147.Pdm.Core.Vault
 {
@@ -249,6 +250,8 @@ namespace Frc6147.Pdm.Core.Vault
             var comment = (req.Comment ?? "").Trim();
             if (comment.Length == 0) { res.Problems.Add("Write a short comment about what you changed."); return res; }
             if (req.Files.Count == 0) { res.Problems.Add("Pick at least one file to check in."); return res; }
+            if (Online && Portal != null && await Portal.CheckAddinVersionAsync(ct).ConfigureAwait(false) is string update)
+            { res.Problems.Add(update); return res; }
 
             progress?.Report(new OpProgress("Checking your files"));
             if (Online) await FetchAsync(ct).ConfigureAwait(false);
@@ -450,6 +453,8 @@ namespace Frc6147.Pdm.Core.Vault
                 if (!await FetchAsync(ct).ConfigureAwait(false)) { res.Queued = true; return res; }
                 if (await AheadAsync(ct).ConfigureAwait(false) > 0)
                 {
+                    if (Portal != null && await Portal.CheckAddinVersionAsync(ct).ConfigureAwait(false) is string update)
+                    { res.Problems.Add(update); return res; }
                     var rb = await G(ct, "rebase", "--autostash", Origin).ConfigureAwait(false);
                     if (!rb.Ok)
                     {
@@ -468,6 +473,8 @@ namespace Frc6147.Pdm.Core.Vault
                             hook = await LockRefusalAsync(ct).ConfigureAwait(false) ?? HookMessage.FromLfs(push.Out + "\n" + push.Err);
                         if (hook != null)
                         {
+                            if (hook.Contains("Update 6147 PDM to version "))
+                            { res.Problems.Add(hook); return res; }
                             // Take the commits back off, so the files are just changed again and can be fixed.
                             await G(ct, "reset", "--mixed", "--quiet", Origin).ConfigureAwait(false);
                             queue.Entries.Clear();
@@ -523,7 +530,7 @@ namespace Frc6147.Pdm.Core.Vault
 
         private Task<GitResult> LfsPushWithProgress(IProgress<OpProgress> progress, OfflineQueue queue, CancellationToken ct)
         {
-            var args = new List<string> { "push" };
+            var args = new List<string> { "push", "-o", "pdm-client=" + PortalClient.BuildVersion };
             foreach (var option in queue.Entries.SelectMany(e => e.PushOptions).Distinct())
             {
                 args.Add("-o");

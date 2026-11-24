@@ -50,6 +50,11 @@ public static class Api
 
         MapAuth(app, open, api);
         MapHooks(open);
+        open.MapGet("/addin", (IOptions<PortalOptions> o) => Results.Ok(new
+        {
+            minimumVersion = o.Value.AddinMinVersion,
+            downloadUrl = o.Value.AddinDownloadUrl
+        }));
 
         api.MapGet("/subsystems", async (PortalDb db, IOptions<PortalOptions> o, CancellationToken ct) =>
         {

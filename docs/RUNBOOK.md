@@ -22,6 +22,27 @@ Both print OK or FAIL for each check and end with "All checks passed".
   ```
 - Scripts fill in values themselves with `Set-PdmSecret`. When one does, copy the new value to your password manager.
 
+## Add-in downloads and releases
+
+The portal home page links to the private download page at `https://10.10.10.11:8443/updates/`. Use Tailscale. The page has the student EXE and the school IT MSI.
+
+1. On a new CT, run the regular container and Gitea setup scripts below. They set up the firewall and Caddy. Run the portal API and web deploy scripts to add the download link. Caddy generates its private certificate on the CT.
+2. On the admin PC, copy the public Caddy certificate via SSH. Run this from Git Bash after checking the container SSH host key.
+   ```bash
+   mkdir -p addin/out
+   bash scripts/publish-addin.sh --ca > addin/out/g9-update-ca.cer
+   ```
+   Share this public certificate with the PC through a trusted channel. In Windows PowerShell, run `Import-Certificate -FilePath .\addin\out\g9-update-ca.cer -CertStoreLocation Cert:\CurrentUser\Root` and confirm the certificate prompt. School IT can deploy this trust to managed PCs. If the CT is rebuilt and the CA changes, export and trust the new certificate and install a new package from the download page.
+3. On a PC without machine registration, an admin runs the machine MSI from the download page. School IT can deploy it with `msiexec /i 6147-PDM-<version>-Machine.msi /qn`. The machine key works across add-in updates. Remove the MSI only when the PC no longer needs the add-in for any user.
+4. Set `ADDIN_VERSION` in both config files for a new release. Use the pinned Inno Setup compiler and WiX. WiX asks the builder to review and accept its terms once with `wix eula accept wix7`. The release script prints the WiX tool path if the terms have yet to be accepted.
+   ```powershell
+   powershell -File scripts\release-addin.ps1
+   ```
+   Use `-PackageOnly` for a local build. Use `-PublishOnly -Version <version>` to retry publishing the exact saved packages in `addin/out/g9-package-<version>`. The feed accepts new versions in increasing order. Open the page and verify the version before raising the minimum.
+5. Set `ADDIN_MIN_VERSION` in `config/hera.env` to the oldest supported release and rerun `bash portal/run-deploy.sh`. Use `0.0.0` during pilots to allow older clients. With the minimum enabled, verify it using `bash server/hooks/test-addin-version.sh` and the dedicated portal test repo. Approved admin vault maintenance uses the `pdm-maintenance` push option with the configured Gitea admin account.
+
+To replace a dev install, close SOLIDWORKS and run `powershell -File addin\Install-Dev.ps1 -Uninstall` once, then use the portal installer. The existing machine key can stay. After that, remove the add-in from Windows Installed apps.
+
 ## The container (CT 104)
 All three scripts run from your PC in Git Bash, read `config/hera.env`, and are safe to run again.
 
@@ -200,7 +221,7 @@ The G1 spike (`addin/Spike/README.md`) is not installed now. If you reinstall it
 - Remove it (PowerShell as administrator, so the HKLM key goes too): `powershell -ExecutionPolicy Bypass -File "<repo>\addin\Spike\Register-Spike.ps1" -Unregister`
 
 ## The 6147 PDM add-in (G7)
-Code in `addin/` (see `addin/README.md`). G9 replaces the dev install below with a real installer.
+Code in `addin/` (see `addin/README.md`). Use these steps for a development build. For a normal install, use the portal download page.
 Run the commands below from the repo folder (`cd "<repo>"` first), or give the full path to the script.
 
 ### Build

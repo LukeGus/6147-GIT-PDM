@@ -61,6 +61,8 @@ public static class PortalApp
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder);
         var o = builder.Configuration.GetSection(PortalOptions.Section).Get<PortalOptions>() ?? new PortalOptions();
+        if (!PortalOptions.TryAddinVersion(o.AddinMinVersion, out _))
+            throw new InvalidOperationException("Set ADDIN_MIN_VERSION to three version numbers, for example 0.9.1.");
         builder.Services.Configure<PortalOptions>(builder.Configuration.GetSection(PortalOptions.Section));
 
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = Math.Max(o.MaxShopFileBytes, o.MaxPreviewBytes) + 1024 * 1024);

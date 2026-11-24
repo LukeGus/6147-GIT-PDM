@@ -1,6 +1,15 @@
 # State
 
-Last updated: 2026-11-23, after G8.
+Last updated: 2026-11-23, during G9.
+
+## Installer and updates (G9)
+
+- CT 104 serves the Windows download page and update feed at `https://10.10.10.11:8443/updates/` over Tailscale. Caddy uses its own CA. The portal home page links to it. Follow the runbook to trust the public certificate.
+- The unsigned student EXE is built with Inno Setup 7.1.1. The unsigned x64 machine registration MSI is built with WiX 7.0.1. The EXE installs per user under `%LOCALAPPDATA%\6147 PDM`. The MSI adds the SOLIDWORKS discovery key once per PC.
+- The dev build was removed from Luke's PC. The 0.9.0 installer was downloaded over HTTPS, its hash matched, and SOLIDWORKS 2026 SP4.1 loaded the add-in. The 0.9.1 update downloaded at SOLIDWORKS startup and applied after closing it normally. The separate real CAD host test also passed.
+- The current download is 0.9.2. It updated automatically from 0.9.1, loaded on the next SOLIDWORKS launch, and kept all four vault file locations and the reference search settings. The web build is `20261123-222130-f9d9ed0a3b-dirty`.
+- The portal API release `20261123-224919-f9d9ed0a3b-dirty` enforces minimum 0.9.2. A live test repo push refused missing, old, malformed and unauthorized maintenance declarations, then accepted 0.9.2.
+- 58 add-in checks, 73 portal API checks and 20 web checks passed. The add-in and API suites used dedicated Gitea test repositories.
 
 ## Add-in features (G8)
 
@@ -14,7 +23,7 @@ On Luke's PC, 58 add-in tests and 65 portal API tests passed. A separate SOLIDWO
 
 Fixed during that run: making the preview of an open drawing at check in could update its views and leave it marked changed, so Delete then refused. The add-in now saves that change into the same check in.
 
-Add-in 0.8.0 is installed on Luke's PC and loads in SOLIDWORKS. Left for Luke: drag a library part into an assembly by hand (click to insert already passed).
+G8 verified add-in 0.8.0 in SOLIDWORKS. Left for Luke: drag a library part into an assembly by hand (click to insert already passed).
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -60,7 +69,7 @@ Add-in 0.8.0 is installed on Luke's PC and loads in SOLIDWORKS. Left for Luke: d
 | Network | `vmbr1`, 10.10.10.11/24, gateway 10.10.10.1, DNS 1.1.1.1 and 9.9.9.9 |
 | Time zone | America/Chicago |
 | Login | `ssh pdmadmin@10.10.10.11` with your `id_ed25519` key. sudo without password. Root login and passwords are off. |
-| Firewall | nftables, inbound policy drop. Open: loopback, established, ping, and TCP 22, 80, 3000 from 10.10.10.0/24 only. Rules in `/etc/nftables.conf`, written by `base.sh`. |
+| Firewall | nftables, inbound policy drop. Allows loopback, established connections, ping, and TCP 22, 80, 3000 and 8443 from 10.10.10.0/24. Rules in `/etc/nftables.conf`, written by `base.sh`. |
 | fail2ban | sshd jail, systemd backend, nftables bans. 10.10.10.1 (hera) is never banned, because all Tailscale traffic arrives from it. |
 | Updates | unattended-upgrades, daily, Debian security archive only |
 | Time | chrony runs with `-x` (watch only). An unprivileged CT cannot set the clock; it uses hera's clock. |
@@ -114,8 +123,8 @@ Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), 
 ## Add-in (G7)
 | Item | Value |
 |---|---|
-| Version | 0.8.0 (`ADDIN_VERSION` in config), COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
-| On Luke's PC | Installed per user in `%LOCALAPPDATA%\6147 PDM\app` (`Install-Dev.ps1`), HKLM key made (`Register-Machine.ps1`). Signed in as `luke-g`. Vault at `C:\6147 Vault`, all folders downloaded |
+| Version | 0.9.2 (`ADDIN_VERSION` in config), COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
+| On Luke's PC | Portal installer uses `%LOCALAPPDATA%\6147 PDM\app`. The earlier HKLM key made by `Register-Machine.ps1` also works with this installer. Vault at `C:\6147 Vault`. |
 | Second person | pdm.exe profile `second` signed in as `pdm-e2e`, clone at `%USERPROFILE%\6147 Vault Second` |
 | Bundled tools | MinGit 2.56.1 (64-bit) and git-lfs 3.8.1 (windows-amd64), SHA256 in config. The PC's own Git and Git config are never used |
 | Clone settings | `lfs.fetchinclude` from the folder picker, `lfs.concurrenttransfers` 8, fetchrecent 0 days, `lfs.pruneoffsetdays` 0, `locksverify` on, `core.longpaths`, `core.autocrlf false`, credential helper `pdm.exe --profile <name> credential`, read-only fix after the clone |
@@ -173,7 +182,7 @@ Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22
 | Proxmox VE on hera | pve-manager 9.2.21, kernel 7.0.14 | Read only check |
 
 ## Ports and URLs
-SSH, Gitea, the portal API and the web app are live. The update feed comes in G9.
+SSH, Gitea, the portal API, the web app and the private update feed are live.
 
 | What | Where |
 |---|---|
@@ -183,7 +192,7 @@ SSH, Gitea, the portal API and the web app are live. The update feed comes in G9
 | Portal API (through Caddy), live | http://10.10.10.11/api (spec /api/openapi.json, health /api/health) |
 | Portal web app, live | http://10.10.10.11/ |
 | Portal API itself, live | 127.0.0.1:5080 in the container |
-| Add-in update feed | http://10.10.10.11/updates/ |
+| Add-in update feed and download page | https://10.10.10.11:8443/updates/ |
 | PostgreSQL, live | 127.0.0.1:5432 in the container |
 
 ## hera facts (2026-11-22)
@@ -220,7 +229,7 @@ SSH, Gitea, the portal API and the web app are live. The update feed comes in G9
 - G8: New file reserves part and assembly numbers. Drawings reuse the chosen model's number. The template picker starts with the SOLIDWORKS default for the chosen file type.
 - G8: `ICadHost` (Pdm.Core) is the place for new SOLIDWORKS work (rename, release, history). SOLIDWORKS calls must run on its UI thread (`SwHost.On`). The FeatureManager menu items are `PdmAddin.Popups`; menu callbacks need the class to stay `ClassInterfaceType.AutoDispatch`.
 - G8 supports ordinary deletion and restoration from the 6147 tab.
-- G9: the installer replaces `Install-Dev.ps1` (same registry values) and must keep `pdm.exe` at a fixed path or let the add-in fix each clone's credential helper (it does on start). It must also clear `%LOCALAPPDATA%\6147 PDM\icons` on update. `Register-Machine.ps1` is the admin step.
+- G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
 - G12: the second person is ready (`bash addin/login-second-user.sh`, profile `second`). Don't rebuild `addin/out` while that clone pushes: its credential helper points there.
 - G10: EE End Efector was added on the Admin page on 2026-11-22 and has part numbers, so it can't be removed until those go.
 - G10: subsystems (RB, DT, IN, EE, folders under `2027/Robot/`), properties and lists in `.pdm/settings.json` are placeholders. Change them in the vault with a normal check in (`push-seed.sh` never overwrites), and in `vault-seed/content` so a rebuild matches. Templates need a folder again: add it to `vault-seed/content` and run `push-seed.sh`.

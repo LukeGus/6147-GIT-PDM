@@ -6,7 +6,9 @@
 param(
     [string]$Configuration = 'Release',
     [switch]$NoAddin,
-    [string]$OutDir = 'out'
+    [string]$OutDir = 'out',
+    [string]$BuildVersion,
+    [string]$UpdateCaSha256
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -23,6 +25,10 @@ $env:DOTNET_NOLOGO = '1'
 
 $swDir = Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)
 $props = @("-p:SwInstallDir=$swDir", "-c", $Configuration)
+if ($BuildVersion) {
+    if ($BuildVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Use a version like 0.9.0.' }
+    $props += "-p:Version=$BuildVersion"
+}
 $projects = @('Pdm.Core\Pdm.Core.csproj', 'Pdm.Cli\Pdm.Cli.csproj', 'Pdm.Tests\Pdm.Tests.csproj')
 if (-not $NoAddin) { $projects += 'Pdm.AddIn\Pdm.AddIn.csproj' }
 foreach ($p in $projects) {
@@ -51,6 +57,11 @@ if (Test-Path $sys) { Remove-Item -Force $sys }
 $settings = [ordered]@{
     giteaUrl               = Get-PdmConfig GITEA_URL
     portalUrl              = Get-PdmConfig PORTAL_URL
+    updateUrl              = Get-PdmConfig ADDIN_UPDATE_URL
+    updateCaSha256         = $UpdateCaSha256
+    installDir             = Get-PdmConfig ADDIN_INSTALL_DIR
+    templatesDir           = Get-PdmConfig ADDIN_TEMPLATES_DIR
+    solidWorksYear         = [int](Get-PdmConfig SW_YEAR)
     org                    = Get-PdmConfig GITEA_ORG
     repo                   = Get-PdmConfig VAULT_REPO
     branch                 = Get-PdmConfig VAULT_BRANCH

@@ -1,7 +1,7 @@
 # Caddy for the 6147 PDM. Made from server/gitea/Caddyfile.template by setup.sh. Do not edit in the container.
-# HTTP only for now. TLS comes with internet access (see docs/DESIGN.md, Later).
 {
-	auto_https off
+	auto_https disable_redirects
+	skip_install_trust
 	admin localhost:2019
 	servers {
 		# No body or write timeouts, so big LFS uploads and downloads can take as long as they need.
@@ -10,6 +10,20 @@
 			idle 5m
 		}
 	}
+}
+
+https://{{CT_IP}}:{{ADDIN_UPDATE_PORT}} {
+	bind {{CT_IP}}
+	tls internal
+	header X-Content-Type-Options nosniff
+	header Cache-Control "no-cache"
+	handle_path /updates/* {
+		root * {{ADDIN_UPDATE_DIR}}
+		file_server {
+			hide .publish.lock
+		}
+	}
+	respond 404
 }
 
 # Gitea. No request body limit.

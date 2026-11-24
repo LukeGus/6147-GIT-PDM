@@ -10,6 +10,14 @@ namespace Frc6147.Pdm.Core
     {
         public string GiteaUrl { get; set; } = "";
         public string PortalUrl { get; set; } = "";
+        public string UpdateUrl { get; set; } = "";
+        public string UpdateCaSha256 { get; set; } = "";
+        public string InstallDir { get; set; } = "";
+        public string TemplatesDir { get; set; } = "";
+        public int SolidWorksYear { get; set; }
+
+        [JsonIgnore]
+        public string InstallPath => PdmPaths.Expand(InstallDir);
         public string Org { get; set; } = "";
         public string Repo { get; set; } = "";
         public string Branch { get; set; } = "main";

@@ -134,7 +134,33 @@ namespace Frc6147.Pdm.Core.Portal
         public string Base => _s.PortalUrl.TrimEnd('/') + "/api";
 
         public static string ClientName(string kind) =>
-            kind + "/" + typeof(PortalClient).Assembly.GetName().Version.ToString(3);
+            kind + "/" + BuildVersion;
+
+        public static string BuildVersion => typeof(PortalClient).Assembly.GetName().Version.ToString(3);
+
+        private sealed class AddinPolicy
+        {
+            public string MinimumVersion { get; set; }
+        }
+
+        public async Task<string> CheckAddinVersionAsync(CancellationToken ct)
+        {
+            try
+            {
+                using (var response = await _http.GetAsync(Base + "/addin", ct).ConfigureAwait(false))
+                {
+                    if (!response.IsSuccessStatusCode) return null;
+                    var policy = JsonSerializer.Deserialize<AddinPolicy>(
+                        await response.Content.ReadAsStringAsync().ConfigureAwait(false), PdmSettings.Json);
+                    if (Version.TryParse(policy?.MinimumVersion, out var minimum) && Version.Parse(BuildVersion) < minimum)
+                        return "Update 6147 PDM to version " + minimum + " or newer before checking in.";
+                    return null;
+                }
+            }
+            catch (HttpRequestException) { return null; }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return null; }
+            catch (JsonException) { return null; }
+        }
 
         public async Task<HttpRequestMessage> Request(HttpMethod m, string path, CancellationToken ct)
         {

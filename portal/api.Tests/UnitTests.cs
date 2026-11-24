@@ -8,6 +8,29 @@ using Pdm.Portal.Storage;
 
 namespace Pdm.Portal.Tests;
 
+public class AddinVersionTests
+{
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("0.9.0", false)]
+    [InlineData("0.9.1", true)]
+    [InlineData("0.10.0", true)]
+    [InlineData("0.9.01", false)]
+    [InlineData("0.9.1.0", false)]
+    [InlineData("garbage", false)]
+    public void MinimumUsesThreeNumericComponents(string? version, bool allowed)
+    {
+        var options = new PortalOptions { AddinMinVersion = "0.9.1" };
+        Assert.Equal(allowed, options.CheckAddinVersion(version) == null);
+    }
+
+    [Fact]
+    public void ZeroMinimumAllowsOlderClients()
+    {
+        Assert.Null(new PortalOptions().CheckAddinVersion(null));
+    }
+}
+
 public class RevisionTests
 {
     private static readonly string[] Skip = ["I", "O", "Q", "S", "X", "Z"];

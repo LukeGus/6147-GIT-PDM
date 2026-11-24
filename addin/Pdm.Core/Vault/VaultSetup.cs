@@ -127,6 +127,9 @@ namespace Frc6147.Pdm.Core.Vault
         public static async Task SetFoldersAsync(Vault v, IList<string> folders, IProgress<OpProgress> progress, CancellationToken ct)
         {
             var include = VaultPaths.FetchInclude(folders ?? new List<string>());
+            if (include.Length > 0 && !string.IsNullOrEmpty(v.Settings.TemplatesDir))
+                include = VaultPaths.FetchInclude((folders ?? new List<string>()).Concat(new[] { v.Settings.TemplatesDir })
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
             if (include.Length == 0) await v.G(ct, "config", "--local", "--unset", "lfs.fetchinclude").ConfigureAwait(false);
             else await v.GCheck(ct, "config", "--local", "lfs.fetchinclude", include).ConfigureAwait(false);
             progress?.Report(new OpProgress("Downloading files"));
@@ -141,7 +144,9 @@ namespace Frc6147.Pdm.Core.Vault
         public static async Task<List<string>> PickedFoldersAsync(Vault v, CancellationToken ct)
         {
             var r = await v.G(ct, "config", "--local", "--get", "lfs.fetchinclude").ConfigureAwait(false);
-            return VaultPaths.FoldersFromFetchInclude(r.Ok ? r.Out.Trim() : "");
+            var folders = VaultPaths.FoldersFromFetchInclude(r.Ok ? r.Out.Trim() : "");
+            folders.RemoveAll(folder => string.Equals(folder, v.Settings.TemplatesDir, StringComparison.OrdinalIgnoreCase));
+            return folders;
         }
 
         // Folders a student can pick from: the top two levels that hold files.
@@ -149,6 +154,9 @@ namespace Frc6147.Pdm.Core.Vault
         {
             var r = await v.GCheck(ct, "ls-tree", "-r", "-d", "--name-only", "-z", "HEAD").ConfigureAwait(false);
             return r.Out.Split('\0').Where(d => d.Length > 0 && !d.StartsWith(".") && d.Count(c => c == '/') <= 1)
+                .Where(d => string.IsNullOrEmpty(v.Settings.TemplatesDir) ||
+                    (!d.Equals(v.Settings.TemplatesDir, StringComparison.OrdinalIgnoreCase) &&
+                     !d.StartsWith(v.Settings.TemplatesDir + "/", StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
         }
 

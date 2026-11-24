@@ -52,7 +52,7 @@ else
     ((${#remove[@]})) && { g rm -q -- "${remove[@]}" || pdm_die "git rm failed"; }
     ((fix_settings)) && g add -- "$s"
     g commit -q -m "Move to the per year folder layout" || pdm_die "git commit failed"
-    out="$(g push -o pdm-archive origin "HEAD:$VAULT_BRANCH" 2>&1)" ||
+    out="$(g push -o pdm-maintenance -o pdm-archive origin "HEAD:$VAULT_BRANCH" 2>&1)" ||
         pdm_die "Push failed: $(tr -d '\r' <<< "$out" | grep -v '^remote: *$' | tail -8)"
     echo "Pushed $(g rev-parse --short HEAD)."
 fi

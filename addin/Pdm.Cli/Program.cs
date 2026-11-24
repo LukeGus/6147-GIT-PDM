@@ -34,11 +34,13 @@ pdm [--profile NAME] [--vault PATH] COMMAND
   send                  send check ins that waited while offline
   number SUB part|assembly [DESC]   get the next part number
   locks                 who has what checked out
+  tools                 apply or reset SOLIDWORKS settings
   prune                 free disk space from old versions
   credential get        git credential helper (git calls this)
 
 Exit codes: 0 done, 1 something was refused, 2 bad command, 3 sign in needed, 4 server not reachable.";
 
+        [STAThread]
         private static int Main(string[] argv)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
@@ -56,8 +58,19 @@ Exit codes: 0 done, 1 something was refused, 2 bad command, 3 sign in needed, 4 
 
             try
             {
+                if (cmd == "update-worker" && args.Count == 2 && int.TryParse(args[0], out int pid) &&
+                    long.TryParse(args[1], out long started))
+                {
+                    Update.CheckAsync(settings, pid, started).GetAwaiter().GetResult();
+                    return 0;
+                }
+                if (cmd == "cleanup-uninstall") return InstallTools.CleanupUninstall(settings);
                 using (var session = new PdmSession(settings, profile, "pdm-cli"))
+                {
+                    if (cmd == "tools") return InstallTools.Show(session);
+                    if (cmd == "check-uninstall") return InstallTools.CheckUninstallAsync(session, args.Contains("--silent")).GetAwaiter().GetResult();
                     return Run(session, cmd, args, vaultPath).GetAwaiter().GetResult();
+                }
             }
             catch (SignInNeededException ex) { Console.Error.WriteLine(ex.Message + " Run: pdm login"); return 3; }
             catch (OfflineException ex) { Console.Error.WriteLine(ex.Message); return 4; }

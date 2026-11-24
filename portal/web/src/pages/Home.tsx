@@ -1,6 +1,6 @@
 import { Activity as ActivityIcon, BadgeCheck, Hash, Pencil } from "lucide-react";
 import { Link } from "react-router";
-import { useActivity, useLocks, useMe, useRecentReleases } from "../api/hooks";
+import { useActivity, useAddin, useLocks, useMe, useRecentReleases } from "../api/hooks";
 import type { Activity } from "../api/types";
 import { PageHead } from "../layout/Shell";
 import { plainName } from "../lib/time";
@@ -102,6 +102,7 @@ function RecentReleases() {
 
 export function HomePage() {
   const me = useMe();
+  const addin = useAddin();
   const name = me.data?.fullName?.split(" ")[0] || me.data?.login;
   return (
     <>
@@ -116,6 +117,11 @@ export function HomePage() {
       />
       <div className="grid-main">
         <div className="stack">
+          {addin.data?.downloadUrl && (
+            <Card title="SOLIDWORKS add-in">
+              <a href={addin.data.downloadUrl}>Get 6147 PDM for Windows</a>
+            </Card>
+          )}
           <Card title="My check outs">
             <MyCheckouts />
           </Card>

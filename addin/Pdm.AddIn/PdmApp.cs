@@ -10,7 +10,9 @@ using Frc6147.Pdm.Core;
 using Frc6147.Pdm.Core.Auth;
 using Frc6147.Pdm.Core.Portal;
 using Frc6147.Pdm.Core.Vault;
+using Frc6147.Pdm.Windows;
 using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
 
 namespace Frc6147.Pdm.AddIn
 {
@@ -190,6 +192,13 @@ namespace Frc6147.Pdm.AddIn
         private void OpenVault(string path)
         {
             Vault = Session.OpenVault(Host, path);
+            if (_sw != null && Settings.SolidWorksYear > 0 && !string.IsNullOrEmpty(Settings.TemplatesDir) &&
+                !string.IsNullOrEmpty(Settings.UpdateCaSha256) &&
+                string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PDM_SETTINGS")))
+            {
+                try { SolidWorksSettings.Apply(Settings, Vault.Root, applyInSolidWorks: ApplyFileLocations); }
+                catch (Exception ex) { Log.Error("Set SOLIDWORKS file locations", ex); }
+            }
             Vault.OnlineChanged += on => Post(Raise);
             try { Rules = VaultRules.Load(Vault.Root); } catch (PdmException ex) { Log.Warn(ex.Message); }
             Screen = Screen.Main;
@@ -197,6 +206,21 @@ namespace Frc6147.Pdm.AddIn
             StartLive();
             Raise();
             _ = AfterOpenAsync();
+        }
+
+        private void ApplyFileLocations(string[] paths, bool search)
+        {
+            var locations = new[]
+            {
+                swUserPreferenceStringValue_e.swFileLocationsDocumentTemplates,
+                swUserPreferenceStringValue_e.swFileLocationsSheetFormat,
+                swUserPreferenceStringValue_e.swFileLocationsMaterialDatabases,
+                swUserPreferenceStringValue_e.swFileLocationsCustomPropertyFile
+            };
+            for (int i = 0; i < locations.Length; i++)
+                _sw.SetUserPreferenceStringValue((int)locations[i], paths[i]);
+            _sw.SetSearchFolders((int)swSearchFolderTypes_e.swDocumentType, paths[4]);
+            _sw.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swUseFolderSearchRules, search);
         }
 
         private async Task AfterOpenAsync()

@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Pdm.Core\Pdm.Core.csproj" />
+    <Compile Include="..\Installer\SolidWorksSettings.cs" Link="SolidWorksSettings.cs" />
   </ItemGroup>
 
   <ItemGroup>

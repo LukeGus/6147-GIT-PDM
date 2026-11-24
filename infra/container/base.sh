@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Base setup inside the PDM container. Run as root by infra/container/run-base.sh. Safe to run again.
-# Needs these environment values: TIMEZONE CT_ADMIN_USER CT_SUBNET CT_GATEWAY SSH_PORT GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT
+# Values are passed by run-base.sh.
 set -euo pipefail
 log() { printf '[ct] %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-for v in TIMEZONE CT_ADMIN_USER CT_SUBNET CT_GATEWAY SSH_PORT GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT; do
+for v in TIMEZONE CT_ADMIN_USER CT_SUBNET CT_GATEWAY SSH_PORT GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT ADDIN_UPDATE_PORT; do
     [[ -n "${!v:-}" ]] || die "$v is not set"
 done
 [[ $EUID -eq 0 ]] || die "Run as root"
@@ -97,7 +97,7 @@ table inet filter {
         ct state invalid drop
         ip protocol icmp accept
         ip6 nexthdr ipv6-icmp accept
-        ip saddr $CT_SUBNET tcp dport { $SSH_PORT, $PORTAL_PUBLIC_PORT, $GITEA_PUBLIC_PORT } counter accept
+        ip saddr $CT_SUBNET tcp dport { $SSH_PORT, $PORTAL_PUBLIC_PORT, $GITEA_PUBLIC_PORT, $ADDIN_UPDATE_PORT } counter accept
         counter comment "dropped"
     }
     chain forward {

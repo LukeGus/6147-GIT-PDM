@@ -91,7 +91,7 @@ else
     msg="Add missing vault seed files"
 fi
 g commit -q -m "$msg" || pdm_die "git commit failed"
-opts=()
-((archive)) && opts=(-o pdm-archive)
+opts=(-o pdm-maintenance)
+((archive)) && opts+=(-o pdm-archive)
 out="$(g push "${opts[@]}" origin "HEAD:$VAULT_BRANCH" 2>&1)" || pdm_die "Push failed: $(tr -d '\r' <<< "$out" | grep -v '^remote: *$' | tail -8)"
 echo "Pushed $(g rev-parse --short HEAD) with ${#added[@]} new and ${#replaced[@]} replaced file(s)."
