@@ -2,10 +2,16 @@
 
 Last updated: 2026-11-24.
 
+## Portal weight display and add-in footer (0.9.8)
+
+- Web release `20261124-163348-b64770d7b4` shows file and configuration weights in pounds and accepts pounds for print calibration. The Materials page labels slicer settings and notes separately. The Reopen action has spacing beside the name in Shop history.
+- Browser checks verified the displayed weights, pounds-to-grams calibration, and Reopen spacing on desktop and phone. The add-in footer passed signed-in and signed-out checks without the server address.
+- The private feed serves 0.9.8. The pilot verified the downloaded installer while the current SOLIDWORKS session stayed open. Installation is queued for normal exit.
+
 ## Pane navigation (0.9.7)
 
 - Files, Library, and Shop have their own tabs. New file and Check in sit with Search files. Check out, Data card, and History appear with file details. Get latest and Deleted files are direct actions at the bottom of the pane.
-- The private feed serves 0.9.7. The pilot downloaded the verified package while SOLIDWORKS stayed open. Installation is queued for normal exit. Portal web release `20261124-162551-6049a5c793` includes the updated recovery instructions.
+- The pilot verified the 0.9.7 download while SOLIDWORKS stayed open. Portal web release `20261124-162551-6049a5c793` includes the updated recovery instructions.
 - The packaged pane passed navigation and selected-file action checks at widths of 235 and 350 DIPs. All 46 add-in unit checks and 20 portal web unit checks passed.
 
 ## Usability release (0.9.6)
