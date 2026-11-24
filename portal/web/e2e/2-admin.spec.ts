@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { env, num, STATE } from "./env";
 
 // What an admin sees and can do, on the seeded test repo.
-test.use({ storageState: STATE.admin });
+test.use({ storageState: STATE.admin, trace: "off", screenshot: "off" });
 
 const PERSON = "e2e-person";
 
