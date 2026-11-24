@@ -30,25 +30,18 @@ public static partial class TempPassword
     // Short plain words, so a temporary password is easy to read out loud in the shop.
     private static readonly string[] Words =
     [
-        "blue", "red", "green", "gold", "gray", "black", "white", "pink", "teal", "lime",
-        "gear", "bolt", "nut", "shaft", "wheel", "belt", "chain", "motor", "drill", "lathe",
-        "mill", "file", "saw", "vise", "clamp", "rivet", "screw", "spring", "plate", "tube",
-        "arm", "claw", "hook", "lift", "drive", "robot", "field", "ramp", "ball", "cone",
-        "cube", "note", "ring", "bar", "pin", "cam", "hub", "axle", "frame", "panel",
-        "fast", "quick", "bright", "calm", "brave", "bold", "sharp", "smart", "steady", "lucky",
-        "north", "south", "east", "west", "river", "lake", "hill", "stone", "cloud", "storm",
-        "maple", "oak", "pine", "cedar", "birch", "fox", "hawk", "owl", "bear", "wolf",
-        "tiger", "otter", "eagle", "robin", "crane", "moose", "bison", "seal", "whale", "shark",
-        "apple", "lemon", "mango", "plum", "pear", "peach", "berry", "melon", "olive", "bean",
+        "ash", "bark", "barn", "bay", "bear", "bean", "beech", "beef", "bench", "berry", "brass", "bread",
+        "bush", "card", "cart", "cat", "crab", "desk", "duck", "farm", "fern", "gear", "gem", "grass",
+        "hawk", "mash", "neck", "pear", "ram", "red", "track", "wrench",
     ];
 
     public static string Make() =>
         $"{Words[RandomNumberGenerator.GetInt32(Words.Length)]}-{Words[RandomNumberGenerator.GetInt32(Words.Length)]}-" +
-        $"{RandomNumberGenerator.GetInt32(10, 100)}";
+        $"{RandomNumberGenerator.GetInt32(2, 10)}{RandomNumberGenerator.GetInt32(2, 10)}";
 
     public static bool LooksRight(string p) => Shape().IsMatch(p);
 
-    [GeneratedRegex("^[a-z]+-[a-z]+-[0-9]{2}$")]
+    [GeneratedRegex("^[a-hjkmnp-z]{3,}-[a-hjkmnp-z]{3,}-[2-9]{2}$")]
     private static partial Regex Shape();
 }
 

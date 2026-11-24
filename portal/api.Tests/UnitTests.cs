@@ -236,7 +236,7 @@ public class WebApiTests
         for (var i = 0; i < 200; i++)
         {
             var p = Pdm.Portal.Admin.TempPassword.Make();
-            Assert.True(Pdm.Portal.Admin.TempPassword.LooksRight(p), p);
+            Assert.True(Pdm.Portal.Admin.TempPassword.LooksRight(p));
             Assert.True(p.Length >= 8, "Gitea needs 8 characters: " + p);
             seen.Add(p);
         }
