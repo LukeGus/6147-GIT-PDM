@@ -196,7 +196,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var full = vault.Full(path);
                     if (vault.ToVault(full) != path || VaultPaths.Folder(path) != folder) throw new PdmException("Invalid library path.");
                     var content = new StackPanel { Orientation = Orientation.Horizontal };
-                    var picture = new Image { Width = 48, Height = 40 };
+                    var picture = new Image { Width = 48, Height = 40, Margin = new Thickness(0, 0, 8, 0) };
                     content.Children.Add(picture);
                     content.Children.Add(new TextBlock { Text = item.File.Name, VerticalAlignment = VerticalAlignment.Center });
                     var button = new Button { Content = content, ToolTip = "Click to insert or drag into an assembly" };
