@@ -6,7 +6,7 @@ Last updated: 2026-11-24.
 
 - [Team guide](guide/TEAM-GUIDE.md), [cheat sheet](guide/CHEAT-SHEET.md), [admin guide](guide/ADMIN-GUIDE.md) and [runbook](RUNBOOK.md) cover student setup, daily CAD work, accounts, recovery and updates. The team guide and cheat sheet are together on a [ChatGPT Page](https://chatgpt.com/space/page_106781fb0ee481918dbb051aeb7d3e69) with three screenshots.
 - `scripts/add-member.sh` creates a local Gitea account and adds it to Team or Team and Admins. It saves the temporary password by name in the admin PC's secrets file. The portal can add, reset and turn off accounts. New and reset passwords use two short words and two digits. A disposable account on Gitea 28.4.0 reached the required password-change screen on first sign-in. A retry kept the password and both test team memberships. The disposable account was removed.
-- Portal API `20261124-104949-64f72caf3f` is live at `http://10.10.10.11/api`. The G12 add-in and download feed versions below still apply. The roster awaits Luke's decision. Team access is a later step.
+- Portal API `20261124-104949-64f72caf3f` is live at `http://10.10.10.11/api`. The G12 add-in and download feed versions below still apply. Luke deferred the real roster. Team access is a later step.
 - Both config checks, the seed checks, the portal account test and `scripts/test-server.sh` passed. The server check included a test check-in and release, lock enforcement and a 50 MB Git LFS round trip with a matching checksum.
 - The full portal API suite did not finish during the G13 runs. The first run was stopped after 72 passes and the retry hit its time limit after 68 passes. Both reported zero failed assertions. All 56 unit tests passed separately, as did the account, live-event and part-number tests.
 
@@ -270,6 +270,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - G8 supports ordinary deletion and restoration from the 6147 tab.
 - G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
 - To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile.
+- G14: investigate why the full portal API suite did not finish in G13. Record a complete run as part of the final review.
 
 ## Later
 - [ ] Decide and roll out private team access
