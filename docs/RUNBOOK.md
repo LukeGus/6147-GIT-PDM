@@ -39,6 +39,8 @@ Run `scripts/Remove-TestFiles.ps1` without arguments to review its list. Run it 
 
 To check the new Shop PDF in a browser, set `PDM_E2E_G12_NUMBER` to the part number from the rehearsal. With revision B released, run `bash portal/web/e2e/run.sh --no-seed --trace off -g 'G12 Shop'` from Git Bash.
 
+With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `powershell -File addin\Pdm.Tests\Test-CadVault.ps1 -HandsOn` to drive the handoff and offline checks in two SOLIDWORKS processes. It briefly disconnects Tailscale on this PC and reconnects it after saving the edit.
+
 ## Secrets
 - File: `C:\Users\Luke\.6147-pdm\secrets.env`, one `NAME=value` per line. Never commit, paste or log it.
 - The names scripts need are in `config/secret-names.txt`. To add any that are missing (empty, existing lines untouched):

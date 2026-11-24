@@ -4,10 +4,10 @@ Last updated: 2026-11-24.
 
 ## Two-person test (G12)
 
-- The G12 repo is `frc6147/pdm-g12-test`. The portal API `20261124-083030-3e571bcb0b-dirty` runs at `http://10.10.10.11/api`, and Gitea uses `http://10.10.10.11:3000/`. The 0.9.5 rehearsal installer and launcher are staged on Luke's PC. The private update feed serves 0.9.4.
+- Portal API `20261124-103239-cb25bc7db1` runs at `http://10.10.10.11/api`, and Gitea uses `http://10.10.10.11:3000/`. Add-in 0.9.5 is installed and was opened successfully on Luke's PC. The private update feed serves 0.9.4.
 - A model release now covers its same-number drawings. Folder delete and restore work on the CAD files and cards together. Check-in keeps the actual filename case and sends previews in the background.
-- The automated rehearsal files, releases and portal records were cleared. The G12 repo has been seeded for the separate Windows account run. Both the team vault and the shared portal test branch stayed at their original commits during cleanup.
-- See [the G12 test report](test-report.md) for evidence and timings. The separate Windows account run and real Tailscale cycle are pending.
+- Two Gitea accounts used separate SOLIDWORKS processes and vault clones under Luke's Windows login. The lock dialog named B, the open assembly picked up B's edit, and a real Tailscale disconnect and reconnect passed.
+- Removed the G12 repo and its rehearsal data. See [the G12 test report](test-report.md) for evidence and timings.
 
 ## Parts library (G11)
 
@@ -177,7 +177,7 @@ Tested in Luke's SOLIDWORKS 2026 SP4.1 on 2026-11-23:
 
 Found and fixed during the test: the add-in class needs IDispatch for SOLIDWORKS's menu callbacks (`ClassInterfaceType.AutoDispatch`); the SOLIDWORKS interop DLLs ship next to the add-in as in G1; previews are filed by the oid read from Git because SOLIDWORKS holds open files; doubles in meta files are written as decimals (.NET Framework wrote 0.084000000000000005).
 
-Not tested in SOLIDWORKS yet (covered by integration tests or left for G12): check in while Tailscale is off, the outside-the-vault warning, include children on an assembly, the newer SOLIDWORKS version warning (this PC has the team version).
+G12 verified that a checked-out edit survives a real disconnect and reaches B's copy after reconnecting. It also checked in an assembly with its new child files. The integration suite tested queued check-in. The outside-the-vault and newer SOLIDWORKS warnings still need a hands-on check.
 
 Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22 removed DT and IN). DT and IN were put back through the portal settings endpoint (`2ee2f4a`); EE stays because it has part numbers. Subsystems now: RB, DT, IN, EE.
 
@@ -247,7 +247,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G9 Installer and auto-update
 - [x] G10 Templates, properties and subsystems
 - [x] G11 Parts library: COTS, hardware, field and KoP importer ready for kickoff
-- [ ] G12 Two-person test and fix what breaks
+- [x] G12 Two-person test and fix what breaks
 - [ ] G13 Guides, roster and the admin runbook
 - [ ] G14 Final review
 
@@ -261,7 +261,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - G8: `ICadHost` (Pdm.Core) is the place for new SOLIDWORKS work (rename, release, history). SOLIDWORKS calls must run on its UI thread (`SwHost.On`). The FeatureManager menu items are `PdmAddin.Popups`; menu callbacks need the class to stay `ClassInterfaceType.AutoDispatch`.
 - G8 supports ordinary deletion and restoration from the 6147 tab.
 - G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
-- G12: the second person is ready (`bash addin/login-second-user.sh`, profile `second`). Don't rebuild `addin/out` while that clone pushes: its credential helper points there.
+- To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile.
 
 ## Later
 - [ ] Team access from the internet (Tailscale sharing, Cloudflare Tunnel with Access, or a reverse proxy with TLS)
