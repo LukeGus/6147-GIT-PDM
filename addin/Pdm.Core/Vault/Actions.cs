@@ -50,6 +50,9 @@ namespace Frc6147.Pdm.Core.Vault
 
     public sealed partial class Vault
     {
+        public async Task<bool> HasIncomingAsync(CancellationToken ct) =>
+            await HasRef(Origin, ct).ConfigureAwait(false) && (await IncomingAsync(ct).ConfigureAwait(false)).Count > 0;
+
         private async Task<List<string>> IncomingAsync(CancellationToken ct)
         {
             var r = await GCheck(ct, "diff", "--name-only", "-z", "--no-renames", "HEAD.." + Origin).ConfigureAwait(false);
@@ -76,13 +79,14 @@ namespace Frc6147.Pdm.Core.Vault
 
         // ---------------- Get latest ----------------
 
-        public Task<ActionResult> GetLatestAsync(IProgress<OpProgress> progress, CancellationToken ct) => Exclusive(async () =>
+        public Task<ActionResult> GetLatestAsync(IProgress<OpProgress> progress, CancellationToken ct, bool automatic = false) => Exclusive(async () =>
         {
             var res = new ActionResult();
             progress?.Report(new OpProgress("Checking the server"));
             if (!await FetchAsync(ct, progress).ConfigureAwait(false)) throw new PdmException(GitException.CouldNotReach);
             if (OfflineQueue.Load(Root).Entries.Count > 0 || await AheadAsync(ct).ConfigureAwait(false) > 0)
             {
+                if (automatic) return res;
                 var sent = await SendAsync(progress, ct).ConfigureAwait(false);
                 res.Problems.AddRange(sent.Problems);
                 res.Notes.AddRange(sent.Notes);
@@ -90,11 +94,20 @@ namespace Frc6147.Pdm.Core.Vault
                 res.Message = sent.Message;
                 if (!sent.Ok) return res;
             }
+            var exclusions = await VaultSetup.DownloadExclusionsAsync(this, ct).ConfigureAwait(false);
+            await VaultSetup.WriteDownloadExclusionsAsync(this, exclusions, ct).ConfigureAwait(false);
             var incoming = await IncomingAsync(ct).ConfigureAwait(false);
+            if (automatic && incoming.Count > 0)
+            {
+                var status = await StatusAsync(false, ct).ConfigureAwait(false);
+                if (incoming.Any(path => status.Get(path) is FileStatus file && (file.Modified || file.New || file.LockMine || file.DeletedLocally)))
+                    return res;
+            }
             var full = incoming.Select(Full).ToList();
             var unsaved = Host.UnsavedAmong(full);
             if (unsaved.Count > 0)
             {
+                if (automatic) return res;
                 res.Unsaved.AddRange(unsaved);
                 res.Message = "Save or close these first, then Get latest again: " + string.Join(", ", unsaved) + ".";
                 return res;
@@ -121,6 +134,18 @@ namespace Frc6147.Pdm.Core.Vault
                 var pull = await LfsWithProgress(ct, progress, "Downloading", "lfs", "pull").ConfigureAwait(false);
                 if (!pull.Ok) throw new GitException(new[] { "lfs" }, pull);
                 await UpdateTemplatesAsync(ct).ConfigureAwait(false);
+                foreach (var name in new[] { "Templates", "Library", "02 Field and KoP" })
+                {
+                    if (name.Equals(Settings.TemplatesDir, StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals(Settings.LibraryDir, StringComparison.OrdinalIgnoreCase)) continue;
+                    var folder = Full(name);
+                    try
+                    {
+                        if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    { Log.Info("Empty legacy folder: " + ex.Message); }
+                }
             }
             finally
             {
@@ -317,18 +342,6 @@ namespace Frc6147.Pdm.Core.Vault
             // 3. Data card.
             var rules = VaultRules.Load(Root);
             if (res.Problems.Count > 0) return res;
-            if (Host is IDataCardHost editor)
-            {
-                foreach (var path in infos.Keys.Where(p => st.Get(p).New && !p.Equals(req.MovedTo, StringComparison.OrdinalIgnoreCase)).ToList())
-                {
-                    if (!editor.EditCard(Full(path), path, rules, infos[path], Auth.Current?.DisplayName))
-                    {
-                        res.Problems.Add("Check in canceled.");
-                        return res;
-                    }
-                    infos[path] = Host.Describe(Full(path)) ?? throw new PdmException("Could not read the saved data card.");
-                }
-            }
             var fills = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var kv in infos)
             {
@@ -401,6 +414,8 @@ namespace Frc6147.Pdm.Core.Vault
             var queue = OfflineQueue.Load(Root);
             var entry = new OfflineQueue.Entry { Comment = comment, Files = new List<string>(set), Keep = req.KeepCheckedOut, At = DateTimeOffset.UtcNow };
             if (req.MovedFrom != null) entry.Files.Add(req.MovedFrom);
+            entry.ExpectedLocks = entry.Files.Select(st.Get).Where(s => s?.LockMine == true && s.Lock != null)
+                .ToDictionary(s => s.Path, s => s.Lock.Id, StringComparer.OrdinalIgnoreCase);
             if (req.Release) entry.PushOptions.Add("pdm-release");
             foreach (var state in set.Select(st.Get).Where(f => f?.PortalState == "Revising" && !string.IsNullOrEmpty(f.Number)))
                 entry.PushOptions.Add("pdm-revise=" + state.Number);
@@ -475,6 +490,45 @@ namespace Frc6147.Pdm.Core.Vault
                 if (!await FetchAsync(ct).ConfigureAwait(false)) { res.Queued = true; return res; }
                 if (await AheadAsync(ct).ConfigureAwait(false) > 0)
                 {
+                    var checkedLockIds = new List<string>();
+                    var expected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in queue.Entries)
+                    {
+                        if (entry.ExpectedLocks != null)
+                        {
+                            foreach (var item in entry.ExpectedLocks) expected[item.Key] = item.Value;
+                        }
+                        else if (!string.IsNullOrEmpty(entry.Commit))
+                        {
+                            var old = await GCheck(ct, "diff-tree", "--no-commit-id", "--no-renames", "-r", "--name-only",
+                                "--diff-filter=MDT", "-z", entry.Commit).ConfigureAwait(false);
+                            foreach (var path in old.Out.Split('\0').Where(p => p.Length > 0 && IsLockable(p)))
+                                if (!expected.ContainsKey(path)) expected[path] = null;
+                        }
+                    }
+                    if (expected.Count > 0)
+                    {
+                        var check = await G(ct, "lfs", "locks", "--json").ConfigureAwait(false);
+                        if (!check.Ok)
+                        {
+                            var problem = new GitException(new[] { "lfs", "locks" }, check);
+                            if (!problem.Offline) throw problem;
+                            SetOnline(false);
+                            res.Queued = true;
+                            return res;
+                        }
+                        var mineNow = StatusMerge.ParseLocks(check.Out).Where(l => l.Owner.Equals(Me, StringComparison.OrdinalIgnoreCase))
+                            .ToDictionary(l => l.Path, l => l.Id, StringComparer.OrdinalIgnoreCase);
+                        foreach (var item in expected)
+                        {
+                            if (mineNow.TryGetValue(item.Key, out var id) && (item.Value == null || item.Value == id))
+                                checkedLockIds.Add(id);
+                            else
+                                res.Problems.Add("The check out for " + VaultPaths.FileName(item.Key) +
+                                    " changed before this check in was sent. Your saved changes are on this PC. Ask an admin to help recover them.");
+                        }
+                        if (res.Problems.Count > 0) return res;
+                    }
                     if (Portal != null && await Portal.CheckAddinVersionAsync(ct).ConfigureAwait(false) is string update)
                     { res.Problems.Add(update); return res; }
                     if (!(await G(ct, "merge-base", "--is-ancestor", Origin, "HEAD").ConfigureAwait(false)).Ok)
@@ -507,7 +561,7 @@ namespace Frc6147.Pdm.Core.Vault
                         finally { Host.AfterFilesChange(touched.Where(File.Exists)); }
                     }
                     progress?.Report(new OpProgress("Sending to the server"));
-                    var push = await LfsPushWithProgress(progress, queue, ct).ConfigureAwait(false);
+                    var push = await LfsPushWithProgress(progress, queue, checkedLockIds, ct).ConfigureAwait(false);
                     if (!push.Ok)
                     {
                         var ge = new GitException(new[] { "push" }, push);
@@ -572,10 +626,10 @@ namespace Frc6147.Pdm.Core.Vault
             return lines.Count == 0 ? null : HookMessage.Start + "\n" + string.Join("\n", lines);
         }
 
-        private Task<GitResult> LfsPushWithProgress(IProgress<OpProgress> progress, OfflineQueue queue, CancellationToken ct)
+        private Task<GitResult> LfsPushWithProgress(IProgress<OpProgress> progress, OfflineQueue queue, IList<string> checkedLockIds, CancellationToken ct)
         {
             var args = new List<string> { "push", "-o", "pdm-client=" + PortalClient.BuildVersion };
-            foreach (var option in queue.Entries.SelectMany(e => e.PushOptions).Distinct())
+            foreach (var option in queue.Entries.SelectMany(e => e.PushOptions).Concat(checkedLockIds.Select(id => "pdm-lock=" + id)).Distinct())
             {
                 args.Add("-o");
                 args.Add(option);

@@ -42,7 +42,7 @@
       <StackPanel x:Name="FolderPicker" Margin="0,16,0,0" Visibility="Collapsed">
         <TextBlock Style="{DynamicResource TextLabel}" Text="Folders to download" />
         <TextBlock Style="{DynamicResource TextMuted}" Margin="0,0,0,8"
-                   Text="Pick what you work on. Files in other folders stay on the server until you need them." />
+                   Text="All folders download by default. Uncheck folders to skip future downloads for them." />
         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320">
           <StackPanel x:Name="FolderList" />
         </ScrollViewer>
@@ -62,6 +62,8 @@
       <Border Grid.Row="0" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="4">
         <StackPanel>
           <WrapPanel x:Name="Toolbar" />
+          <TextBlock Style="{DynamicResource TextLabel}" Text="Search files" Margin="4,4,4,0" />
+          <TextBox x:Name="FileSearch" Margin="4,0,4,4" AutomationProperties.Name="Search files" />
           <ScrollViewer MaxHeight="84" VerticalScrollBarVisibility="Auto">
             <TextBlock x:Name="Notices" Style="{DynamicResource TextBody}" TextWrapping="Wrap" Visibility="Collapsed"/>
           </ScrollViewer>
@@ -94,6 +96,11 @@
           <TextBlock x:Name="TreeEmptyTitle" Style="{DynamicResource TextBody}" Text="Loading your vault" />
           <TextBlock x:Name="TreeEmptyText" Style="{DynamicResource TextMuted}" Margin="0,4,0,0" />
         </StackPanel>
+
+        <DockPanel x:Name="SearchPanel" Visibility="Collapsed" Background="{DynamicResource Surface}" Margin="4">
+          <TextBlock x:Name="SearchStatus" DockPanel.Dock="Top" Style="{DynamicResource TextMuted}" Margin="4" />
+          <ListBox x:Name="SearchResults" DisplayMemberPath="Label" AutomationProperties.Name="Search results" />
+        </DockPanel>
 
         <DockPanel x:Name="ReferencesPanel" Background="{DynamicResource Surface}" Visibility="Collapsed" Margin="0">
           <Button x:Name="ReferencesBack" Style="{DynamicResource BtnSecondary}" Content="Back to files" DockPanel.Dock="Bottom" Margin="12"/>
@@ -150,7 +157,7 @@
     <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="12,4">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button x:Name="FoldersLink" Style="{DynamicResource BtnLink}" Content="Folders" Margin="12,0,0,0" Visibility="Collapsed"
+          <Button x:Name="FoldersLink" Style="{DynamicResource BtnLink}" Content="Downloads" Margin="12,0,0,0" Visibility="Collapsed"
                   ToolTip="Pick which folders download to this PC" />
           <Button x:Name="SignOutLink" Style="{DynamicResource BtnLink}" Content="Sign out" Margin="12,0,0,0" Visibility="Collapsed" />
         </StackPanel>

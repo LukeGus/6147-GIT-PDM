@@ -176,7 +176,7 @@ namespace Frc6147.Pdm.Core.Vault
                 {
                     if (p.Name == "Number")
                         problems.Add(file + ": the file name must start with a part number, like " + Example(rules) +
-                                     ". Get one on the portal's New number page, then use File, Save As to give the file that name.");
+                                     ". Use New file in the 6147 tab to create a numbered file.");
                     else if (p.Name == "Subsystem" && rules.SubsystemFor(vaultPath) == null && !vaultPath.StartsWith("Library/", StringComparison.OrdinalIgnoreCase))
                         problems.Add(file + ": this folder is not a subsystem folder, so the file has no subsystem. Save it in one of these: " +
                                      string.Join(", ", rules.Subsystems.Select(s => s.Folder)) + ".");

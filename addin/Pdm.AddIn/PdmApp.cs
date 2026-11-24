@@ -76,18 +76,20 @@ namespace Frc6147.Pdm.AddIn
             _noticeTime = noticeTime ?? (() => DateTimeOffset.Now);
             Session = session ?? new PdmSession(settings, "default", "addin");
             Host = new SwHost(sw, ui);
-            _refreshTimer = new DispatcherTimer(TimeSpan.FromMinutes(2), DispatcherPriority.Background, (s, e) => _ = RefreshAsync(true), ui);
+            _refreshTimer = new DispatcherTimer(TimeSpan.FromMinutes(2), DispatcherPriority.Background, (s, e) => _ = RefreshIncomingAsync(), ui);
             _soonTimer = new DispatcherTimer(TimeSpan.FromSeconds(1.5), DispatcherPriority.Background, (s, e) =>
             {
                 _soonTimer.Stop();
                 var f = _soonFetch;
                 _soonFetch = false;
-                _ = RefreshAsync(f);
+                _ = f ? RefreshIncomingAsync() : RefreshAsync(false);
             }, ui);
             _soonTimer.Stop();
             _previewTimer = new DispatcherTimer(TimeSpan.FromSeconds(60), DispatcherPriority.Background, (s, e) => _ = FlushPreviewsAsync(), ui);
             _previewTimer.Stop();
         }
+
+        public bool IsAdmin { get; private set; }
 
         public string Me => Session.Auth.Current?.DisplayName ?? "";
 
@@ -121,6 +123,7 @@ namespace Frc6147.Pdm.AddIn
         public void SignOut()
         {
             StopLive();
+            IsAdmin = false;
             Session.Auth.SignOut();
             Vault = null;
             Status = null;
@@ -141,31 +144,23 @@ namespace Frc6147.Pdm.AddIn
             Raise();
         }
 
-        // Step 1: get the file list (no big downloads yet), then show the folder picker.
         public async Task SetupCloneAsync()
         {
             var v = Session.OpenVault(Host, SetupPath);
             var r = await Run("Setting up your vault", async (p, ct) =>
             {
-                await VaultSetup.CloneAsync(v, null, p, ct);
-                FolderChoices = await VaultSetup.FolderChoicesAsync(v, ct);
+                await VaultSetup.CloneAsync(v, new List<string>(), p, ct);
                 return null;
             }, refresh: false);
-            if (r == null && FolderChoices.Count > 0)
-            {
-                Vault = v;
-                PickedFolders = FolderChoices.ToList();
-                Raise();
-            }
+            if (r == null) OpenVault(v.Root);
         }
 
-        // Step 2 (and later from "Folders"): download the picked folders, then show the vault.
-        public async Task DownloadFoldersAsync(List<string> picked)
+        public async Task DownloadFoldersAsync(List<string> exclusions)
         {
-            var all = picked.Count == FolderChoices.Count;
-            var r = await Run("Downloading files", async (p, ct) =>
+            exclusions = exclusions.Where(f => !exclusions.Any(x => f.StartsWith(x + "/", StringComparison.OrdinalIgnoreCase))).ToList();
+            var r = await Run("Saving download settings", async (p, ct) =>
             {
-                await VaultSetup.SetFoldersAsync(Vault, all ? new List<string>() : picked, p, ct);
+                await VaultSetup.SetDownloadExclusionsAsync(Vault, exclusions, p, ct);
                 return null;
             }, refresh: false);
             if (r == null) OpenVault(Vault.Root);
@@ -173,10 +168,11 @@ namespace Frc6147.Pdm.AddIn
 
         public async Task ShowFolderPickerAsync()
         {
-            if (Vault == null) return;
+            if (Vault == null || Busy) return;
             FolderChoices = await VaultSetup.FolderChoicesAsync(Vault, CancellationToken.None);
-            var picked = await VaultSetup.PickedFoldersAsync(Vault, CancellationToken.None);
-            PickedFolders = picked.Count == 0 ? FolderChoices.ToList() : FolderChoices.Where(f => picked.Any(x => x.Equals(f, StringComparison.OrdinalIgnoreCase) || f.StartsWith(x + "/", StringComparison.OrdinalIgnoreCase))).ToList();
+            var excluded = await VaultSetup.DownloadExclusionsAsync(Vault, CancellationToken.None);
+            PickedFolders = FolderChoices.Where(f => !excluded.Any(x => f.Equals(x, StringComparison.OrdinalIgnoreCase)
+                || f.StartsWith(x + "/", StringComparison.OrdinalIgnoreCase))).ToList();
             SetupPath = Vault.Root;
             SetupNote = null;
             ChangingFolders = true;
@@ -193,6 +189,8 @@ namespace Frc6147.Pdm.AddIn
 
         private void OpenVault(string path)
         {
+            ChangingFolders = false;
+            FolderChoices = new List<string>();
             Vault = Session.OpenVault(Host, path);
             Host.VaultRoot = Vault.Root;
             Host.TeamMaterialDatabase = string.IsNullOrEmpty(Settings.TemplatesRelease) ? null :
@@ -231,14 +229,24 @@ namespace Frc6147.Pdm.AddIn
 
         private async Task AfterOpenAsync()
         {
+            var vault = Vault;
             await RefreshAsync(true);
+            if (Vault != vault) return;
             CheckVersion();
             try
             {
                 // The credential helper path may have moved with an update. Put it right.
                 var helper = await Vault.Git.RunAsync(Vault.Root, new[] { "config", "--local", "--get-all", "credential.helper" });
                 if (!helper.Out.Contains(VaultSetup.HelperCommand(Vault.Profile))) await VaultSetup.ConfigureAsync(Vault, CancellationToken.None);
-                if (OfflineQueue.Load(Vault.Root).Entries.Count > 0 && Vault.Online) await SendQueuedAsync();
+                await vault.Exclusive(async () =>
+                {
+                    var exclusions = await VaultSetup.DownloadExclusionsAsync(vault, CancellationToken.None);
+                    await VaultSetup.WriteDownloadExclusionsAsync(vault, exclusions, CancellationToken.None);
+                    return true;
+                }, CancellationToken.None);
+                if (OfflineQueue.Load(vault.Root).Entries.Count > 0 && vault.Online) await SendQueuedAsync();
+                if (vault == Vault && vault.Online && await vault.HasIncomingAsync(CancellationToken.None))
+                    await GetLatestAndLoadRules(vault, automatic: true);
                 await Task.Delay(TimeSpan.FromMinutes(2));
                 if (Vault != null && await Vault.Exclusive(() => VaultSetup.MaybePruneAsync(Vault, CancellationToken.None), CancellationToken.None))
                     Log.Info("Freed disk space with git lfs prune");
@@ -296,15 +304,51 @@ namespace Frc6147.Pdm.AddIn
 
         public void SoonRefreshLocal() => SoonRefresh(false);
 
+        private async Task RefreshIncomingAsync()
+        {
+            var vault = Vault;
+            if (vault == null || Busy || Screen != Screen.Main) return;
+            try { await RefreshAsync(true); }
+            catch (Exception ex) { Log.Error("Refresh team changes", ex); return; }
+            if (Vault != vault || Busy || Status?.Online != true ||
+                !await vault.HasIncomingAsync(CancellationToken.None))
+                return;
+            await GetLatestAndLoadRules(vault, automatic: true);
+        }
+
+        private async Task GetLatestAndLoadRules(Vault vault, bool automatic)
+        {
+            var error = await Run(automatic ? "Getting team changes" : "Getting the latest files",
+                (p, ct) => vault.GetLatestAsync(p, ct, automatic));
+            if (error == null && vault == Vault)
+            {
+                try { Rules = VaultRules.Load(vault.Root); }
+                catch (PdmException ex) { Show(MessageKind.Error, ex.Message); }
+                Raise();
+            }
+        }
+
         public async Task RefreshAsync(bool fetch)
         {
             if (Vault == null || Busy) return;
             try
             {
                 var vault = Vault;
+                var previous = Status;
                 var status = await vault.StatusAsync(fetch, CancellationToken.None);
                 if (vault != Vault) return;
                 Status = status;
+                if (fetch && status.Online)
+                {
+                    try { IsAdmin = (await vault.Portal.MeAsync(CancellationToken.None))?.Admin == true; }
+                    catch (PdmException ex) { Log.Warn("Check permissions: " + ex.Message); }
+                    if (vault != Vault) return;
+                }
+                if (status.Online && previous != null)
+                {
+                    var lost = previous.Files.Values.Where(f => f.LockMine && status.Get(f.Path)?.LockMine != true).Select(f => f.Path);
+                    vault.FixReadOnly(lost, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                }
                 var open = new HashSet<string>(Host.OpenDocs().Keys.Select(vault.ToVault), StringComparer.OrdinalIgnoreCase);
                 var folders = ProfileState.Load(vault.DataDir).Folders;
                 Notices = status.Files.Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
@@ -401,7 +445,7 @@ namespace Frc6147.Pdm.AddIn
 
         public void CloseMessage() { Message = null; Raise(); }
 
-        public Task GetLatestAsync() => Run("Getting the latest files", (p, ct) => Vault.GetLatestAsync(p, ct));
+        public Task GetLatestAsync() => GetLatestAndLoadRules(Vault, automatic: false);
 
         // From the pane, the first file opens in SOLIDWORKS after it is checked out: you check out to work on it.
         // The "Check out?" question passes openAfter false, because that file is already open.

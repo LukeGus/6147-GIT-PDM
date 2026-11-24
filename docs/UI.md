@@ -116,7 +116,7 @@ The same tokens, icons, status table and words as the portal, made to sit next t
 - Compact sizes: tree rows 24 px, buttons and inputs 28 px. SOLIDWORKS is used with a mouse, and its own rows are this size.
 - Icons: Lucide paths from the same pinned `lucide-react`, made by `addin/Pdm.AddIn/Icons/make-icons.mjs` into `Icons.g.cs`. 16 px, stroke 1.75.
 - Tab icon: the team logo (`portal/web/public/logo.png`).
-- One primary (yellow) button per screen: Sign in, Set up vault or Download N folders, Check in N files, or the action in a question.
+- One primary (yellow) button per screen: Sign in, Set up vault, Create, Check in N files, or the action in a question.
 - Progress shows in place under the toolbar with words ("Downloading 12 of 40 files"); the pane never freezes.
 - Messages show under the toolbar with an icon and a colored border: success closes after 5 seconds, errors and warnings stay until closed. A warning can carry its fix as a button ("Get latest").
 - Questions asked while the student works in a model (Check out?, a part from outside the vault) use a small plain window with cancel first and the action last. Questions asked in the pane (include children, undo check out) show inside the pane.
@@ -132,6 +132,8 @@ Section 4 applies. The add-in also shows:
 | Waiting to check in (offline) | `clock` | `--info` | "Waiting to check in" |
 | Not downloaded (folder not picked) | `cloud` | `--muted` | "Not downloaded" |
 | Deleted on the server | `trash-2` | `--muted` | "Deleted on the server" |
+
+Search files stays at the top of the pane. The file tree shows seasons, short subsystem labels, and names. Parts keep their numbers in Details.
 
 Folders show a plain folder icon, or the icon of the most important status inside them (checked out by you, waiting, new, changed, newer version), with a tooltip that counts the files to look at.
 

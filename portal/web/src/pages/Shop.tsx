@@ -1,10 +1,10 @@
 import { Download, Factory } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { useSetMade, useShop } from "../api/hooks";
+import { useMe, useSetMade, useShop, useShopArchive } from "../api/hooks";
 import type { ShopItem } from "../api/types";
 import { PageHead } from "../layout/Shell";
-import { Card, EmptyState, Icon, LoadError, PartNumber, Skeleton, Time, errorText, useToast } from "../ui";
+import { Button, Card, Dialog, EmptyState, Icon, LoadError, PartNumber, Skeleton, Time, errorText, useToast } from "../ui";
 
 const ORDER = ["pdf", "dxf", "dwg", "step", "stp", "stl", "3mf", "zip"];
 
@@ -61,23 +61,36 @@ function MadeBox({ item }: { item: ShopItem }) {
 }
 
 export function ShopPage() {
-  const q = useShop();
-  const [hideMade, setHideMade] = useState(false);
+  const [archived, setArchived] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const q = useShop(archived);
+  const admin = useMe().data?.admin;
+  const archive = useShopArchive();
+  const toast = useToast();
+  const changeArchive = (id?: number) => archive.mutate(id, {
+    onSuccess: () => setConfirming(false),
+    onError: (err) => toast(errorText(err), "error"),
+  });
   const total = q.data?.reduce((n, g) => n + g.items.length, 0) ?? 0;
   const made = q.data?.reduce((n, g) => n + g.items.filter((i) => i.made).length, 0) ?? 0;
 
   return (
     <>
       <PageHead
-        title="Shop"
+        title={archived ? "Shop history" : "Shop"}
         sub={q.data && total > 0 ? `${made} of ${total} released parts made.` : "Released parts, ready to make, with their files."}
         actions={
-          <label className="check">
-            <input type="checkbox" checked={hideMade} onChange={(e) => setHideMade(e.target.checked)} />
-            Hide parts that are made
-          </label>
+          <>
+            <Button onClick={() => setArchived(!archived)}>{archived ? "Active jobs" : "Shop history"}</Button>
+            {admin && !archived && <Button disabled={made === 0} onClick={() => setConfirming(true)}>Archive completed</Button>}
+          </>
         }
       />
+      <Dialog open={confirming} title="Archive completed jobs?" onClose={() => setConfirming(false)}
+        footer={<><Button onClick={() => setConfirming(false)}>Cancel</Button>
+          <Button kind="primary" disabled={archive.isPending} onClick={() => changeArchive()}>Archive completed</Button></>}>
+        <p>Move {made} completed jobs to Shop history. Their made marks stay with the release.</p>
+      </Dialog>
       {q.isPending ? (
         <Card>
           <Skeleton rows={8} label="Loading the shop list" />
@@ -88,13 +101,13 @@ export function ShopPage() {
         </Card>
       ) : total === 0 ? (
         <Card>
-          <EmptyState icon={Factory} title="Nothing to make yet">
+          <EmptyState icon={Factory} title={archived ? "No archived jobs" : "Nothing to make yet"}>
             Parts show up here when they are released from SOLIDWORKS.
           </EmptyState>
         </Card>
       ) : (
         q.data.map((g) => {
-          const items = hideMade ? g.items.filter((i) => !i.made) : g.items;
+          const items = g.items;
           const left = g.items.filter((i) => !i.made).length;
           return (
             <Card key={g.process} title={<h2>{g.process}</h2>} actions={<span className="muted small">{left === 0 ? "All made" : `${left} to make`}</span>}>
@@ -102,7 +115,7 @@ export function ShopPage() {
                 <EmptyState icon={Factory} title="All made" />
               ) : (
                 <div className="table-wrap">
-                  <table className="table shop-table">
+                  <table className={archived ? "table shop-table shop-table--history" : "table shop-table"}>
                     <thead>
                       <tr>
                         <th>Made</th>
@@ -111,14 +124,16 @@ export function ShopPage() {
                         <th>Rev</th>
                         <th className="hide-narrow">Material</th>
                         <th>Files</th>
-                        <th className="hide-narrow">Released</th>
+                        <th>Released by</th>
                       </tr>
                     </thead>
                     <tbody>
                       {items.map((i) => (
                         <tr key={i.releaseId} className={i.made ? "made-row" : undefined}>
                           <td>
-                            <MadeBox item={i} />
+                            {archived ? <span title={i.madeAt ?? undefined}>Made by {i.madeBy}
+                              {admin && i.canReopen && <Button disabled={archive.isPending} onClick={() => changeArchive(i.releaseId)}>Reopen</Button>}
+                            </span> : <MadeBox item={i} />}
                           </td>
                           <td>
                             <PartNumber value={i.number} />
@@ -129,7 +144,7 @@ export function ShopPage() {
                           <td>
                             <Files item={i} />
                           </td>
-                          <td className="hide-narrow muted small nowrap">
+                          <td className="muted small" data-label="Released by">
                             {i.releasedBy}, <Time value={i.releasedAt} />
                           </td>
                         </tr>

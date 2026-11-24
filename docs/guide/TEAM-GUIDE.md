@@ -5,42 +5,37 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 ## Set up this PC once
 
 1. Wait for the team lead to send the portal link, your sign-in details and the steps to connect. In a browser, sign in with your temporary password. Gitea will ask you to choose your own password. Use the new password for both the portal and the add-in.
-2. Close SOLIDWORKS. On the portal home page, click **Get 6147 PDM for Windows** and run the student installer. It adds the 6147 tab to the SOLIDWORKS you already have. If the download shows a certificate warning, ask the team lead for the team certificate. If the tab does not appear after setup, ask school IT or a PC admin to run the machine installer once on that PC.
-3. Open SOLIDWORKS. Click the team logo in the task pane on the right, then **Sign in**. Finish in the browser and return to SOLIDWORKS.
-4. Keep the vault folder the add-in offers. It uses `C:\6147 Vault` or a `6147 Vault` folder in your Windows profile if the first path is blocked. Click **Set up vault** to see the folders.
-5. Keep your subsystem and **01 Library** checked. Clear folders you do not need, then click **Download** and wait. You can add folders later with **Folders** at the bottom of the 6147 tab.
-
-![Setup pane showing the vault folder and folder checkboxes](images/pick-folders.png)
-
-The example shows **Library**. Pick **01 Library** on your PC.
+2. Close SOLIDWORKS. Under **Downloads** in the portal, click **Get 6147 PDM for Windows** and run the student installer. If setup asks for the machine installer, ask school IT or a PC admin to run it once on that PC.
+3. In SOLIDWORKS, click the team logo in the right task pane, then **Sign in**. Finish in the browser and return to SOLIDWORKS.
+4. Click **Set up vault**. All folders download by default. Use **Downloads** at the bottom of the pane to skip folders you rarely use.
 
 ## Work on a file
 
-1. At the start of the session, click **Get latest** in the 6147 tab.
+1. Expand your season or use **Search files** in the 6147 tab. Search for any part by name or number. Safe team updates arrive automatically. Use **More > Get latest** when you need to retry.
 2. Select the file in the tab and click **Check out**. Double-click the file to open it if it is closed. Check out each file you actually need to change.
 3. Edit and save in SOLIDWORKS. Save keeps the changes on this PC.
-4. Click **Check in**. Pick the files you changed, including any new parts the assembly uses. Fill in missing fields if asked. Write a short comment like “Moved the motor holes 5 mm to clear the frame.” Confirm the check-in and wait for it to finish.
+4. Click **Check in**. Pick the files you changed, including any new parts the assembly uses. Write a short comment like “Moved the motor holes 5 mm to clear the frame.” Confirm the check-in and wait for it to finish.
 5. Leave **Keep checked out so I can keep working** clear at the end of your session. That gives the next person a turn. If the add-in says the check-in is waiting to send, keep the vault on this PC and reconnect so it can finish.
 
 ![Check-in pane showing the comment box and yellow Check in button](images/check-in.png)
 
 ## Make a new part or drawing
 
-1. Click **New file** in the 6147 tab. Pick **Part**, **Assembly** or **Drawing** and use the team template. For a part or assembly, pick the subsystem and enter a short description. For a drawing, pick its model.
-2. Let the add-in assign the name and number. In `6147-27-DT-0104 Bracket`, `6147` is the team, `27` is the season, `DT` means Drivetrain and `0104` identifies the part. Assembly numbers end in `00`. A drawing shares its model's number.
-3. Open **Data card** from the file's right-click menu. Check Number, Description, Designer and Subsystem. Save and check in when the file is ready to share.
+1. Click **New file**, select the type and subsystem, and enter a name. For a drawing, choose its model. The selected or open model is picked for you when possible.
+2. Click **Create**. The add-in chooses the team template, assigns the number, and saves the file in your subsystem. A drawing uses its model's number and folder.
+3. Use **Data card** in the toolbar whenever you need to edit the file's details. Pick a material for each part configuration. Enter a measured mass only when you have weighed the real part. Leave that field blank to use the SOLIDWORKS mass. The assembly uses the resulting mass.
 
 ## Use a library part
 
-1. Open your assembly and check it out. In the 6147 tab, click **Library** and find the part under **Hardware** or **COTS**. COTS means parts we buy, like motors.
+1. Open your assembly and check it out. In the 6147 tab, click **Library** and find the part under **Hardware** or **Electronics**.
 2. Click the part name to insert it. Pick the right size and version. Use the shared hardware files for screws and nuts. Keep those files in the library so the assembly can find them on any team PC.
 3. If the part is missing from the library, ask the team lead to add it. Check the real part for tight fits.
 
 ## Release a part for the shop
 
-1. Check the model and drawing. Fill in the material for parts and the process for parts and assemblies. For a bought part, include its vendor and vendor part number.
+1. Check the model and drawing. Fill in the material for parts and the process for parts and assemblies. For a bought part, choose **Purchased** and enter the supplier and part number.
 2. Save and check in the model and drawing. Right-click the model in the 6147 tab and pick **Release**. Enter a comment, choose **Make shop package** and wait for the upload. The add-in needs to check out the model and its drawings to stamp the revision. If someone else has a lock, ask them to check in first. Anyone on the team can release.
-3. Open **Shop** in the portal. Match the part number and revision letter, then download the file the shop needs. Mark **Made** when the part is done. To change a released model later, choose **Revise** in the 6147 tab and enter a reason. Check in the changes and release the next revision.
+3. Open **Shop** in SOLIDWORKS to open the released drawing or model and see who released it. In the portal, open **Shop** to download the shop files. Mark **Made** when the part is done. To change a released model later, choose **Revise** in the 6147 tab and enter a reason. Check in the changes and release the next revision.
 
 ![Sample Shop row showing a part number, revision and download links](images/shop.png)
 

@@ -49,22 +49,21 @@ public static class CadTemplateBuilder
         drawing.SketchManager.CreateLine(.2667, .0127, 0, .2667, .2032, 0);
         drawing.SketchManager.CreateLine(.2667, .2032, 0, .0127, .2032, 0);
         drawing.SketchManager.CreateLine(.0127, .2032, 0, .0127, .0127, 0);
-        drawing.SketchManager.CreateLine(.122, .0127, 0, .122, .052, 0);
-        drawing.SketchManager.CreateLine(.122, .052, 0, .2667, .052, 0);
+        drawing.SketchManager.CreateLine(.122, .061, 0, .2667, .061, 0);
+        drawing.SketchManager.CreateLine(.122, .0127, 0, .122, .061, 0);
         var notes = new[]
         {
-            AddNote(drawing, "6147 TONKABOTS", .129, .047),
-            AddNote(drawing, "Number: $PRPSHEET:\"Number\"", .129, .039),
-            AddNote(drawing, "Description: $PRPSHEET:\"Description\"", .129, .032),
-            AddNote(drawing, "Material: $PRPSHEET:\"Material\"", .129, .025),
-            AddNote(drawing, "Designer: $PRPSHEET:\"Designer\"", .129, .018),
-            AddNote(drawing, "Revision: $PRPSHEET:\"Revision\"", .214, .039),
-            AddNote(drawing, "Date: $PRP:\"SW-Created Date\"", .214, .025),
-            AddNote(drawing, "Scale: $PRP:\"SW-Sheet Scale\"", .214, .018)
+            AddNote(drawing, "6147 TONKABOTS", .129, .055),
+            AddNote(drawing, "Name: $PRPSHEET:\"Description\"", .129, .048),
+            AddNote(drawing, "Number: $PRPSHEET:\"Number\"", .129, .040),
+            AddNote(drawing, "Material: $PRPSHEET:\"Material\"", .129, .032),
+            AddNote(drawing, "Designer: $PRPSHEET:\"Designer\"", .129, .025),
+            AddNote(drawing, "Revision: $PRPSHEET:\"Revision\"", .129, .018),
+            AddNote(drawing, "Scale: $PRP:\"SW-Sheet Scale\"", .216, .018)
         };
         var titleBlock = sheet.InsertTitleBlock(notes.Select(note => new DispatchWrapper(note)).ToArray());
         Require(titleBlock != null, "define the title block");
-        titleBlock.SetExtents(.122, .0127, .2667, .052);
+        titleBlock.SetExtents(.122, .0127, .2667, .061);
         sheet.SheetFormatVisible = true;
         drawingDoc.EditSheet();
         var format = Path.Combine(output, "6147 ANSI A.slddrt");
@@ -184,7 +183,7 @@ public static class CadTemplateBuilder
             var block = sheet.TitleBlock;
             Require(block != null, "reload the title block");
             var notes = ((object[])block.GetNotes()).OfType<Note>().Select(n => n.GetText()).ToList();
-            foreach (var text in new[] { "Number: Number sample", "Description: Description sample", "Material: PETG",
+            foreach (var text in new[] { "Number: Number sample", "Name: Description sample", "Material: PETG",
                 "Designer: Designer sample", "Revision: A" })
                 Require(notes.Contains(text), "resolve the title block text " + text + " (found " + string.Join(", ", notes) + ")");
         }
@@ -230,6 +229,11 @@ public static class CadTemplateBuilder
         var note = (Note)doc.InsertNote(text);
         Require(note != null && ((Annotation)note.GetAnnotation()).SetPosition2(x, y, 0), "place " + text);
         note.PropertyLinkedText = text;
+        var annotation = (Annotation)note.GetAnnotation();
+        var format = (TextFormat)annotation.GetTextFormat(0);
+        format.CharHeightInPts = text == "6147 TONKABOTS" ? 12 : 9;
+        format.LineLength = x > .2 ? .040 : .130;
+        Require(annotation.SetTextFormat(0, false, format), "set note text size");
         return note;
     }
 

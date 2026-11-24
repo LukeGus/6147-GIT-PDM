@@ -32,22 +32,33 @@ namespace Frc6147.Pdm.Core.Vault
         public async Task<string> ApprovedTemplateAsync(string extension, CancellationToken ct)
         {
             if (string.IsNullOrEmpty(Settings.TemplatesRelease)) return null;
-            foreach (var name in TeamTemplates)
+            var name = TeamTemplates.Single(n => n.EndsWith("." + extension, StringComparison.OrdinalIgnoreCase));
+            var required = extension == "drwdot" ? new[] { name, "6147 ANSI A.slddrt" } : new[] { name };
+            async Task<string> Missing()
             {
-                var path = Settings.TemplatesDir + "/" + name;
-                var full = Full(path);
-                if (!File.Exists(full) || VaultPaths.IsLfsPointer(full))
-                    throw MissingTemplate(name);
-                var pointer = await G(ct, "show", TemplateRef + ":" + path).ConfigureAwait(false);
-                using (var file = File.OpenRead(full))
-                using (var sha = SHA256.Create())
+                foreach (var file in required)
                 {
-                    var digest = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant();
-                    if (!pointer.Ok || !pointer.Out.Split('\n').Any(l => l.Trim() == "oid sha256:" + digest))
-                        throw MissingTemplate(name);
+                    var path = Settings.TemplatesDir + "/" + file;
+                    var full = Full(path);
+                    if (!File.Exists(full) || VaultPaths.IsLfsPointer(full)) return file;
+                    var pointer = await G(ct, "show", TemplateRef + ":" + path).ConfigureAwait(false);
+                    using (var input = File.OpenRead(full))
+                    using (var sha = SHA256.Create())
+                    {
+                        var digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+                        if (!pointer.Ok || !pointer.Out.Split('\n').Any(l => l.Trim() == "oid sha256:" + digest)) return file;
+                    }
                 }
+                return null;
             }
-            return Full(Settings.TemplatesDir + "/" + TeamTemplates.Single(n => n.EndsWith("." + extension, StringComparison.OrdinalIgnoreCase)));
+            var missing = await Missing().ConfigureAwait(false);
+            if (missing != null)
+            {
+                await Exclusive(async () => { await UpdateTemplatesAsync(ct).ConfigureAwait(false); return true; }, ct).ConfigureAwait(false);
+                missing = await Missing().ConfigureAwait(false);
+                if (missing != null) throw MissingTemplate(missing);
+            }
+            return Full(Settings.TemplatesDir + "/" + name);
         }
 
         private static PdmException MissingTemplate(string name) =>

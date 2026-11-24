@@ -2,6 +2,12 @@
 
 Last updated: 2026-11-24.
 
+## Usability release (0.9.6)
+
+- The SOLIDWORKS pane has search, one-step creation, a direct data card action, automatic downloads with exclusions, and a Shop view. The tree shows seasons and short labels. Library previews load after the component rows.
+- The portal has Downloads and Materials pages, waits for sign-in before loading protected pages, and archives completed Shop jobs per release. The vault keeps existing CAD paths. The current season owns its Field and Kit of Parts folders.
+- SOLIDWORKS mass and measured overrides are tracked per configuration. Shared print profiles support calibration from a weighed sample and CAD volume. The revised ANSI A template gives linked titles more room.
+
 ## Final review (G14)
 
 G14 is done. All server, add-in, portal and SOLIDWORKS checks passed, including the separate Windows login rehearsal. Team access waits until the server moves.

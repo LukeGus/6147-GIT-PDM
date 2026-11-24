@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using MaterialCatalog = Frc6147.Pdm.Core.Vault.MaterialCatalog;
+using MaterialProfile = Frc6147.Pdm.Core.Vault.MaterialProfile;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Json.Schema;
@@ -13,6 +15,8 @@ using Pdm.Portal.Indexing;
 using Pdm.Portal.Numbers;
 
 namespace Pdm.Portal.Admin;
+
+public sealed record MaterialsDto(string? Sha, List<MaterialProfile> Profiles);
 
 public sealed record UserRow(string Login, string FullName, bool Team, bool Admin, bool Disabled, bool System,
     DateTimeOffset? LastLogin, DateTimeOffset? Created);
@@ -133,6 +137,30 @@ public sealed partial class AdminService(
         return new SettingsDto(s.Season, s.Subsystems.Select(x => new SubsystemEdit(x.Code, x.Name, x.Folder)).ToList(), file.Sha);
     }
 
+    public async Task<MaterialsDto> Materials(string? repo, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var file = await gitea.ReadText(repo, MaterialCatalog.VaultPath, ct);
+        return file == null ? new MaterialsDto(null, []) : new MaterialsDto(file.Value.Sha, MaterialCatalog.Parse(file.Value.Text));
+    }
+
+    public async Task<MaterialsDto> SaveMaterials(string admin, string adminName, string? repo, MaterialsDto request, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var existing = await Materials(repo, ct);
+        if (request.Sha != existing.Sha) throw new PortalProblem(409, "The material library changed. Reload and try again.");
+        var error = MaterialCatalog.Validate(request.Profiles);
+        if (error != null) throw new PortalProblem(400, error);
+        if (existing.Profiles.Any(p => !request.Profiles.Any(x => x.Name == p.Name)))
+            throw new PortalProblem(400, "Keep existing profile names so saved parts can still find them.");
+        var text = JsonSerializer.Serialize(request.Profiles, MaterialCatalog.Json);
+        if (text == JsonSerializer.Serialize(existing.Profiles, MaterialCatalog.Json)) return existing;
+        await gitea.CommitFiles(repo, "Update the material library", string.IsNullOrWhiteSpace(adminName) ? admin : adminName,
+            $"{admin}@{_o.UserEmailDomain}", [(MaterialCatalog.VaultPath, text + "\n", existing.Sha)], ct);
+        await indexer.Run(repo, false, ct);
+        return await Materials(repo, ct);
+    }
+
     public static string DefaultFolder(int season, string code, string name) => $"{season}/Robot/{code} {name}";
 
     // Checks in a new settings.json, plus a README.txt for each new folder, as one change in the vault.
@@ -157,7 +185,8 @@ public sealed partial class AdminService(
             if (subs.Any(s => s.Code == code)) throw new PortalProblem(400, $"Code {code} is used twice.");
             var was = old.Subsystems.FirstOrDefault(s => s.Code == code);
             var folder = string.IsNullOrWhiteSpace(e.Folder) ? was?.Folder ?? DefaultFolder(req.Season, code, name) : e.Folder.Trim().Trim('/');
-            if (req.Season != old.Season && folder.StartsWith(old.Season + "/", StringComparison.Ordinal))
+            if (req.Season != old.Season && (folder == old.Season.ToString() ||
+                folder.StartsWith(old.Season + "/", StringComparison.Ordinal)))
                 folder = req.Season + folder[old.Season.ToString().Length..];
             subs.Add(new Subsystem(code, name, folder));
         }
@@ -196,7 +225,8 @@ public sealed partial class AdminService(
         var changes = new List<(string Path, string Text, string? Sha)> { (VaultPaths.SettingsPath, text, file.Sha) };
         var newFolders = subs.Select(s => (s.Folder, $"Parts and assemblies for the {s.Name} subsystem."))
             .Concat(req.Season != old.Season
-                ? [($"{req.Season}/Field", $"The {req.Season} game field from FIRST."), ($"{req.Season}/Offseason", $"Offseason projects for {req.Season}.")]
+                ? [($"{req.Season}/Field", $"The {req.Season} game field from FIRST."),
+                    ($"{req.Season}/KoP", $"The {req.Season} Kit of Parts from FIRST."), ($"{req.Season}/Offseason", $"Offseason projects for {req.Season}.")]
                 : Array.Empty<(string, string)>());
         foreach (var (folder, line) in newFolders)
         {

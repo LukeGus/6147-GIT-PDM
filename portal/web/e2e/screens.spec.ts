@@ -52,8 +52,8 @@ test.describe("admin screens", () => {
     await page.getByRole("link", { name: "Robot", exact: true }).click();
     await page.getByRole("link", { name: "IN Intake" }).click();
     await shoot(page, "browse-dark", () => expect(page.getByRole("row", { name: /Hex Shaft/ })).toBeVisible());
-    await page.goto("/numbers");
-    await shoot(page, "numbers-dark", () => expect(page.getByLabel("What is it?")).toBeVisible());
+    await page.goto("/downloads");
+    await shoot(page, "downloads-dark", () => expect(page.getByRole("link", { name: "Get 6147 PDM for Windows" })).toBeVisible());
     await page.goto("/deleted");
     await shoot(page, "deleted-dark", () => expect(page.getByRole("link", { name: "Old Spacer" })).toBeVisible());
     await page.goto("/admin");

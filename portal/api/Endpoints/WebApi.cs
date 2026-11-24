@@ -22,22 +22,28 @@ public static class WebApi
 {
     public static void Map(RouteGroupBuilder api)
     {
+        api.MapGet("/materials", (string? repo, AdminService service, CancellationToken ct) => service.Materials(repo, ct));
         api.MapGet("/tree", (string? repo, string? path, QueryService qs, Indexer indexer, CancellationToken ct) =>
             qs.Tree(repo, path, indexer, ct)).WithTags("Files").WithSummary("Folders and files in one vault folder");
 
         api.MapGet("/releases", (string? repo, int? limit, QueryService qs, CancellationToken ct) =>
             qs.RecentReleases(repo, limit ?? 20, ct)).WithTags("Workflow").WithSummary("Newest releases first");
 
-        api.MapGet("/shop", (string? repo, QueryService qs, CancellationToken ct) => qs.Shop(repo, ct))
+        api.MapGet("/shop", (string? repo, bool? archived, QueryService qs, CancellationToken ct) => qs.Shop(repo, ct, archived == true))
             .WithTags("Shop").WithSummary("Released parts grouped by process, with shop files and made marks");
 
         api.MapPut("/shop/{releaseId:long}/made", async (long releaseId, MadeRequest req, ClaimsPrincipal user, PortalDb db,
-            EventHub hub, CancellationToken ct) =>
+            QueryService qs, EventHub hub, CancellationToken ct) =>
         {
             var rel = await db.Releases.AsNoTracking().FirstOrDefaultAsync(r => r.Id == releaseId, ct)
                 ?? throw new PortalProblem(404, "That release was not found.");
+            var allowed = (await qs.Shop(rel.Repo, ct)).Any(g => g.Items.Any(item => item.ReleaseId == releaseId));
+            if (!allowed) throw new PortalProblem(409, "This job is not in the active Shop list.");
             var me = user.User();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await LockShopRelease(db, releaseId, ct);
             var row = await db.ShopMarks.FindAsync([releaseId], ct);
+            if (row?.ArchivedAt != null) throw new PortalProblem(409, "This job has been archived.");
             if (row == null) db.ShopMarks.Add(row = new ShopMark { ReleaseId = releaseId });
             var changed = row.Made != req.Made || row.By == "";
             row.Made = req.Made; row.By = me; row.At = DateTimeOffset.UtcNow;
@@ -46,10 +52,53 @@ public static class WebApi
                     req.Made ? $"{me} marked {rel.Number} rev {rel.Revision} as made" : $"{me} marked {rel.Number} rev {rel.Revision} as not made",
                     rel.FileId, rel.Number, rel.Path);
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             hub.Publish(new PortalEvent("shop", rel.Repo, me, rel.Path, rel.Number, req.Made ? "made" : "not made",
                 new { releaseId, made = req.Made }));
             return new { releaseId, made = row.Made, by = row.By, at = row.At };
         }).WithTags("Shop");
+
+        api.MapPost("/shop/archive", async (string? repo, ClaimsPrincipal user, QueryService qs, PortalDb db,
+            EventHub hub, IOptions<PortalOptions> options, CancellationToken ct) =>
+        {
+            repo = options.Value.CanonicalRepo(repo);
+            var items = (await qs.Shop(repo, ct)).SelectMany(g => g.Items).Where(item => item.Made).OrderBy(item => item.ReleaseId).ToList();
+            var ids = items.Select(item => item.ReleaseId).ToList();
+            var now = DateTimeOffset.UtcNow;
+            var me = user.User();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            foreach (var id in ids) await LockShopRelease(db, id, ct);
+            var count = await db.ShopMarks.Where(m => ids.Contains(m.ReleaseId) && m.Made && m.ArchivedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.ArchivedAt, now).SetProperty(m => m.ArchivedBy, me), ct);
+            if (count > 0) ActivityLog.Add(db, "shop", me, repo, $"{me} archived {count} completed Shop jobs");
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            if (count > 0) hub.Publish(new PortalEvent("shop", repo, me, null, null, "archived"));
+            return new { count };
+        }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Shop");
+
+        api.MapPost("/shop/{releaseId:long}/reopen", async (long releaseId, ClaimsPrincipal user, PortalDb db,
+            EventHub hub, CancellationToken ct) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await LockShopRelease(db, releaseId, ct);
+            var rel = await db.Releases.Include(r => r.File).FirstOrDefaultAsync(r => r.Id == releaseId, ct)
+                ?? throw new PortalProblem(404, "That release was not found.");
+            var mark = await db.ShopMarks.FindAsync([releaseId], ct);
+            if (rel.RevisedAt != null || rel.File is not { Deleted: false, State: FileState.Released })
+                throw new PortalProblem(409, "Only the current release can be reopened.");
+            if (mark?.ArchivedAt == null) return Results.NoContent();
+            var me = user.User();
+            ActivityLog.Add(db, "shop", me, rel.Repo, $"{me} reopened {rel.Number} rev {rel.Revision}, made by {mark.By} on {mark.At:u}",
+                rel.FileId, rel.Number, rel.Path);
+            mark.ArchivedAt = null;
+            mark.ArchivedBy = null;
+            mark.Made = false;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            hub.Publish(new PortalEvent("shop", rel.Repo, me, rel.Path, rel.Number, "reopened"));
+            return Results.NoContent();
+        }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Shop");
 
         api.MapGet("/files/{id:long}/versions/{versionId:long}/download", async (long id, long versionId, PortalDb db,
             GiteaClient gitea, CancellationToken ct) =>
@@ -94,6 +143,8 @@ public static class WebApi
         });
         admin.MapPost("/users/{login}/reset-password", (string login, ClaimsPrincipal user, AdminService a, CancellationToken ct) =>
             a.ResetPassword(user.User(), login, ct)).WithSummary("New temporary password, shown once");
+        admin.MapPut("/materials", (string? repo, MaterialsDto req, ClaimsPrincipal user, AdminService service, CancellationToken ct) =>
+            service.SaveMaterials(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", repo, req, ct));
         admin.MapGet("/settings", (string? repo, AdminService a, CancellationToken ct) => a.Settings(repo, ct));
         admin.MapPut("/settings", (string? repo, SettingsRequest req, ClaimsPrincipal user, AdminService a, CancellationToken ct) =>
             a.SaveSettings(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", repo, req, ct))
@@ -101,6 +152,9 @@ public static class WebApi
         admin.MapGet("/storage", (AdminService a, CancellationToken ct) => a.Storage(ct));
         admin.MapGet("/clients", (AdminService a, CancellationToken ct) => a.Clients(ct)).WithSummary("Add-in versions in use");
     }
+
+    private static Task LockShopRelease(PortalDb db, long releaseId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({~releaseId})", ct);
 
     // Old versions get the short commit in the name, so they are not mixed up with the current file.
     public static string DownloadName(string fileName, string? sha)

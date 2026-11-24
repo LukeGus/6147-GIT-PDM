@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Factory,
   FolderTree,
-  Hash,
+  Layers,
+  Download,
   House,
   Lock,
   LogOut,
@@ -48,7 +49,8 @@ const NAV: { to: string; label: string; icon: LucideIcon; admin?: boolean }[] = 
   { to: "/browse", label: "Browse", icon: FolderTree },
   { to: "/shop", label: "Shop", icon: Factory },
   { to: "/checkouts", label: "Who has what", icon: Lock },
-  { to: "/numbers", label: "New number", icon: Hash },
+  { to: "/materials", label: "Materials", icon: Layers },
+  { to: "/downloads", label: "Downloads", icon: Download },
   { to: "/deleted", label: "Deleted", icon: Trash2 },
   { to: "/admin", label: "Admin", icon: Settings, admin: true },
 ];

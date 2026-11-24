@@ -33,20 +33,25 @@ using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 
 public static class CadHostTest {
-    public static void Run(string build, string output, string exe) {
+    public static void Run(string build, string output, string exe, string templates) {
         var addin = Assembly.LoadFrom(Path.Combine(build, "Frc6147.Pdm.AddIn.dll"));
         var sw = (SldWorks)addin.GetType("Frc6147.Pdm.AddIn.SwSession").GetMethod("Start").Invoke(null, new object[] { exe });
         try {
             sw.Visible = true;
             var type = Assembly.LoadFrom(Path.Combine(build, "Frc6147.Pdm.AddIn.dll")).GetType("Frc6147.Pdm.AddIn.SwHost", true);
             var host = (ICadHost)Activator.CreateInstance(type, sw, Dispatcher.CurrentDispatcher);
+            type.GetProperty("VaultRoot").SetValue(host, output);
+            type.GetProperty("TeamMaterialDatabase").SetValue(host, Path.Combine(templates, "6147 Materials.sldmat"));
+            Directory.CreateDirectory(Path.Combine(output, ".pdm"));
+            File.WriteAllText(Path.Combine(output, ".pdm", "materials.json"),
+                "[{\"name\":\"Rehearsal PETG\",\"kind\":\"print\",\"densityKgM3\":850,\"filament\":\"PETG\",\"printSettings\":\"15% infill\"}]");
             Action<string, object[]> call = (name, args) => type.GetMethod(name).Invoke(host, args);
             var part = Path.Combine(output, "Plate.SLDPRT");
             var asm = Path.Combine(output, "Frame.SLDASM");
             var drawing = Path.Combine(output, "Plate.SLDDRW");
             var copy = Path.Combine(output, "Copy.SLDPRT");
             Action<swUserPreferenceStringValue_e,string,string> create = (pref, file, model) =>
-                call("NewDocument", new object[] { sw.GetUserPreferenceStringValue((int)pref), file, model });
+                call("NewDocument", new object[] { sw.GetUserPreferenceStringValue((int)pref), file, model, null });
             create(swUserPreferenceStringValue_e.swDefaultTemplatePart, part, null);
             var doc = (ModelDoc2)sw.ActiveDoc;
             var plane = (Feature)doc.FirstFeature();
@@ -81,14 +86,16 @@ public static class CadHostTest {
                 var tabs = panel.Children.OfType<TabControl>().Single();
                 var fields = tabs.Items.Cast<TabItem>().Select(t => (StackPanel)((ScrollViewer)t.Content).Content).ToArray();
                 fields[0].Children.OfType<TextBox>().Single().Text = "Edited on the data card";
-                fields[1].Children.OfType<ComboBox>().Single().SelectedItem = "HDPE";
+                fields[1].Children.OfType<ComboBox>().Single().SelectedItem = "Rehearsal PETG";
+                fields[1].Children.OfType<TextBox>().Single(t => !t.IsReadOnly).Text = 0.40.ToString();
                 panel.Children.OfType<StackPanel>().Single().Children.OfType<Button>().Single(b => b.IsDefault)
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
             timer.Start();
             if (!((IDataCardHost)host).EditCard(part, "Plate.SLDPRT", rules, info, "Tester")) throw new Exception("Card canceled.");
             info = host.Describe(part);
-            if (info.Properties["Description"] != "Edited on the data card" || info.Configurations.Single().Properties["Material"] != "HDPE")
+            if (info.Properties["Description"] != "Edited on the data card" || info.Configurations.Single().Properties["Material"] != "Rehearsal PETG" ||
+                !info.Configurations.Single().MeasuredMass || Math.Abs(info.Mass.Value - 0.4) > 0.00001)
                 throw new Exception("Card edits did not reach SOLIDWORKS.");
             call("ExportShop", new object[] { part, output, "Plate A", info });
             var bodies = (object[])((PartDoc)doc).GetBodies2((int)swBodyType_e.swSolidBody, true);
@@ -99,8 +106,26 @@ public static class CadHostTest {
             create(swUserPreferenceStringValue_e.swDefaultTemplateAssembly, asm, null);
             call("InsertComponent", new object[] { part });
             host.SaveAll(new[] { asm });
-            if (!host.Describe(asm).References.Any(r => r.FullPath == part)) throw new Exception("Missing inserted part.");
-            create(swUserPreferenceStringValue_e.swDefaultTemplateDrawing, drawing, part);
+            var assemblyInfo = host.Describe(asm);
+            if (!assemblyInfo.References.Any(r => r.FullPath == part)) throw new Exception("Missing inserted part.");
+            if (Math.Abs(assemblyInfo.Mass.Value - 0.4) > 0.00001) throw new Exception("The measured mass did not reach the assembly.");
+            host.WriteProperties(part, new Dictionary<string, string> { { "Description",
+                "Competition robot battery hold down with adjustment slots and an unusually long name for print verification" } });
+            call("NewDocument", new object[] { Path.Combine(templates, "6147 Drawing.drwdot"), drawing, part, null });
+            var drawingDoc = (DrawingDoc)sw.ActiveDoc;
+            var sheetView = (View)drawingDoc.GetFirstView();
+            for (var view = sheetView.GetNextView() as View; view != null; view = view.GetNextView() as View)
+            {
+                var bounds = (double[])view.GetOutline();
+                if (bounds[0] < .012 || bounds[1] < .061 || bounds[2] > .267 || bounds[3] > .205)
+                    throw new Exception("A model view is outside the drawing area: " + string.Join(",", bounds));
+            }
+            var title = (TitleBlock)((Sheet)drawingDoc.GetCurrentSheet()).TitleBlock;
+            foreach (var note in ((object[])title.GetNotes()).OfType<Note>())
+            {
+                var box = (double[])note.GetExtent();
+                if (box[3] > .267) throw new Exception("Title text runs off the sheet: " + note.GetText());
+            }
             call("ExportShop", new object[] { drawing, output, "Drawing A", null });
             call("CopyCad", new object[] { part, copy });
             call("CloseClean", new object[] { asm });
@@ -139,5 +164,5 @@ public static class CadHostTest {
 }
 '@
 $exe = Join-Path (Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)) 'SLDWORKS.exe'
-[CadHostTest]::Run($build, $output, $exe)
+[CadHostTest]::Run($build, $output, $exe, (Join-Path $repo 'vault-seed/templates'))
 Write-Output "CAD checks passed. Files: $output"

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
@@ -14,6 +15,23 @@ namespace Frc6147.Pdm.AddIn
             Controls.Add(new ElementHost { Dock = DockStyle.Fill, Child = pane });
             if (pane is FrameworkElement fe) fe.Loaded += (s, e) => HookKeyboard(fe);
         }
+
+        internal void FitToPane(IntPtr pane)
+        {
+            if (IsDisposed || !IsHandleCreated || pane == IntPtr.Zero || !IsChild(pane, Handle)) return;
+            var parent = GetParent(Handle);
+            if (GetClientRect(parent, out var bounds) && bounds.Right > 0 && bounds.Bottom > 0)
+                SetWindowPos(Handle, IntPtr.Zero, 0, 0, bounds.Right, bounds.Bottom, 0x0014);
+            PerformLayout();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr child);
+        [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr child);
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out Rect bounds);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
         // The task pane treats our window like a dialog and keeps the keys. Answering WM_GETDLGCODE
         // with "want all keys and chars" lets text boxes get typing (found in G1).

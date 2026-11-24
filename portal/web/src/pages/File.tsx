@@ -123,10 +123,10 @@ function DataCard({ d }: { d: FileDetail }) {
             <dd>SOLIDWORKS {d.meta.swVersion}</dd>
           </>
         )}
-        {d.meta?.mass != null && (
+        {d.file.kind !== "drawing" && (
           <>
             <dt>Mass</dt>
-            <dd>{d.meta.mass} kg</dd>
+            <dd>{d.meta?.mass == null ? "Unavailable" : `${d.meta.mass.toLocaleString()} kg`}</dd>
           </>
         )}
         {d.latest?.lfsSize != null && (
@@ -142,7 +142,7 @@ function DataCard({ d }: { d: FileDetail }) {
           </Fragment>
         ))}
       </dl>
-      {configs.length > 0 && configKeys.length > 0 && (
+      {configs.length > 0 && (
         <div>
           <h3>Configurations</h3>
           <div className="table-wrap">
@@ -150,6 +150,7 @@ function DataCard({ d }: { d: FileDetail }) {
               <thead>
                 <tr>
                   <th>Name</th>
+                  <th>Mass</th>
                   {configKeys.map((k) => (
                     <th key={k}>{k}</th>
                   ))}
@@ -159,6 +160,7 @@ function DataCard({ d }: { d: FileDetail }) {
                 {configs.map((c) => (
                   <tr key={c.name}>
                     <td>{c.name}</td>
+                    <td>{c.mass == null ? "Unavailable" : `${c.mass.toLocaleString()} kg`}</td>
                     {configKeys.map((k) => (
                       <td key={k}>{c.properties?.[k] ?? ""}</td>
                     ))}

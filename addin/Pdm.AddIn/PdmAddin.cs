@@ -90,7 +90,10 @@ namespace Frc6147.Pdm.AddIn
             _taskPane = _sw.CreateTaskpaneView3(PaneIcons(), Title);
             _host = new PaneHost(_pane.View);
             _host.CreateControl();
-            _taskPane.DisplayWindowFromHandlex64(_host.Handle.ToInt64());
+            if (!_taskPane.DisplayWindowFromHandlex64(_host.Handle.ToInt64()))
+                throw new InvalidOperationException("Could not display the 6147 task pane.");
+            _taskPane.TaskPaneActivateNotify += OnPaneActivate;
+            if (_taskPane.IsActiveTab()) OnPaneActivate();
 
             _sw.FileOpenPostNotify += OnFileOpenPost;
             _sw.ActiveModelDocChangeNotify += OnActiveDocChange;
@@ -112,6 +115,16 @@ namespace Frc6147.Pdm.AddIn
             }
         }
 
+        private int OnPaneActivate()
+        {
+            _app.Post(() =>
+            {
+                if (_taskPane != null && _taskPane.IsActiveTab())
+                    _host?.FitToPane(new IntPtr(_taskPane.GetTaskpaneViewWndx64()));
+            });
+            return 0;
+        }
+
         public bool DisconnectFromSW()
         {
             try
@@ -123,6 +136,7 @@ namespace Frc6147.Pdm.AddIn
                 _sw.InterfaceBrightnessThemeChangeNotify -= OnThemeChange;
                 RemoveMenus();
                 _app?.Dispose();
+                if (_taskPane != null) _taskPane.TaskPaneActivateNotify -= OnPaneActivate;
                 _taskPane?.DeleteView();
                 _host?.Dispose();
                 if (_taskPane != null) Marshal.ReleaseComObject(_taskPane);

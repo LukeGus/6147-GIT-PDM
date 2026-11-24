@@ -277,7 +277,6 @@ function SettingsTab() {
     mutationFn: () => api<Settings>(`/admin/settings${currentRepo() ? `?repo=${encodeURIComponent(currentRepo()!)}` : ""}`, { method: "PUT", json: { season, subsystems: subs } }),
     onSuccess: (s) => {
       qc.setQueryData(keys.settings(), s);
-      qc.invalidateQueries({ queryKey: keys.subsystems });
       toast("Saved. The change is checked in to the vault.");
     },
   });

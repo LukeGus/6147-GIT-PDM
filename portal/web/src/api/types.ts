@@ -78,6 +78,7 @@ export interface Release {
 
 export interface MetaConfiguration {
   name: string;
+  mass?: number;
   properties?: Record<string, string>;
 }
 
@@ -203,29 +204,13 @@ export interface ShopItem {
   made: boolean;
   madeBy: string | null;
   madeAt: string | null;
+  archivedAt: string | null;
+  canReopen: boolean;
 }
 
 export interface ShopGroup {
   process: string;
   items: ShopItem[];
-}
-
-export interface Subsystem {
-  code: string;
-  name: string;
-  folder: string;
-}
-
-export interface NumberReservation {
-  number: string;
-  subsystem: string;
-  kind: "part" | "assembly";
-  description: string | null;
-  reservedBy: string;
-  reservedAt: string;
-  usedAt: string | null;
-  releasedAt: string | null;
-  expiresAt: string;
 }
 
 export interface UserRow {

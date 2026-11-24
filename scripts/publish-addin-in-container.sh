@@ -43,7 +43,8 @@ cat > "$stage/index.html" <<EOF
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Get 6147 PDM</title>
 <style>
-body { color-scheme: dark; color: #eeeDE8; background: #1a1917; font: 1rem system-ui; margin: 2rem auto; max-width: 40rem; padding: 0 1rem; }
+body { color-scheme: dark; color: #eeeDE8; background: #1a1917; font: 1rem system-ui; margin: 0; }
+main { box-sizing: border-box; margin: 0 auto; max-width: 42rem; padding: 2rem 1.25rem; }
 a { color: #ffd105; } li { margin-block: 0.75rem; }
 </style>
 <main>

@@ -10,7 +10,8 @@ import { BrowsePage } from "./pages/Browse";
 import { CheckoutsPage } from "./pages/Checkouts";
 import { DeletedPage } from "./pages/Deleted";
 import { HomePage } from "./pages/Home";
-import { NumbersPage } from "./pages/Numbers";
+import { MaterialsPage } from "./pages/Materials";
+import { DownloadsPage } from "./pages/Downloads";
 import { SearchPage } from "./pages/SearchPage";
 import { ShopPage } from "./pages/Shop";
 import { Button, ButtonLink, Card, EmptyState, Notice, Skeleton, ToastProvider } from "./ui";
@@ -106,9 +107,11 @@ function loadRepo() {
 }
 loadRepo();
 
-// Pages load at the same time as the sign in check (the server is a long round trip away). A failed check replaces them.
 function Gate({ children }: { children: ReactNode }) {
   const me = useMe();
+  if (me.isPending || (me.error instanceof ApiError && me.error.status === 401)) {
+    return <div className="gate"><Card><Skeleton rows={3} label="Checking sign in" /></Card></div>;
+  }
   if (me.isError) {
     const forbidden = me.error instanceof ApiError && me.error.status === 403;
     return (
@@ -146,7 +149,8 @@ export default function App() {
               <Route path="browse/*" element={<Page><BrowsePage /></Page>} />
               <Route path="shop" element={<Page><ShopPage /></Page>} />
               <Route path="checkouts" element={<Page><CheckoutsPage /></Page>} />
-              <Route path="numbers" element={<Page><NumbersPage /></Page>} />
+              <Route path="materials" element={<Page><MaterialsPage /></Page>} />
+              <Route path="downloads" element={<Page><DownloadsPage /></Page>} />
               <Route path="deleted" element={<Page><DeletedPage /></Page>} />
               <Route path="admin" element={<Page><AdminPage /></Page>} />
               <Route path="*" element={<NotFound />} />

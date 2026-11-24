@@ -37,7 +37,8 @@ public class WebApiTests(PortalFixture f)
         var root = await Json.Read(await f.A.GetAsync("/api/tree"));
         var names = root.GetProperty("folders").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToList();
         Assert.Contains("2027", names);
-        Assert.Contains("Library", names);
+        Assert.Contains("01 Library", names);
+        Assert.DoesNotContain("Library", names);
         Assert.DoesNotContain(".pdm", names);
 
         var robot = await Json.Read(await f.A.GetAsync("/api/tree?path=2027/Robot"));
@@ -115,6 +116,22 @@ public class WebApiTests(PortalFixture f)
             .First(i => i.GetProperty("releaseId").GetInt64() == relId);
         Assert.True(item.GetProperty("made").GetBoolean());
         Assert.Equal(f.UserA, item.GetProperty("madeBy").GetString());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.A.PostAsync("/api/shop/archive", null)).StatusCode);
+        await Json.Read(await f.B.PostAsync("/api/shop/archive", null));
+        var active = await Json.Read(await f.A.GetAsync("/api/shop"));
+        Assert.DoesNotContain(active.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray()),
+            row => row.GetProperty("releaseId").GetInt64() == relId);
+        var history = await Json.Read(await f.A.GetAsync("/api/shop?archived=true"));
+        item = history.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray())
+            .First(i => i.GetProperty("releaseId").GetInt64() == relId);
+        Assert.Equal(f.UserA, item.GetProperty("madeBy").GetString());
+        Assert.Equal(f.UserA, item.GetProperty("releasedBy").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await f.B.PostAsync($"/api/shop/{relId}/reopen", null)).StatusCode);
+        active = await Json.Read(await f.A.GetAsync("/api/shop"));
+        item = active.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray())
+            .First(i => i.GetProperty("releaseId").GetInt64() == relId);
+        Assert.False(item.GetProperty("made").GetBoolean());
 
         var recent = await Json.Read(await f.A.GetAsync("/api/releases?limit=50"));
         Assert.Contains(recent.EnumerateArray(), r => r.GetProperty("release").GetProperty("id").GetInt64() == relId

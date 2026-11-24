@@ -17,8 +17,6 @@ export const keys = {
   tree: (path: string) => ["tree", r(), path] as const,
   shop: () => ["shop", r()] as const,
   deleted: () => ["deleted", r()] as const,
-  subsystems: ["subsystems"] as const,
-  myNumbers: ["myNumbers"] as const,
   users: ["users"] as const,
   settings: () => ["settings", r()] as const,
   storage: ["storage"] as const,
@@ -58,12 +56,18 @@ export const useTree = (path: string) =>
     queryFn: () => api<T.Tree>(withRepo(`/tree?path=${encodeURIComponent(path)}`)),
     placeholderData: (prev) => prev,
   });
-export const useShop = () => useQuery({ queryKey: keys.shop(), queryFn: () => api<T.ShopGroup[]>(withRepo("/shop")) });
+export const useShop = (archived = false) => useQuery({
+  queryKey: archived ? [...keys.shop(), "archived"] : keys.shop(),
+  queryFn: () => api<T.ShopGroup[]>(withRepo(archived ? "/shop?archived=true" : "/shop")),
+});
+export function useShopArchive() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (releaseId?: number) => api(withRepo(releaseId == null ? "/shop/archive" : `/shop/${releaseId}/reopen`), { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.shop() }),
+  });
+}
 export const useDeleted = () => useQuery({ queryKey: keys.deleted(), queryFn: () => api<T.DeletedFile[]>(withRepo("/deleted")) });
-export const useSubsystems = () =>
-  useQuery({ queryKey: keys.subsystems, queryFn: () => api<T.Subsystem[]>("/subsystems"), staleTime: 60_000 });
-export const useMyNumbers = () => useQuery({ queryKey: keys.myNumbers, queryFn: () => api<T.NumberReservation[]>("/numbers/mine") });
-
 export const useUsers = (enabled: boolean) => useQuery({ queryKey: keys.users, queryFn: () => api<T.UserRow[]>("/admin/users"), enabled });
 export const useSettings = (enabled: boolean) =>
   useQuery({ queryKey: keys.settings(), queryFn: () => api<T.Settings>(withRepo("/admin/settings")), enabled });
@@ -96,14 +100,5 @@ export function useBreakLock() {
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       api(withRepo(`/locks/${encodeURIComponent(id)}/break`), { method: "POST", json: { reason } }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.locks() }),
-  });
-}
-
-export function useNewNumber() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (req: { subsystem: string; kind: "part" | "assembly"; description: string }) =>
-      api<T.NumberReservation>("/numbers", { method: "POST", json: req }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.myNumbers }),
   });
 }

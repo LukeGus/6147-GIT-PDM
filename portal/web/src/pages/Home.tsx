@@ -1,10 +1,10 @@
-import { Activity as ActivityIcon, BadgeCheck, Hash, Pencil } from "lucide-react";
+import { Activity as ActivityIcon, BadgeCheck, Pencil } from "lucide-react";
 import { Link } from "react-router";
-import { useActivity, useAddin, useLocks, useMe, useRecentReleases } from "../api/hooks";
+import { useActivity, useLocks, useMe, useRecentReleases } from "../api/hooks";
 import type { Activity } from "../api/types";
 import { PageHead } from "../layout/Shell";
 import { plainName } from "../lib/time";
-import { ButtonLink, Card, EmptyState, LoadError, PartNumber, Skeleton, StatusBadge, Time } from "../ui";
+import { Card, EmptyState, LoadError, PartNumber, Skeleton, StatusBadge, Time } from "../ui";
 
 function fileLink(a: Pick<Activity, "fileId" | "path">) {
   return a.fileId ? `/files/${a.fileId}` : null;
@@ -102,26 +102,15 @@ function RecentReleases() {
 
 export function HomePage() {
   const me = useMe();
-  const addin = useAddin();
   const name = me.data?.fullName?.split(" ")[0] || me.data?.login;
   return (
     <>
       <PageHead
         title={name ? `Hi ${name}` : "Home"}
         sub="Your check outs, what the team did lately, and what is ready to make."
-        actions={
-          <ButtonLink to="/numbers" kind="primary" icon={Hash}>
-            Get a part number
-          </ButtonLink>
-        }
       />
       <div className="grid-main">
         <div className="stack">
-          {addin.data?.downloadUrl && (
-            <Card title="SOLIDWORKS add-in">
-              <a href={addin.data.downloadUrl}>Get 6147 PDM for Windows</a>
-            </Card>
-          )}
           <Card title="My check outs">
             <MyCheckouts />
           </Card>

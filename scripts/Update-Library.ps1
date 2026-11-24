@@ -15,7 +15,7 @@ $entries = if ($Content -eq 'Library') {
     @($catalog.hardware) + @($catalog.vendor)
 } else {
     $subsystem = Get-PdmConfig FIELD_KOP_SUBSYSTEM
-    $fieldFolder = Get-PdmConfig FIELD_KOP_FOLDER
+    $fieldFolder = (Get-PdmConfig FIELD_KOP_FOLDER).Replace('@SEASON@', $season)
     $partLimit = $sourceLimit = 1MB * [int](Get-PdmConfig LIBRARY_MAX_FIELD_MB)
     @($catalog.seasons.$season.$Content) | Where-Object { $_ }
 }
@@ -76,7 +76,7 @@ function Get-StepFile($entry, $folder) {
 $settings = Get-Content -Raw -LiteralPath (Join-Path $vault '.pdm/settings.json') | ConvertFrom-Json
 $sub = @($settings.subsystems | Where-Object code -eq $subsystem)
 if ($sub.Count -ne 1 -or $sub[0].folder -ne $(if ($Content -eq 'Library') { $library } else { $fieldFolder })) {
-    throw 'Publish the library and field settings from vault-seed first.'
+    throw 'Run the vault organization migration before importing CAD.'
 }
 $base = $sub[0].folder
 $template = Join-Path $vault ((Get-PdmConfig ADDIN_TEMPLATES_DIR) + '/' + (Get-PdmConfig TEAM_NUMBER) + ' Part.prtdot')
@@ -90,7 +90,7 @@ try {
     foreach ($entry in $entries) {
         $isVendor = [bool]$entry.url
         $vendor = if ($entry.vendor) { $entry.vendor } else { 'Other' }
-        $area = if ($Content -ne 'Library') { "$base/$season/$Content" } elseif ($isVendor) { "$base/COTS" } else { "$base/Hardware" }
+        $area = if ($Content -ne 'Library') { "$season/$Content" } elseif ($isVendor) { "$base/Electronics" } else { "$base/Hardware" }
         try {
             if ($entry.pn -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$' -or $entry.name -notmatch '^[A-Za-z0-9][A-Za-z0-9 .#-]*$' -or
                 $vendor -notin $settings.lists.Vendor) { throw 'Check the catalog name, vendor and part number.' }
@@ -98,7 +98,8 @@ try {
                 "Source: $($entry.source). License: $($entry.license) ($($entry.licenseUrl)). Converted to a standalone SOLIDWORKS part. STEP SHA256: $($entry.sha256)."
             } else { 'Team 6147 fit model. Check sizes against the actual hardware.' }
             $known = @($existing | Where-Object {
-                $_.path.StartsWith("$area/") -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
+                ($_.path.StartsWith("$area/") -or ($Content -eq 'Library' -and $isVendor -and
+                    $_.path.StartsWith("$base/COTS/"))) -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
             })
             if ($known.Count -gt 1) { throw 'More than one saved part has this vendor number.' }
             if ($known.Count -eq 1) {

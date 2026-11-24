@@ -18,6 +18,7 @@ namespace Frc6147.Pdm.Core.Vault
             public string Comment { get; set; } = "";
             public List<string> Files { get; set; } = new List<string>();
             public bool Keep { get; set; }
+            public Dictionary<string, string> ExpectedLocks { get; set; }
             public List<string> PushOptions { get; set; } = new List<string>();
             public string Commit { get; set; } = "";
             public DateTimeOffset At { get; set; }

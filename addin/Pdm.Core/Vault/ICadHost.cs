@@ -15,6 +15,8 @@ namespace Frc6147.Pdm.Core.Vault
         public Dictionary<string, string> Properties { get; set; } = new Dictionary<string, string>();
         public double? Mass { get; set; }
         public string Material { get; set; }
+        public double? VolumeCm3 { get; set; }
+        public bool MeasuredMass { get; set; }
     }
 
     // What SOLIDWORKS knows about one file, read at check in.

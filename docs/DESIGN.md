@@ -33,7 +33,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 | Portal web | React, Vite, TypeScript, three.js. Search, file pages (data card, history, where used, BOM, downloads), 3D viewer, Shop, Who has what, Activity, Admin. | One place for the whole team, including people without SOLIDWORKS open. |
 | Caddy | Port 3000 to Gitea (127.0.0.1:3001). Port 80 to the portal web app and `/api` to the API (127.0.0.1:5080). The download page and add-in update feed use private HTTPS on port 8443. Large bodies and long timeouts for LFS. | One front door. Gitea and the API only listen on localhost. |
 | Add-in | .NET Framework 4.8 COM add-in with a WPF task pane (the 6147 tab). `Pdm.Core` (netstandard2.0) holds all logic, shared with `pdm.exe` (Pdm.Cli) and the tests. Ships its own MinGit and git-lfs. Token in Windows Credential Manager. Installs per user, updates itself. One HKLM key per PC needs admin once (G1). | SOLIDWORKS loads .NET Framework add-ins. Bundled Git means nothing else to install on school PCs. |
-| Vault on PCs | A Git clone at `C:\6147 Vault`, or `%USERPROFILE%\6147 Vault` if C:\ is not writable. LFS downloads only the folders each person picked. | SOLIDWORKS saves full reference paths, so every PC uses the same path. |
+| Vault on PCs | A Git clone at `C:\6147 Vault`, or `%USERPROFILE%\6147 Vault` if C:\ is not writable. LFS downloads all folders unless the user excludes them in Downloads. | SOLIDWORKS saves full reference paths, so every PC uses the same path. |
 
 Logins: local Gitea accounts made by a script. The portal and add-in sign in through Gitea OAuth2 (PKCE), so each person has one password.
 Why: no outside identity provider, nothing to pay for, works offline from the internet.
@@ -54,9 +54,9 @@ C:\6147 Vault                 (repo frc6147/vault)
   01 Library\                 parts every season can use
     Hardware\                 screws, nuts, bearings, rivets
     COTS\                     vendor parts such as motors and gearboxes
-  02 Field and KoP\            field and Kit of Parts models by season
   2027\                       one folder per season
     Field\                    the game field and field elements
+    KoP\                      the season's Kit of Parts models
     Robot\
       000 Robot\              top-level robot assembly
       DT Drivetrain\
@@ -65,7 +65,7 @@ C:\6147 Vault                 (repo frc6147/vault)
     Offseason\                offseason projects after that season
 ```
 
-The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. Existing paths under `Library/` still work. New shared parts go in `01 Library/`. The server hook treats `Archive/` as read-only if it is ever added.
+The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. The Library screen combines existing purchased CAD in `01 Library/COTS/` with new parts in `01 Library/Electronics/`. Existing CAD keeps its path. The server hook treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 
@@ -100,7 +100,7 @@ Why: the portal builds search, where used and BOM for any commit from plain text
 ## 4. Check in, step by step
 
 1. Find the file's references and add any new files they need (for example a new part inside your assembly).
-2. Check the data card: required fields filled, number matches the file name.
+2. Fill routine data-card fields from the file name and subsystem rules. Validate the card without prompting. Ask for manufacturing details at release.
 3. Save, write `.pdm/meta/<file>.json`, render PNG and GLB previews in the background.
 4. Commit with the comment, then rebase on the newest `main`. Locked files cannot conflict, and text files merge.
 5. Push. The server hook checks locks, releases and Archive. Then release the lock, unless "keep checked out" was picked.

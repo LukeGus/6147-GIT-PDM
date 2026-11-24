@@ -134,9 +134,7 @@ test("shop groups by process and remembers made", async ({ page }) => {
   await expect(page.getByText(/1 of 3 released parts made/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("checkbox", { name: `Made ${num("0103")} rev A` })).toBeChecked();
-  await page.getByLabel("Hide parts that are made").check();
-  await expect(page.getByRole("checkbox", { name: `Made ${num("0103")} rev A` })).toHaveCount(0);
-  await page.getByLabel("Hide parts that are made").uncheck();
+  await expect(page.getByText(/Released by/i).first()).toBeVisible();
   await page.getByRole("checkbox", { name: `Made ${num("0103")} rev A` }).uncheck();
   await expect(page.getByText(/0 of 3 released parts made/)).toBeVisible();
   const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "PDF" }).first().click()]);
@@ -167,19 +165,11 @@ test("who has what lists check outs, oldest first, with no break button for stud
   await expect(page.getByRole("button", { name: "Break check out" })).toHaveCount(0);
 });
 
-test("new number form checks the input and gives a number", async ({ page }) => {
-  await page.goto("/numbers");
-  await page.getByRole("button", { name: "Get part number" }).click();
-  await expect(page.getByText("Type a short name")).toBeVisible();
-  await page.getByLabel("Type").selectOption("assembly");
-  await expect(page.getByText("Assemblies get numbers that end in 00.")).toBeVisible();
-  await page.getByLabel("Type").selectOption("part");
-  await page.getByLabel("What is it?").fill("E2E test spacer");
-  await page.getByRole("button", { name: "Get part number" }).click();
-  const got = page.locator(".number-result .pn--big");
-  await expect(got).toHaveText(/^\d+-\d\d-[A-Z]{2}-\d{4}$/);
-  const n = await got.textContent();
-  await expect(page.locator("section", { has: page.getByRole("heading", { name: "My numbers" }) }).getByText(n!)).toBeVisible();
+test("downloads has the Windows installer and Home stays focused on work", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Get 6147 PDM for Windows" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Downloads", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Get 6147 PDM for Windows" })).toBeVisible();
 });
 
 test("deleted files show who, when and how to get them back", async ({ page }) => {

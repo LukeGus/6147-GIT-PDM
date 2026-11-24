@@ -19,6 +19,7 @@ bot_user="${cfg[BOT_USER]:-}"
 bot_token="${cfg[BOT_TOKEN]:-}"
 archive="${cfg[ARCHIVE_DIR]:-Archive}"
 admin_user="${cfg[ADMIN_USER]:-}"
+portal_user="${cfg[PORTAL_USER]:-}"
 portal_url="${cfg[PORTAL_HOOK_URL]:-}"
 hook_secret="${cfg[HOOK_SECRET]:-}"
 
@@ -75,6 +76,11 @@ done
 ((${#changed[@]} == 0)) && exit 0
 
 problems=()
+for p in "${!changed[@]}"; do
+    if [[ "${p,,}" == ".pdm/materials.json" && "${pusher,,}" != "${admin_user,,}" && "${pusher,,}" != "${portal_user,,}" ]]; then
+        problems+=("Only team admins can change the material library. Use Materials in the portal.")
+    fi
+done
 
 # b) Archive is read only.
 if ! { [[ "${pusher,,}" == "${admin_user,,}" ]] && has_option pdm-archive; }; then
@@ -87,7 +93,7 @@ fi
 
 # a) Files checked out by someone else. Reads all LFS locks once.
 [[ -n "$api" && -n "$bot_user" && -n "$bot_token" ]] || broken "hook settings are missing"
-declare -A lock_owner=()
+declare -A lock_owner=() owner_by_id=()
 cursor=""
 for _ in $(seq 1 1000); do
     url="${api%/}/$owner/$repo.git/info/lfs/locks?limit=100"
@@ -96,9 +102,10 @@ for _ in $(seq 1 1000); do
     body="$(curl -fsS --max-time 20 -K - -H "Accept: application/vnd.git-lfs+json" "$url" 2>/dev/null \
         <<< "user = \"$bot_user:$bot_token\"")" ||
         broken "could not read who has files checked out"
-    while IFS=$'\t' read -r path who; do
+    while IFS=$'\t' read -r path who id; do
         [[ -n "$path" ]] && lock_owner["${path,,}"]="$who"
-    done < <(jq -r '.locks[]? | [.path, .owner.name] | @tsv' <<< "$body") || broken "bad lock list"
+        [[ -n "$id" ]] && owner_by_id["$id"]="$who"
+    done < <(jq -r '.locks[]? | [.path, .owner.name, (.id|tostring)] | @tsv' <<< "$body") || broken "bad lock list"
     cursor="$(jq -r '.next_cursor // ""' <<< "$body")"
     [[ -z "$cursor" ]] && break
 done
@@ -106,6 +113,19 @@ for p in "${!changed[@]}"; do
     who="${lock_owner[${p,,}]:-}"
     if [[ -n "$who" && "${who,,}" != "${pusher,,}" ]]; then
         problems+=("$p is checked out by $who. Ask $who to check it in first.")
+    fi
+done
+
+for ((i=0; i<${GIT_PUSH_OPTION_COUNT:-0}; i++)); do
+    option="GIT_PUSH_OPTION_$i"
+    value="${!option:-}"
+    [[ "$value" == pdm-lock=* ]] || continue
+    id="${value#pdm-lock=}"
+    who=""
+    if [[ "$id" =~ ^[a-zA-Z0-9_-]+$ ]]; then who="${owner_by_id[$id]:-}"; fi
+    if [[ "${who,,}" != "${pusher,,}" ]]; then
+        problems+=("A check out changed while sending these files. Your changes are still on your PC.")
+        break
     fi
 done
 

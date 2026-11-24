@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Xml.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -347,14 +349,9 @@ namespace Frc6147.Pdm.AddIn
                 "", false, "", 0, 0, 0) == null) throw new PdmException("Could not insert the library file.");
         }
 
-        public string DefaultTemplate(string kind)
-        {
-            var preference = kind == "part" ? swUserPreferenceStringValue_e.swDefaultTemplatePart :
-                kind == "drawing" ? swUserPreferenceStringValue_e.swDefaultTemplateDrawing : swUserPreferenceStringValue_e.swDefaultTemplateAssembly;
-            return _app.GetUserPreferenceStringValue((int)preference);
-        }
+        public string ActivePath => (_app.ActiveDoc as ModelDoc2)?.GetPathName();
 
-        public void NewDocument(string template, string destination, string model)
+        public void NewDocument(string template, string destination, string model, IDictionary<string, string> properties = null)
         {
             if (File.Exists(destination)) throw new PdmException("A file with this name already exists.");
             var doc = _app.NewDocument(template, 0, 0, 0) as ModelDoc2;
@@ -365,12 +362,64 @@ namespace Frc6147.Pdm.AddIn
                     throw new PdmException("SOLIDWORKS could not add the model views to the drawing.");
                 if (drawing.GetFirstView() is View sheetView && sheetView.GetNextView() is View modelView)
                     ((Sheet)drawing.GetCurrentSheet()).CustomPropertyView = modelView.Name;
-                doc.ForceRebuild3(false);
+                FitDrawing(doc, drawing);
             }
+            if (properties != null) PutProperties(doc, properties);
             int errors = 0, warnings = 0;
             if (!doc.Extension.SaveAs3(destination, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
                 (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref errors, ref warnings))
                 throw new PdmException("SOLIDWORKS could not save the new file (error " + errors + ").");
+        }
+
+        internal static void FitDrawing(ModelDoc2 doc, DrawingDoc drawing)
+        {
+            var sheet = (Sheet)drawing.GetCurrentSheet();
+            double width = 0, height = 0;
+            sheet.GetSize(ref width, ref height);
+            var views = new List<View>();
+            for (var view = ((View)drawing.GetFirstView()).GetNextView() as View; view != null; view = view.GetNextView() as View)
+                views.Add(view);
+            doc.ForceRebuild3(false);
+            if (views.Count > 0)
+            {
+                const double inset = 0.020;
+                var bottom = sheet.TitleBlock == null ? inset : 0.069;
+                var availableWidth = width - 2 * inset;
+                var availableHeight = height - inset - bottom;
+                var baseView = views[0];
+                var outlines = views.Select(v => (double[])v.GetOutline()).ToArray();
+                var boxWidth = outlines.Max(b => b[2]) - outlines.Min(b => b[0]);
+                var boxHeight = outlines.Max(b => b[3]) - outlines.Min(b => b[1]);
+                var factor = Math.Min(availableWidth / boxWidth, availableHeight / boxHeight);
+                if (MaterialCatalog.Positive(factor) && factor < 1)
+                {
+                    var denominator = Math.Ceiling(1 / (baseView.ScaleDecimal * factor * 0.8));
+                    sheet.SetScale(1, denominator, false, false);
+                    doc.ForceRebuild3(false);
+                    outlines = views.Select(v => (double[])v.GetOutline()).ToArray();
+                }
+                var position = (double[])baseView.Position;
+                position[0] += width / 2 - (outlines.Max(b => b[2]) + outlines.Min(b => b[0])) / 2;
+                position[1] += (height - inset + bottom) / 2 - (outlines.Max(b => b[3]) + outlines.Min(b => b[1])) / 2;
+                baseView.Position = position;
+            }
+
+            if (sheet.TitleBlock?.GetNotes() is object[] notes)
+            {
+                foreach (var note in notes.OfType<Note>())
+                {
+                    var extent = note.GetExtent() as double[];
+                    if (extent == null || extent.Length < 6 || extent[3] <= width - 0.015) continue;
+                    var annotation = (Annotation)note.GetAnnotation();
+                    if (!(annotation.GetTextFormat(0) is TextFormat format)) continue;
+                    var available = width - 0.018 - extent[0];
+                    if (available <= 0) continue;
+                    format.WidthFactor *= available / (extent[3] - extent[0]);
+                    annotation.SetTextFormat(0, false, format);
+                }
+            }
+            doc.ForceRebuild3(false);
+            doc.ViewZoomtofit2();
         }
 
         public CadInfo Describe(string fullPath) => On(() =>
@@ -383,16 +432,28 @@ namespace Frc6147.Pdm.AddIn
             if (kind != "drawing")
             {
                 var active = (doc.GetActiveConfiguration() as Configuration)?.Name;
-                foreach (var name in (doc.GetConfigurationNames() as object[] ?? new object[0]).Cast<string>())
+                try
                 {
-                    var c = new CadConfiguration { Name = name, Properties = Props(doc.Extension.CustomPropertyManager[name]) };
-                    if (doc is PartDoc part)
+                    foreach (var name in (doc.GetConfigurationNames() as object[] ?? new object[0]).Cast<string>())
                     {
-                        var m = part.GetMaterialPropertyName2(doc.GetConfigurationCount() == 1 ? "" : name, out _);
-                        if (!string.IsNullOrWhiteSpace(m)) c.Material = m;
+                        var c = new CadConfiguration { Name = name, Properties = Props(doc.Extension.CustomPropertyManager[name]) };
+                        if (doc is PartDoc part)
+                        {
+                            var m = part.GetMaterialPropertyName2(doc.GetConfigurationCount() == 1 ? "" : name, out _);
+                            if (!string.IsNullOrWhiteSpace(m)) c.Material = m;
+                        }
+                        if (name == active || doc.ShowConfiguration2(name)) ReadMass(doc, c);
+                        if (c.Mass.HasValue) c.Properties["Mass source"] = c.MeasuredMass ? "Measured" : "SOLIDWORKS";
+                        if (c.VolumeCm3.HasValue) c.Properties["Model volume (cm3)"] = c.VolumeCm3.Value.ToString("G10", CultureInfo.InvariantCulture);
+                        if (!string.IsNullOrWhiteSpace(c.Material) && !c.Properties.ContainsKey("Material"))
+                            c.Properties["Material"] = c.Material;
+                        info.Configurations.Add(c);
                     }
-                    if (name == active) c.Mass = Mass(doc);
-                    info.Configurations.Add(c);
+                }
+                finally
+                {
+                    if (active != null && (doc.GetActiveConfiguration() as Configuration)?.Name != active)
+                        doc.ShowConfiguration2(active);
                 }
                 var act = info.Configurations.FirstOrDefault(c => c.Name == active);
                 info.Mass = act?.Mass;
@@ -439,19 +500,90 @@ namespace Frc6147.Pdm.AddIn
             return d;
         }
 
-        private static double? Mass(ModelDoc2 doc)
+        private static void ReadMass(ModelDoc2 doc, CadConfiguration config)
         {
             try
             {
-                if (doc.Extension.CreateMassProperty2() is MassProperty2 mp) { var m = mp.Mass; return m > 0 ? m : (double?)null; }
+                if (!(doc.Extension.CreateMassProperty2() is MassProperty2 mass)) return;
+                mass.UseSystemUnits = true;
+                mass.Recalculate();
+                config.MeasuredMass = (mass.GetOverrideOptions() as MassPropertyOverrideOptions)?.OverrideMass == true;
+                var kg = mass.Mass;
+                var volume = mass.Volume * 1e6;
+                if (MaterialCatalog.Positive(volume)) config.VolumeCm3 = volume;
+                if (MaterialCatalog.Positive(kg) && (config.MeasuredMass || config.VolumeCm3.HasValue)) config.Mass = kg;
             }
             catch (Exception ex) { Log.Info("No mass for " + doc.GetTitle() + ": " + ex.Message); }
-            return null;
+        }
+
+        private static void SetMeasuredMass(ModelDoc2 doc, string configuration, string input)
+        {
+            var active = (doc.GetActiveConfiguration() as Configuration)?.Name;
+            try
+            {
+                if (configuration != active && !doc.ShowConfiguration2(configuration))
+                    throw new PdmException("Could not open configuration " + configuration + ".");
+                var mass = (MassProperty2)doc.Extension.CreateMassProperty2();
+                mass.UseSystemUnits = true;
+                var options = (MassPropertyOverrideOptions)mass.GetOverrideOptions();
+                options.OverrideMass = input != null;
+                if (input != null) options.SetOverrideMassValue(double.Parse(input, CultureInfo.InvariantCulture));
+                if (!mass.SetOverrideOptions(options, (int)swInConfigurationOpts_e.swThisConfiguration, null))
+                    throw new PdmException("SOLIDWORKS could not set the measured mass.");
+                mass.Recalculate();
+                doc.ForceRebuild3(false);
+            }
+            finally { if (active != null && active != configuration) doc.ShowConfiguration2(active); }
+        }
+
+        private string PrepareMaterialDatabase(IList<MaterialProfile> profiles)
+        {
+            if (TeamMaterialDatabase == null || !File.Exists(TeamMaterialDatabase) || VaultPaths.IsLfsPointer(TeamMaterialDatabase))
+                throw new PdmException("The team materials are missing. Choose Get latest.");
+            if (profiles.Count == 0) return TeamMaterialDatabase;
+            var folder = Path.Combine(VaultRoot, ".git", "pdm-materials");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "6147 Material Profiles.sldmat");
+            var baseline = XDocument.Load(TeamMaterialDatabase);
+            var existing = baseline.Descendants("material").ToDictionary(m => (string)m.Attribute("name"), StringComparer.OrdinalIgnoreCase);
+            baseline.Root.RemoveNodes();
+            var category = new XElement("classification", new XAttribute("name", "6147 Material Profiles"));
+            baseline.Root.Add(category);
+            for (var i = 0; i < profiles.Count; i++)
+            {
+                var profile = profiles[i];
+                var material = existing.TryGetValue(profile.Name, out var original) && profile.Kind == "stock"
+                    ? new XElement(original)
+                    : new XElement("material", new XAttribute("name", profile.Name), new XAttribute("envdata", "0"),
+                        new XElement("physicalproperties", new XElement("DENS", new XAttribute("displayname", "Mass density"))));
+                material.SetAttributeValue("matid", 10000 + i);
+                material.Element("physicalproperties").Element("DENS").SetAttributeValue("value",
+                    profile.DensityKgM3.ToString("R", CultureInfo.InvariantCulture));
+                category.Add(material);
+            }
+            var text = baseline.ToString();
+            if (!File.Exists(path) || File.ReadAllText(path) != text)
+            {
+                File.WriteAllText(path + ".tmp", text);
+                if (File.Exists(path)) File.Replace(path + ".tmp", path, null);
+                else File.Move(path + ".tmp", path);
+            }
+            var preference = (int)swUserPreferenceStringValue_e.swFileLocationsMaterialDatabases;
+            var locations = _app.GetUserPreferenceStringValue(preference) ?? "";
+            if (!locations.Split(';').Contains(folder, StringComparer.OrdinalIgnoreCase))
+                _app.SetUserPreferenceStringValue(preference, string.IsNullOrWhiteSpace(locations) ? folder : locations + ";" + folder);
+            return path;
         }
 
         public void WriteProperties(string fullPath, IDictionary<string, string> fileProps) => On(() =>
         {
             var doc = Get(fullPath, true) ?? throw new PdmException("Could not open " + Path.GetFileName(fullPath) + " to fill in its data card.");
+            PutProperties(doc, fileProps);
+            Save(doc);
+        });
+
+        private static void PutProperties(ModelDoc2 doc, IDictionary<string, string> fileProps)
+        {
             var mgr = doc.Extension.CustomPropertyManager[""];
             foreach (var kv in fileProps)
             {
@@ -463,25 +595,24 @@ namespace Frc6147.Pdm.AddIn
                 if (mgr.Add3(kv.Key, (int)swCustomInfoType_e.swCustomInfoText, kv.Value, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue) != 0)
                     throw new PdmException("SOLIDWORKS could not set " + kv.Key + ".");
             }
-            // Writing a property does not mark the file changed (G1), so save it on purpose.
-            Save(doc);
-        });
+        }
 
         public bool EditCard(string fullPath, string vaultPath, VaultRules rules, CadInfo info, string designer) => On(() =>
         {
             var doc = Get(fullPath, true) ?? throw new PdmException("Could not open this file.");
             if (doc.IsOpenedReadOnly()) throw new PdmException("Check out this file to edit its data card.");
-            var changes = Ui.CardForm.Edit(vaultPath, rules, info, designer);
+            var materials = MaterialCatalog.Load(VaultRoot);
+            var changes = Ui.CardForm.Edit(vaultPath, rules, info, designer, materials: materials);
             if (changes == null) return false;
             foreach (var edit in changes)
             {
+                if (edit.IsMass) { SetMeasuredMass(doc, edit.Configuration, edit.Value); continue; }
                 if (edit.Name == "Material" && doc is PartDoc part && TeamMaterialDatabase != null)
                 {
-                    if (!File.Exists(TeamMaterialDatabase) || VaultPaths.IsLfsPointer(TeamMaterialDatabase))
-                        throw new PdmException("The team materials are missing. Choose Get latest.");
+                    var database = PrepareMaterialDatabase(materials);
                     var configuration = doc.GetConfigurationCount() == 1 ? "" : edit.Configuration;
-                    part.SetMaterialPropertyName2(configuration, Path.GetFileName(TeamMaterialDatabase), edit.Value);
-                    if (part.GetMaterialPropertyName2(configuration, out _) != edit.Value)
+                    part.SetMaterialPropertyName2(configuration, Path.GetFileName(database), edit.Value);
+                    if ((part.GetMaterialPropertyName2(configuration, out _) ?? "") != edit.Value)
                         throw new PdmException("SOLIDWORKS could not assign " + edit.Value + " to " + edit.Configuration + ".");
                 }
                 var manager = doc.Extension.CustomPropertyManager[edit.Configuration];

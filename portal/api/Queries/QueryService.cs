@@ -37,14 +37,15 @@ public sealed record DeletedDto(long FileId, string Repo, string Path, string? N
 public sealed record SearchHit(FileSummary File, float Rank);
 
 public sealed record TreeFolder(string Name, string Path, int Files);
-public sealed record TreeFile(FileSummary File, string? CheckedOutBy, DateTimeOffset? CheckedOutAt);
+public sealed record TreeFile(FileSummary File, string? CheckedOutBy, DateTimeOffset? CheckedOutAt, string? PreviewOid);
 public sealed record TreeDto(string Path, List<TreeFolder> Folders, List<TreeFile> Files);
 
 public sealed record RecentRelease(ReleaseDto Release, long? FileId, string Name, string? Description, string Kind, bool Current);
 
 public sealed record ShopItem(long ReleaseId, long? FileId, string Number, string Name, string? Description, string Revision,
     string? Material, string ReleasedBy, DateTimeOffset ReleasedAt, string Comment, List<ShopFileDto> Files,
-    bool Made, string? MadeBy, DateTimeOffset? MadeAt);
+    bool Made, string? MadeBy, DateTimeOffset? MadeAt, DateTimeOffset? ArchivedAt,
+    bool CanReopen, string Commit, string Path, IReadOnlyList<string> DrawingPaths);
 public sealed record ShopGroup(string Process, List<ShopItem> Items);
 
 public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
@@ -265,12 +266,16 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
             folders[sub] = folders.GetValueOrDefault(sub) + 1;
         }
         var locks = await Locks(repo, ct);
-        var here = files.Where(f => f.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !f.Path[prefix.Length..].Contains('/'))
-            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(f =>
+        var direct = files.Where(f => f.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !f.Path[prefix.Length..].Contains('/'))
+            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var ids = direct.Select(f => f.LatestVersionId).ToList();
+        var previewOids = await db.Versions.AsNoTracking().Where(v => ids.Contains(v.Id))
+            .ToDictionaryAsync(v => v.Id, v => v.LfsOid, ct);
+        var here = direct.Select(f =>
             {
                 var l = locks.FirstOrDefault(x => x.Path.Equals(f.Path, StringComparison.OrdinalIgnoreCase));
-                return new TreeFile(Summary(f), l?.Owner, l?.LockedAt);
+                return new TreeFile(Summary(f), l?.Owner, l?.LockedAt,
+                    f.LatestVersionId is long id ? previewOids.GetValueOrDefault(id) : null);
             }).ToList();
         if (dir.Length > 0 && folders.Count == 0 && here.Count == 0 && !(await indexer.Folders(repo, ct)).Contains(dir, StringComparer.OrdinalIgnoreCase))
             throw new PortalProblem(404, "That folder is not in the vault.");
@@ -290,35 +295,58 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
             r.File?.Kind ?? VaultPaths.KindFromPath(r.Path), r.RevisedAt == null && r.File?.State == FileState.Released)).ToList();
     }
 
-    public async Task<List<ShopGroup>> Shop(string? repo, CancellationToken ct)
+    public async Task<List<ShopGroup>> Shop(string? repo, CancellationToken ct, bool archived = false)
     {
         repo = _o.CanonicalRepo(repo);
         var rels = await db.Releases.AsNoTracking().Include(r => r.ShopFiles).Include(r => r.File)
-            .Where(r => r.Repo == repo && r.RevisedAt == null && r.File != null && !r.File.Deleted && r.File.Kind == "part")
+            .Where(r => r.Repo == repo && (archived || (r.RevisedAt == null && r.File != null &&
+                !r.File.Deleted && r.File.State == FileState.Released)) &&
+                (r.File == null || r.File.Kind == "part"))
             .ToListAsync(ct);
-        var versionIds = rels.Select(r => r.File!.LatestVersionId).Where(x => x != null).ToList();
+        var versionIds = rels.Select(r => r.File?.LatestVersionId).Where(x => x != null).ToList();
         var versions = await db.Versions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
+        var releaseOids = rels.Where(r => r.LfsOid != null).Select(r => r.LfsOid).Distinct().ToList();
+        var releasedVersions = (await db.Versions.AsNoTracking()
+            .Where(v => v.Repo == repo && v.LfsOid != null && releaseOids.Contains(v.LfsOid))
+            .OrderByDescending(v => v.Seq).ToListAsync(ct)).ToLookup(v => (v.FileId, v.LfsOid));
         var ids = rels.Select(r => r.Id).ToList();
         var marks = await db.ShopMarks.AsNoTracking().Where(m => ids.Contains(m.ReleaseId)).ToDictionaryAsync(m => m.ReleaseId, ct);
         var order = await ProcessOrder(repo, ct);
 
-        var items = rels.Select(r =>
-        {
-            var v = r.File!.LatestVersionId is { } vid && versions.TryGetValue(vid, out var vv) ? vv : null;
-            var process = v == null ? null : Prop(v, "Process", null);
-            var material = v == null ? null : Prop(v, "Material", null);
-            marks.TryGetValue(r.Id, out var m);
-            var item = new ShopItem(r.Id, r.FileId, r.Number, r.File.Name, r.File.Description, r.Revision, material, r.ReleasedBy,
-                r.ReleasedAt, r.Comment, r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(),
-                m?.Made ?? false, m?.By, m?.At);
-            return (Process: string.IsNullOrWhiteSpace(process) ? NoProcess : process.Trim(), item);
-        }).ToList();
+        var items = rels.Where(r => (marks.GetValueOrDefault(r.Id)?.ArchivedAt != null) == archived)
+            .Select(r =>
+            {
+                var v = r.FileId is long fileId ? releasedVersions[(fileId, r.LfsOid)]
+                    .FirstOrDefault(version => version.Path == r.Path) : null;
+                v ??= !archived && r.File?.LatestVersionId is long vid ? versions.GetValueOrDefault(vid) : null;
+                var process = v == null ? null : Prop(v, "Process", null);
+                var material = v == null ? null : Prop(v, "Material", null);
+                var m = marks.GetValueOrDefault(r.Id);
+                var name = r.File?.Name ?? VaultPaths.FileName(r.Path);
+                var current = r.RevisedAt == null && r.File is { Deleted: false, State: FileState.Released };
+                var item = new ShopItem(r.Id, r.FileId, r.Number, name, r.File?.Description, r.Revision, material, r.ReleasedBy,
+                    r.ReleasedAt, r.Comment, r.ShopFiles.OrderBy(s => s.Name)
+                        .Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(),
+                    m?.Made ?? false, m?.By, m?.At, m?.ArchivedAt, current, r.CommitSha, r.Path, r.DrawingPaths);
+                return (Process: string.IsNullOrWhiteSpace(process) ? NoProcess : process.Trim(), item);
+            }).Where(row => archived || (IsManufactured(row.item.Path, row.Process) && row.item.CanReopen)).ToList();
 
         return items.GroupBy(x => x.Process, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key == NoProcess ? int.MaxValue : order.IndexOf(g.Key) is var i and >= 0 ? i : order.Count)
             .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .Select(g => new ShopGroup(g.Key, g.Select(x => x.item).OrderBy(x => x.Made).ThenBy(x => x.Number).ToList()))
             .ToList();
+    }
+
+    internal static bool IsManufactured(string path, string process)
+    {
+        var root = path.Split('/')[0];
+        return !root.Equals("Library", StringComparison.OrdinalIgnoreCase) &&
+            !root.Equals("01 Library", StringComparison.OrdinalIgnoreCase) &&
+            !root.Equals("02 Field and KoP", StringComparison.OrdinalIgnoreCase) &&
+            !System.Text.RegularExpressions.Regex.IsMatch(path, @"^\d{4}/(Field|KoP)/", System.Text.RegularExpressions.RegexOptions.IgnoreCase) &&
+            !process.Equals("COTS", StringComparison.OrdinalIgnoreCase) &&
+            !process.Equals("Purchased", StringComparison.OrdinalIgnoreCase);
     }
 
     public const string NoProcess = "No process set";

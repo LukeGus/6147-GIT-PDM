@@ -98,7 +98,12 @@ namespace Frc6147.Pdm.AddIn.Ui
                     info.Properties["State"] = "Released";
                     var configs = info.Configurations.Select(c => new KeyValuePair<string, IDictionary<string,string>>(c.Name, c.Properties)).ToList();
                     var missing = DataCard.Check(rules, node.Path, info.Properties, configs, true);
-                    if (missing.Count > 0) throw new PdmException(string.Join("\n", missing));
+                    if (missing.Count > 0)
+                    {
+                        if (Ask.Show("Fill in the data card to release", string.Join("\n", missing), "Open data card", "Close"))
+                            _app.Host.EditCard(full, node.Path, rules, _app.Host.Describe(full), _app.Me);
+                        return;
+                    }
                     job = new Package { Comment = comment.Text.Trim(), FileId = id, Revision = revision,
                         Folder = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName,
                         Locks = (await vault.LocksAsync(default)).Where(l => paths.Contains(l.Path, StringComparer.OrdinalIgnoreCase) &&

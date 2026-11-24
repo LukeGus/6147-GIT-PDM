@@ -26,6 +26,11 @@ namespace Frc6147.Pdm.Core.Portal
         public DateTimeOffset UpdatedAt { get; set; }
     }
 
+    public sealed class SearchHit
+    {
+        public FileSummary File { get; set; }
+    }
+
     public sealed class TreeFolder
     {
         public string Name { get; set; } = "";
@@ -38,6 +43,7 @@ namespace Frc6147.Pdm.Core.Portal
         public FileSummary File { get; set; }
         public string CheckedOutBy { get; set; }
         public DateTimeOffset? CheckedOutAt { get; set; }
+        public string PreviewOid { get; set; }
     }
 
     public sealed class TreeDto
@@ -45,6 +51,24 @@ namespace Frc6147.Pdm.Core.Portal
         public string Path { get; set; } = "";
         public List<TreeFolder> Folders { get; set; } = new List<TreeFolder>();
         public List<TreeFile> Files { get; set; } = new List<TreeFile>();
+    }
+
+    public sealed class ShopGroup
+    {
+        public string Process { get; set; }
+        public List<ShopJob> Items { get; set; }
+    }
+
+    public sealed class ShopJob
+    {
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public string Revision { get; set; }
+        public string ReleasedBy { get; set; }
+        public string Commit { get; set; }
+        public string Path { get; set; }
+        public bool Made { get; set; }
+        public List<string> DrawingPaths { get; set; }
     }
 
     public sealed class ReferenceRow
@@ -230,6 +254,15 @@ namespace Frc6147.Pdm.Core.Portal
 
         public Task<List<ReferenceRow>> ReferencesAsync(long id, bool bom, CancellationToken ct) =>
             GetAsync<List<ReferenceRow>>("/files/" + id + (bom ? "/bom" : "/where-used"), ct);
+
+        public Task<List<SearchHit>> SearchAsync(string query, CancellationToken ct) =>
+            GetAsync<List<SearchHit>>("/search?q=" + Uri.EscapeDataString(query) + "&limit=50" + RepoArg("&"), ct);
+
+        public Task<List<ShopGroup>> ShopAsync(CancellationToken ct) =>
+            GetAsync<List<ShopGroup>>("/shop" + RepoArg("?"), ct);
+
+        public Task BreakCheckoutAsync(string id, string reason, CancellationToken ct) =>
+            PostAsync<JsonElement>("/locks/" + Uri.EscapeDataString(id) + "/break" + RepoArg("?"), new { reason }, ct);
 
         public Task<TreeDto> TreeAsync(string folder, CancellationToken ct) =>
             GetAsync<TreeDto>("/tree?path=" + Uri.EscapeDataString(folder ?? "") + RepoArg("&"), ct);

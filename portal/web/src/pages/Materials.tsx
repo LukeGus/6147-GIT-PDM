@@ -1,0 +1,106 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { api, withRepo } from "../api/client";
+import { useMe } from "../api/hooks";
+import { PageHead } from "../layout/Shell";
+import { Button, Card, Dialog, Input, LoadError, Notice, Select, Skeleton, TextArea, errorText } from "../ui";
+
+interface Profile {
+  name: string;
+  kind: "stock" | "print";
+  densityKgM3: number;
+  filament?: string;
+  printSettings?: string;
+  notes?: string;
+  sampleGrams?: number;
+  sampleCm3?: number;
+}
+
+interface Catalog {
+  sha: string | null;
+  profiles: Profile[];
+}
+
+const empty: Profile = { name: "", kind: "stock", densityKgM3: 0 };
+const number = (value: string) => value === "" ? undefined : Number(value);
+
+export function MaterialsPage() {
+  const admin = useMe().data?.admin;
+  const endpoint = withRepo("/materials");
+  const query = useQuery({ queryKey: ["materials", endpoint], queryFn: () => api<Catalog>(endpoint) });
+  const [draft, setDraft] = useState<Profile | null>(null);
+  const [existingName, setExistingName] = useState<string>();
+  const [sha, setSha] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (profiles: Profile[]) => api<Catalog>(withRepo("/admin/materials"), { method: "PUT", json: { sha, profiles } }),
+    onSuccess: () => { setDraft(null); void query.refetch(); },
+  });
+
+  function edit(profile?: Profile) {
+    save.reset();
+    setExistingName(profile?.name);
+    setSha(query.data?.sha ?? null);
+    setDraft({ ...(profile ?? empty) });
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!draft || !query.data) return;
+    const profile = { ...draft, name: draft.name.trim() };
+    if (profile.kind === "stock") {
+      profile.filament = profile.printSettings = undefined;
+      profile.sampleGrams = profile.sampleCm3 = undefined;
+    }
+    save.mutate([...query.data.profiles.filter(p => p.name !== existingName), profile]);
+  }
+
+  const calculated = draft?.kind === "print" && (draft.sampleGrams ?? 0) > 0 && (draft.sampleCm3 ?? 0) > 0
+    ? draft.sampleGrams! * 1000 / draft.sampleCm3! : undefined;
+  return (
+    <>
+      <PageHead title="Materials" sub="Shared materials and 3D print profiles for SOLIDWORKS."
+        actions={admin && query.isSuccess && <Button kind="primary" onClick={() => edit()}>Add material</Button>} />
+      <Card>
+        {query.isPending ? <Skeleton rows={4} label="Loading materials" /> :
+          query.isError ? <LoadError error={query.error} retry={query.refetch} /> :
+          query.data.profiles.length === 0 ? <p className="card-body">No materials are set up yet.</p> :
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Name</th><th>Density (kg/m?)</th><th>Details</th>{admin && <th>Edit</th>}</tr></thead>
+              <tbody>{[...query.data.profiles].sort((a, b) => a.name.localeCompare(b.name)).map(p => (
+                <tr key={p.name}><td>{p.name}</td><td>{p.densityKgM3.toLocaleString()}</td>
+                  <td>{[p.filament, p.printSettings, p.notes].filter(Boolean).join(" ? ") || "Stock material"}</td>
+                  {admin && <td><Button onClick={() => edit(p)} aria-label={`Edit ${p.name}`}>Edit</Button></td>}</tr>
+              ))}</tbody>
+            </table>
+          </div>}
+      </Card>
+      <Dialog open={draft != null} title={existingName ? "Edit material" : "Add material"} onClose={() => setDraft(null)}
+        footer={<><Button onClick={() => setDraft(null)}>Cancel</Button>
+          <Button kind="primary" type="submit" form="material-form" disabled={save.isPending}>Save material</Button></>}>
+        {draft && <form id="material-form" className="stack" onSubmit={submit}>
+          {save.isError && <Notice kind="error" title="Could not save material">{errorText(save.error)}</Notice>}
+          <Input label="Name" value={draft.name} readOnly={existingName != null} required maxLength={80}
+            onChange={e => setDraft({ ...draft, name: e.target.value })} />
+          <Select label="Type" value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value as Profile["kind"] })}>
+            <option value="stock">Stock</option><option value="print">3D print</option>
+          </Select>
+          {draft.kind === "print" && <>
+            <Input label="Filament" value={draft.filament ?? ""} required onChange={e => setDraft({ ...draft, filament: e.target.value })} />
+            <TextArea label="Printer and slicer settings" value={draft.printSettings ?? ""} required
+              onChange={e => setDraft({ ...draft, printSettings: e.target.value })} />
+            <Input label="Sample mass (g)" type="number" step="any" min="0.000001" value={draft.sampleGrams ?? ""}
+              onChange={e => setDraft({ ...draft, sampleGrams: number(e.target.value) })} />
+            <Input label="Sample model volume (cm?)" type="number" step="any" min="0.000001" value={draft.sampleCm3 ?? ""}
+              help="Copy the model volume from the SOLIDWORKS data card."
+              onChange={e => setDraft({ ...draft, sampleCm3: number(e.target.value) })} />
+          </>}
+          <Input label="Density (kg/m?)" type="number" step="any" min="0.000001" required
+            readOnly={calculated != null} value={calculated ?? (draft.densityKgM3 || "")}
+            onChange={e => setDraft({ ...draft, densityKgM3: Number(e.target.value) })} />
+          <TextArea label="Notes" value={draft.notes ?? ""} onChange={e => setDraft({ ...draft, notes: e.target.value })} />
+        </form>}
+      </Dialog>
+    </>
+  );
+}

@@ -21,7 +21,9 @@ namespace Frc6147.Pdm.AddIn.Ui
         private readonly ResourceDictionary _styles;
         private readonly HashSet<string> _expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private string _selected;
+        private int? _shownSeason;
         private VaultStatus _shownStatus;
+        private VaultRules _shownRules;
         private List<Node> _nodes = new List<Node>();
         private List<string> _shownChoices;
         private Action _confirmAction;
@@ -42,7 +44,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private readonly TextBox _comment;
         private readonly CheckBox _keep, _confirmChoice;
         private readonly System.Windows.Shapes.Ellipse _dot;
-        private Button _getLatest, _checkOut, _checkInBtn, _undo, _refresh;
+        private Button _more, _checkOut, _checkInBtn;
 
         public PdmPane(PdmApp app, bool dark)
         {
@@ -150,15 +152,37 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var vault = _app.Vault;
                 if (vault != null) _ = Library(LibraryRoot(vault));
             });
-            ToolButton("clock", "History", "Versions and deleted files", () => _ = RunPaneAction(() => History(SelectedNode)));
-            _getLatest = ToolButton("download", "Get latest", "Get the newest version of every file from the server", () => _ = _app.GetLatestAsync());
+            ToolButton("file", "Shop", "Open released jobs", () => _ = RunPaneAction(OpenShop));
             _checkOut = ToolButton("pencil", "Check out", "Check out the selected file so you can change it", CheckOutSelected);
             _checkInBtn = ToolButton("upload", "Check in", "Send your changes to the server", OpenCheckIn);
-            _undo = ToolButton("undo-2", "Undo", "Undo check out: go back to the last checked in version", UndoSelected);
-            _refresh = ToolButton("refresh-cw", "Refresh", "Check the server for changes", () => _ = _app.RefreshAsync(true));
+            ToolButton("file", "Data card", "View or edit the selected or open file", () => _ = RunPaneAction(() =>
+                OpenCard(SelectedNode is Node node && !node.IsFolder ? node.Path : _app.Vault?.ToVault(_app.Host.ActivePath))));
+            _more = ToolButton("info", "More", "More actions", ShowMore);
+        }
+
+        private void ShowMore()
+        {
+            var menu = new ContextMenu { PlacementTarget = _more };
+            void Add(string title, Action action, bool enabled = true)
+            {
+                var item = new MenuItem { Header = title, IsEnabled = enabled };
+                item.Click += (sender, args) => Safe(action);
+                menu.Items.Add(item);
+            }
+            Add("Get latest", () => _ = _app.GetLatestAsync());
+            Add("Refresh", () => _ = _app.RefreshAsync(true));
+            Add("History", () => _ = RunPaneAction(() => History(SelectedNode)));
+            var file = SelectedNode?.Status;
+            Add("Undo check out", UndoSelected, file?.Tracked == true && (file.LockMine || file.Modified));
+            _more.ContextMenu = menu;
+            menu.IsOpen = true;
         }
 
         private int _libraryRequest;
+        private readonly System.Threading.SemaphoreSlim _previewSlots = new System.Threading.SemaphoreSlim(4);
+        private readonly Dictionary<string, System.Windows.Media.Imaging.BitmapSource> _libraryPreviews =
+            new Dictionary<string, System.Windows.Media.Imaging.BitmapSource>();
+
 
         private async System.Threading.Tasks.Task RunPaneAction(Func<System.Threading.Tasks.Task> action)
         {
@@ -181,11 +205,14 @@ namespace Frc6147.Pdm.AddIn.Ui
             rows.Children.Clear();
             var panel = Find<DockPanel>("ReferencesPanel");
             panel.Visibility = Visibility.Visible;
-            Find<TextBlock>("ReferencesTitle").Text = folder;
+            Find<TextBlock>("ReferencesTitle").Text = TreeBuilder.FolderLabel(folder);
+            var loading = new TextBlock { Text = "Loading components..." };
+            rows.Children.Add(loading);
             try
             {
                 var tree = await vault.Portal.TreeAsync(folder, System.Threading.CancellationToken.None);
                 if (request != _libraryRequest || vault != _app.Vault) return;
+                rows.Children.Clear();
                 void FolderButton(string name, string path)
                 {
                     var button = new Button { Content = name };
@@ -194,65 +221,125 @@ namespace Frc6147.Pdm.AddIn.Ui
                     rows.Children.Add(button);
                 }
                 if (folder != LibraryRoot(vault) && folder != "Library") FolderButton("Up one folder", VaultPaths.Folder(folder));
-                foreach (var child in tree.Folders) FolderButton(child.Name, child.Path);
+                foreach (var child in tree.Folders)
+                {
+                    if (folder == LibraryRoot(vault) && child.Name == "COTS" &&
+                        tree.Folders.Any(f => f.Name == "Electronics")) continue;
+                    FolderButton(TreeBuilder.FolderLabel(child.Path), child.Path);
+                }
+                if (folder == LibraryRoot(vault) + "/Electronics")
+                {
+                    try
+                    {
+                        var previous = await vault.Portal.TreeAsync(LibraryRoot(vault) + "/COTS", default);
+                        if (request != _libraryRequest || vault != _app.Vault) return;
+                        if (previous != null) tree.Files.AddRange(previous.Files);
+                    }
+                    catch (PdmException ex) { Log.Info("Legacy electronics: " + ex.Message); }
+                }
+                if (folder == LibraryRoot(vault))
+                {
+                    var materials = new Button { Content = "Materials" };
+                    materials.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
+                    materials.Click += (sender, args) => ShowMaterials(vault.Root);
+                    rows.Children.Add(materials);
+                }
                 var files = tree.Files.Where(f => f.File.Kind == "part" || f.File.Kind == "assembly").ToList();
                 if (files.Count == 0 && tree.Folders.Count == 0) rows.Children.Add(new TextBlock { Text = "No components in this folder." });
-                foreach (var item in files)
+                string HardwareGroup(string name)
                 {
-                    var path = item.File.Path;
-                    var full = vault.Full(path);
-                    if (vault.ToVault(full) != path || VaultPaths.Folder(path) != folder) throw new PdmException("Invalid library path.");
-                    var content = new StackPanel { Orientation = Orientation.Horizontal };
-                    var picture = new Image { Width = 48, Height = 40, Margin = new Thickness(0, 0, 8, 0) };
-                    content.Children.Add(picture);
-                    content.Children.Add(new TextBlock { Text = item.File.Name, VerticalAlignment = VerticalAlignment.Center });
-                    var button = new Button { Content = content, ToolTip = "Click to insert or drag into an assembly" };
-                    button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
-                    async System.Threading.Tasks.Task<bool> Ready()
+                    if (name.IndexOf("screw", StringComparison.OrdinalIgnoreCase) >= 0) return "Screws";
+                    if (name.IndexOf("nut", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("washer", StringComparison.OrdinalIgnoreCase) >= 0) return "Nuts and washers";
+                    return "Other hardware";
+                }
+                var groups = files.GroupBy(item => VaultPaths.FileName(folder) == "Hardware" ?
+                    HardwareGroup(item.File.Description ?? item.File.Name) : "");
+                foreach (var group in groups)
+                {
+                    if (group.Key.Length > 0) rows.Children.Add(new TextBlock { Text = group.Key, Style = (Style)_styles["TextTitle"] });
+                    foreach (var item in group)
                     {
-                        if (vault != _app.Vault || _app.Busy) return false;
-                        if (!System.IO.File.Exists(full) || VaultPaths.IsLfsPointer(full)) await _app.DownloadAsync(new[] { path });
-                        return vault == _app.Vault && System.IO.File.Exists(full) && !VaultPaths.IsLfsPointer(full);
-                    }
-                    button.Click += async (s, e) =>
-                    {
-                        try { if (await Ready()) _app.Host.InsertComponent(full); }
-                        catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
-                    };
-                    Point? start = null;
-                    button.PreviewMouseLeftButtonDown += (s, e) => start = e.GetPosition(button);
-                    button.PreviewMouseMove += async (s, e) =>
-                    {
-                        if (start == null || e.LeftButton != MouseButtonState.Pressed) return;
-                        var delta = e.GetPosition(button) - start.Value;
-                        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-                        start = null;
-                        try
+                        var path = item.File.Path;
+                        var full = vault.Full(path);
+                        if (vault.ToVault(full) != path || (VaultPaths.Folder(path) != folder &&
+                            !(folder == LibraryRoot(vault) + "/Electronics" && VaultPaths.Folder(path) == LibraryRoot(vault) + "/COTS")))
+                            throw new PdmException("Invalid library path.");
+                        var content = new StackPanel { Orientation = Orientation.Horizontal };
+                        var picture = new Image { Width = 48, Height = 40, Margin = new Thickness(0, 0, 8, 0) };
+                        content.Children.Add(picture);
+                        content.Children.Add(new TextBlock { Text = TreeBuilder.FileLabel(path, item.File.Description, _app.Rules), VerticalAlignment = VerticalAlignment.Center });
+                        var button = new Button { Content = content, ToolTip = "Click to insert or drag into an assembly" };
+                        button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
+                        async System.Threading.Tasks.Task<bool> Ready()
                         {
-                            _app.Host.InsertTarget();
-                            if (await Ready() && Mouse.LeftButton == MouseButtonState.Pressed)
-                                DragDrop.DoDragDrop(button, new DataObject(DataFormats.FileDrop, new[] { full }), DragDropEffects.Copy);
+                            if (vault != _app.Vault || _app.Busy) return false;
+                            if (!System.IO.File.Exists(full) || VaultPaths.IsLfsPointer(full)) await _app.DownloadAsync(new[] { path });
+                            return vault == _app.Vault && System.IO.File.Exists(full) && !VaultPaths.IsLfsPointer(full);
                         }
-                        catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
-                    };
-                    rows.Children.Add(button);
-                    var detail = await vault.Portal.FileByPathAsync(path, System.Threading.CancellationToken.None);
-                    var png = await vault.Portal.PreviewAsync(detail?.Latest?.LfsOid, System.Threading.CancellationToken.None);
-                    if (request != _libraryRequest || vault != _app.Vault) return;
-                    if (png != null)
-                    using (var stream = new System.IO.MemoryStream(png))
-                    {
-                        var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-                        bitmap.BeginInit();
-                        bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                        bitmap.StreamSource = stream;
-                        bitmap.EndInit();
-                        picture.Source = bitmap;
+                        button.Click += async (s, e) =>
+                        {
+                            try { if (await Ready()) _app.Host.InsertComponent(full); }
+                            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
+                        };
+                        Point? start = null;
+                        button.PreviewMouseLeftButtonDown += (s, e) => start = e.GetPosition(button);
+                        button.PreviewMouseMove += async (s, e) =>
+                        {
+                            if (start == null || e.LeftButton != MouseButtonState.Pressed) return;
+                            var delta = e.GetPosition(button) - start.Value;
+                            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                            start = null;
+                            try
+                            {
+                                _app.Host.InsertTarget();
+                                if (await Ready() && Mouse.LeftButton == MouseButtonState.Pressed)
+                                    DragDrop.DoDragDrop(button, new DataObject(DataFormats.FileDrop, new[] { full }), DragDropEffects.Copy);
+                            }
+                            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
+                        };
+                        rows.Children.Add(button);
+                        _ = LoadPreview(item.PreviewOid, picture);
                     }
                 }
+
+                async System.Threading.Tasks.Task LoadPreview(string oid, Image target)
+                {
+                    if (string.IsNullOrEmpty(oid)) return;
+                    await _previewSlots.WaitAsync();
+                    try
+                    {
+                        if (request != _libraryRequest || vault != _app.Vault) return;
+                        if (!_libraryPreviews.TryGetValue(oid, out var cached))
+                        {
+                            var png = await vault.Portal.PreviewAsync(oid, default);
+                            if (png == null || request != _libraryRequest || vault != _app.Vault) return;
+                            using (var stream = new System.IO.MemoryStream(png))
+                            {
+                                var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                                bitmap.BeginInit();
+                                bitmap.DecodePixelWidth = 96;
+                                bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                                bitmap.StreamSource = stream;
+                                bitmap.EndInit();
+                                bitmap.Freeze();
+                                if (_libraryPreviews.Count >= 256) _libraryPreviews.Remove(_libraryPreviews.Keys.First());
+                                _libraryPreviews[oid] = cached = bitmap;
+                            }
+                        }
+                        target.Source = cached;
+                    }
+                    catch (Exception ex) { Log.Warn("Library preview: " + ex.Message); }
+                    finally { _previewSlots.Release(); }
+                }
             }
-            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
+            catch (Exception ex)
+            {
+                if (request != _libraryRequest || vault != _app.Vault) return;
+                loading.Text = "Could not load this folder.";
+                _app.Show(MessageKind.Error, ex.Message);
+            }
         }
 
         internal async System.Threading.Tasks.Task NewFile()
@@ -263,54 +350,71 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var vault = _app.Vault;
                 var rules = VaultRules.Load(vault.Root);
                 var form = new InputForm("New file");
-                var type = form.Choice("File type", new[] { "Part", "Assembly", "Drawing" });
-                var subs = form.Choice("Subsystem", rules.Subsystems.Select(s => s.Name));
-                var description = form.Text("Description");
-                if (!form.Show("Continue")) return;
+                var type = form.Choice("Type", new[] { "Part", "Assembly", "Drawing" });
+                var robot = rules.Subsystems.Where(s => s.Folder.StartsWith(rules.Season + "/Robot/", StringComparison.OrdinalIgnoreCase) ||
+                    s.Folder.Equals(rules.Season + "/Robot", StringComparison.OrdinalIgnoreCase)).ToList();
+                var subs = form.Choice("Subsystem", robot.Select(s => s.Name));
+                var nameInput = form.Text("Name");
+                var selected = SelectedNode?.Path;
+                var active = vault.ToVault(_app.Host.ActivePath);
+                var sub = rules.SubsystemFor((selected ?? "") + "/") ?? rules.SubsystemFor(active ?? "");
+                if (robot.Contains(sub)) subs.SelectedIndex = robot.IndexOf(sub);
+                bool IsModel(string path) =>
+                    (VaultPaths.Kind(path ?? "") == "part" || VaultPaths.Kind(path ?? "") == "assembly") &&
+                    rules.NumberFromName(VaultPaths.FileName(path)) != null;
+                var preferred = IsModel(selected) ? selected : active;
+                var models = (_app.Status?.Files.Values.AsEnumerable() ?? Enumerable.Empty<FileStatus>())
+                    .Where(file => !file.DeletedLocally && !file.DeletedOnServer).Select(file => file.Path)
+                    .Append(preferred).Where(IsModel).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(path => TreeBuilder.FileLabel(path, null, rules), StringComparer.OrdinalIgnoreCase).ToList();
+                var modelPick = form.Choice("Model", models.Select(path => TreeBuilder.FileLabel(path, null, rules) +
+                    " | " + rules.NumberFromName(VaultPaths.FileName(path))));
+                var modelIndex = models.FindIndex(path => path.Equals(preferred, StringComparison.OrdinalIgnoreCase));
+                modelPick.SelectedIndex = modelIndex;
+                void UpdateFields()
+                {
+                    var drawing = type.SelectedIndex == 2;
+                    subs.Visibility = drawing ? Visibility.Collapsed : Visibility.Visible;
+                    modelPick.Visibility = drawing ? Visibility.Visible : Visibility.Collapsed;
+                }
+                type.SelectionChanged += (sender, args) => UpdateFields();
+                UpdateFields();
+                if (!form.Show("Create", () =>
+                {
+                    var candidate = nameInput.Text.Trim();
+                    if (candidate.Length == 0 || candidate.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0 || candidate.EndsWith("."))
+                        return "Enter a name that can be used in a file name.";
+                    if (type.SelectedIndex == 2 && modelPick.SelectedIndex < 0) return "Choose a numbered model.";
+                    return type.SelectedIndex != 2 && subs.SelectedIndex < 0 ? "Choose a subsystem." : null;
+                })) return;
                 var kind = ((string)type.SelectedItem).ToLowerInvariant();
-                var sub = rules.Subsystems[subs.SelectedIndex];
-                var name = description.Text.Trim();
-                if (name.Length == 0 || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
-                    throw new PdmException("Enter a description that can be used in a file name.");
-                string model = null, number = null;
+                var name = nameInput.Text.Trim();
+                string model = null, number = null, folder;
                 if (kind == "drawing")
                 {
-                    var pick = new Microsoft.Win32.OpenFileDialog { Title = "Choose the model for this drawing",
-                        InitialDirectory = vault.Full(sub.Folder), Filter = "Models|*.sldprt;*.sldasm" };
-                    if (pick.ShowDialog() != true) return;
-                    model = pick.FileName;
-                    var path = vault.ToVault(model);
-                    if (path == null || (number = rules.NumberFromName(VaultPaths.FileName(path))) == null)
-                        throw new PdmException("Choose a numbered model in the vault.");
-                    sub = rules.SubsystemFor(path) ?? sub;
-                    if (VaultPaths.IsLfsPointer(model)) await _app.DownloadAsync(new[] { path });
-                    if (VaultPaths.IsLfsPointer(model)) throw new PdmException("Download the model before making the drawing.");
+                    var path = models[modelPick.SelectedIndex];
+                    number = rules.NumberFromName(VaultPaths.FileName(path));
+                    folder = VaultPaths.Folder(path);
+                    sub = rules.SubsystemFor(path);
+                    model = await PrepareFile(path);
+                }
+                else
+                {
+                    sub = robot[subs.SelectedIndex];
+                    folder = sub.Folder;
                 }
                 var templateExt = kind == "part" ? "prtdot" : kind == "drawing" ? "drwdot" : "asmdot";
-                var templatePath = await vault.ApprovedTemplateAsync(templateExt, System.Threading.CancellationToken.None);
-                if (templatePath == null)
-                {
-                    var template = new Microsoft.Win32.OpenFileDialog { Title = "Choose a " + kind + " template", Filter = "SOLIDWORKS templates|*." + templateExt };
-                    var preferred = _app.Host.DefaultTemplate(kind);
-                    if (System.IO.File.Exists(preferred))
-                    {
-                        template.InitialDirectory = System.IO.Path.GetDirectoryName(preferred);
-                        template.FileName = preferred;
-                    }
-                    if (template.ShowDialog() != true) return;
-                    templatePath = template.FileName;
-                }
-                if (number == null) number = await vault.Portal.ReserveNumberAsync(sub.Code, kind, name, System.Threading.CancellationToken.None);
-                var destination = DesignRules.NamedFile(sub.Folder, number, name, kind);
-                if (!Ask.Show("Create this file?", destination, "Create file", "Cancel")) return;
-                _app.Host.NewDocument(templatePath, vault.Full(destination), model);
-                _app.Host.WriteProperties(vault.Full(destination), new Dictionary<string, string>
+                var templatePath = await vault.ApprovedTemplateAsync(templateExt, default);
+                if (templatePath == null) throw new PdmException("The team template is missing. Choose Get latest or ask an admin.");
+                if (number == null) number = await vault.Portal.ReserveNumberAsync(sub.Code, kind, name, default);
+                var destination = DesignRules.NamedFile(folder, number, name, kind);
+                var full = vault.CheckedCadPath(destination);
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full));
+                _app.Host.NewDocument(templatePath, full, model, new Dictionary<string, string>
                 {
                     ["Number"] = number, ["Description"] = name, ["Designer"] = _app.Me,
-                    ["Subsystem"] = sub.Code, ["State"] = "Work in progress"
+                    ["Subsystem"] = sub?.Code ?? number.Split('-').ElementAtOrDefault(2) ?? "", ["State"] = "Work in progress"
                 });
-                var info = _app.Host.Describe(vault.Full(destination));
-                if (info != null) _app.Host.EditCard(vault.Full(destination), destination, rules, info, _app.Me);
                 _app.SoonRefreshLocal();
             }
             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
@@ -324,12 +428,16 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void Wire()
         {
             Find<Button>("ReferencesBack").Click += (sender, args) =>
+            {
+                _libraryRequest++;
                 Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Collapsed;
+            };
             _signIn.Click += (s, e) => Safe(() => _ = _app.SignInAsync());
             _setupBtn.Click += (s, e) => Safe(() =>
             {
-                if (_app.FolderChoices.Count == 0) _ = _app.SetupCloneAsync();
-                else _ = _app.DownloadFoldersAsync(PickedInList());
+                if (!_app.ChangingFolders) _ = _app.SetupCloneAsync();
+                else _ = _app.DownloadFoldersAsync(_folderList.Children.OfType<CheckBox>()
+                    .Where(c => c.IsChecked == false).Select(c => (string)c.Tag).ToList());
             });
             _setupCancel.Click += (s, e) => Safe(_app.CancelFolderPicker);
             _messageClose.Click += (s, e) => Safe(_app.CloseMessage);
@@ -338,12 +446,13 @@ namespace Frc6147.Pdm.AddIn.Ui
             {
                 if (Ask.Show("Sign out?", "You stay set up on this PC. Sign in again to check files in and out.", "Sign out", "Cancel")) _app.SignOut();
             });
-            _folders.Click += (s, e) => Safe(() => _ = _app.ShowFolderPickerAsync());
+            _folders.Click += (s, e) => _ = RunPaneAction(_app.ShowFolderPickerAsync);
             _checkInCancel.Click += (s, e) => Safe(() => _checkInView.Visibility = Visibility.Collapsed);
             _checkInGo.Click += (s, e) => Safe(() => _ = DoCheckIn());
             _confirmCancel.Click += (s, e) => Safe(() => { _confirmView.Visibility = Visibility.Collapsed; _confirmAction = null; });
             _confirmGo.Click += (s, e) => Safe(() => { _confirmView.Visibility = Visibility.Collapsed; var a = _confirmAction; _confirmAction = null; a?.Invoke(); });
 
+            WireSearch();
             _tree.SelectedItemChanged += (s, e) => Safe(() =>
             {
                 _selected = (e.NewValue as Node)?.Path;
@@ -384,11 +493,7 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private Node SelectedNode => _tree.SelectedItem as Node;
 
-        private void OpenNode(Node n)
-        {
-            if (n.Status?.NotDownloaded == true) { _ = _app.DownloadAsync(new[] { n.Path }); return; }
-            _app.OpenFile(n.Path);
-        }
+        private void OpenNode(Node n) => _ = RunPaneAction(() => OpenSearchFile(n.Path));
 
         // ---------------- Actions from the pane ----------------
 
@@ -557,20 +662,10 @@ namespace Frc6147.Pdm.AddIn.Ui
                 else Item("file", "Open", s?.Exists == true, () => _app.OpenFile(n.Path));
                 m.Items.Add(Sep());
                 if (VaultPaths.IsCad(n.Path))
-                    Item("pencil", "Data card", s?.Exists == true && !s.NotDownloaded, () =>
-                    {
-                        var path = _app.Vault.Full(n.Path);
-                        try
-                        {
-                            var info = _app.Host.Describe(path) ?? throw new PdmException("Could not open this file.");
-                            var rules = VaultRules.Load(_app.Vault.Root);
-                            if (s.New || s.LockMine) _app.Host.EditCard(path, n.Path, rules, info, _app.Me);
-                            else CardForm.Edit(n.Path, rules, info, _app.Me, true);
-                        }
-                        catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
-                        finally { _app.Host.Finish(); }
-                    });
+                    Item("pencil", "Data card", true, () => _ = RunPaneAction(() => OpenCard(n.Path)));
                 Item("pencil", "Check out", CanCheckOut(s), CheckOutSelected);
+                if (_app.IsAdmin && s?.Lock != null && !s.LockMine)
+                    Item("lock", "Break check out", true, () => _ = RunPaneAction(() => BreakCheckout(n)));
                 Item("upload", "Check in", s != null && (s.LockMine || s.New || s.Modified), OpenCheckIn);
                 Item("undo-2", "Undo check out", s != null && s.Tracked && (s.LockMine || s.Modified), UndoSelected);
                 m.Items.Add(Sep());
@@ -778,12 +873,6 @@ namespace Frc6147.Pdm.AddIn.Ui
             s != null && s.Lockable && s.Tracked && s.Lock == null && !s.Queued && s.Kind != StatusKind.DeletedOnServer;
 
         // The smallest list of folders that covers what is ticked: a ticked parent stands for all of its folders.
-        private List<string> PickedInList()
-        {
-            var ticked = _folderList.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
-            return ticked.Where(p => !ticked.Any(o => p.StartsWith(o + "/", StringComparison.OrdinalIgnoreCase))).ToList();
-        }
-
         // ---------------- Render ----------------
 
         public void Render()
@@ -827,7 +916,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void RenderSetup(string err)
         {
             var picking = _app.FolderChoices.Count > 0;
-            _setupTitle.Text = _app.ChangingFolders ? "Pick folders to download" : "Set up your vault";
+            _setupTitle.Text = _app.ChangingFolders ? "Downloads" : "Set up your vault";
             _setupIntro.Visibility = _app.ChangingFolders ? Visibility.Collapsed : Visibility.Visible;
             _setupPath.Text = _app.SetupPath;
             ((TextBlock)_setupNote).Text = _app.SetupNote ?? "";
@@ -842,20 +931,18 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var depth = f.Count(c => c == '/');
                     var cb = new CheckBox
                     {
-                        Content = VaultPaths.FileName(f), Tag = f, IsChecked = _app.PickedFolders.Contains(f, StringComparer.OrdinalIgnoreCase),
+                        Content = TreeBuilder.FolderLabel(f), Tag = f, IsChecked = _app.PickedFolders.Contains(f, StringComparer.OrdinalIgnoreCase),
                         Margin = new Thickness(depth * 16, 0, 0, 2),
                     };
                     cb.Checked += (s, e) => FolderTicked(f, true);
                     cb.Unchecked += (s, e) => FolderTicked(f, false);
                     _folderList.Children.Add(cb);
                 }
-                // A parent is ticked only when all of its folders are.
-                foreach (var cb in _folderList.Children.OfType<CheckBox>().Where(c => Children((string)c.Tag).Any()).ToList())
-                    if (cb.IsChecked != true && Children((string)cb.Tag).All(c => c.IsChecked == true)) Quiet(() => cb.IsChecked = true);
-                    else if (cb.IsChecked == true && Children((string)cb.Tag).Any(c => c.IsChecked != true)) Quiet(() => cb.IsChecked = false);
+                foreach (var cb in _folderList.Children.OfType<CheckBox>().Where(c => c.IsChecked == true))
+                    if (Children((string)cb.Tag).Any(c => c.IsChecked == false)) Quiet(() => cb.IsChecked = null);
             }
             UpdateSetupButton();
-            _setupBtn.IsEnabled = !_app.Busy && (!picking || PickedInList().Count > 0);
+            _setupBtn.IsEnabled = !_app.Busy;
             _setupCancel.Visibility = _app.ChangingFolders ? Visibility.Visible : Visibility.Collapsed;
             _setupCancel.IsEnabled = !_app.Busy;
             _folderList.IsEnabled = !_app.Busy;
@@ -885,7 +972,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 foreach (var c in Children(folder)) c.IsChecked = on;
                 var parent = VaultPaths.Folder(folder);
                 var pcb = _folderList.Children.OfType<CheckBox>().FirstOrDefault(c => ((string)c.Tag).Equals(parent, StringComparison.OrdinalIgnoreCase));
-                if (pcb != null) pcb.IsChecked = Children(parent).All(c => c.IsChecked == true);
+                if (pcb != null) pcb.IsChecked = Children(parent).All(c => c.IsChecked == true) ? true : (bool?)null;
             });
             UpdateSetupButton();
         }
@@ -893,9 +980,8 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void UpdateSetupButton()
         {
             if (_app.FolderChoices.Count == 0) { _setupBtn.Content = "Set up vault"; return; }
-            var n = PickedInList().Count;
-            _setupBtn.Content = n == 0 ? "Pick at least one folder" : "Download " + Vault.Plural(n, "folder");
-            _setupBtn.IsEnabled = !_app.Busy && n > 0;
+            _setupBtn.Content = "Save downloads";
+            _setupBtn.IsEnabled = !_app.Busy;
         }
 
         private void RenderProgress(TextBlock text, ProgressBar bar)
@@ -914,7 +1000,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             _progressPanel.Visibility = _app.Busy ? Visibility.Visible : Visibility.Collapsed;
             RenderProgress(_progressText, _progressBar);
             RenderMessage();
-            if (!ReferenceEquals(_shownStatus, _app.Status)) RenderTree();
+            if (!ReferenceEquals(_shownStatus, _app.Status) || !ReferenceEquals(_shownRules, _app.Rules)) RenderTree();
             RenderToolbar();
             if (_checkInView.Visibility == Visibility.Visible) UpdateCheckInButton();
         }
@@ -936,6 +1022,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void RenderTree()
         {
             _shownStatus = _app.Status;
+            _shownRules = _app.Rules;
             var st = _app.Status;
             if (st == null)
             {
@@ -945,7 +1032,15 @@ namespace Frc6147.Pdm.AddIn.Ui
                 _treeEmpty.Visibility = Visibility.Visible;
                 return;
             }
-            _nodes = TreeBuilder.Build(st, st.Folders, _expanded);
+            var rules = _app.Rules;
+            if (rules != null && _shownSeason != rules.Season)
+            {
+                _shownSeason = rules.Season;
+                _expanded.Add(rules.Season.ToString());
+                _expanded.Add(rules.Season + "/Robot");
+            }
+            _nodes = TreeBuilder.Build(st, st.Folders, _expanded, rules);
+            if (!string.IsNullOrWhiteSpace(Find<TextBox>("FileSearch").Text)) _ = SearchFiles();
             foreach (var n in _nodes.SelectMany(x => x.All()).Where(x => x.IsFolder))
                 n.PropertyChanged += (s, e) =>
                 {
@@ -970,11 +1065,9 @@ namespace Frc6147.Pdm.AddIn.Ui
         {
             var busy = _app.Busy;
             var s = SelectedNode?.Status;
-            _getLatest.IsEnabled = !busy;
-            _refresh.IsEnabled = !busy;
+            _more.IsEnabled = !busy;
             _checkOut.IsEnabled = !busy && CanCheckOut(s);
             _checkInBtn.IsEnabled = !busy && _app.CheckInCandidates().Count > 0;
-            _undo.IsEnabled = !busy && s != null && s.Tracked && (s.LockMine || s.Modified);
         }
 
         private int _detailsVersion;
@@ -1000,10 +1093,10 @@ namespace Frc6147.Pdm.AddIn.Ui
                 return;
             }
             var s = n.Status;
-            var number = s?.Number ?? _app.Rules?.NumberFromName(n.Name);
+            var number = s?.Number ?? _app.Rules?.NumberFromName(VaultPaths.FileName(n.Path));
             if (number != null) Line(number, "TextPartNumber");
             Line(n.Name, "TextBody", new Thickness(0, number != null ? 2 : 0, 0, 0));
-            if (!string.IsNullOrWhiteSpace(s?.Description)) Line(s.Description, "TextMuted");
+            if (VaultPaths.IsCad(n.Path)) CardButton(n.Path);
             if (s != null)
             {
                 var (icon, token) = Theme.ForStatus(s.Kind);

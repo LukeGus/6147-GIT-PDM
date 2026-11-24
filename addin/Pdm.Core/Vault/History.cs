@@ -55,7 +55,8 @@ namespace Frc6147.Pdm.Core.Vault
             }
             var queue = OfflineQueue.Load(Root);
             var entry = new OfflineQueue.Entry { Files = paths.ToList(), Comment = comment,
-                Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim(), At = DateTimeOffset.UtcNow };
+                Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim(), At = DateTimeOffset.UtcNow,
+                ExpectedLocks = files.ToDictionary(f => f.Path, f => f.Lock.Id, StringComparer.OrdinalIgnoreCase) };
             foreach (var number in files.Where(file => file.PortalState == "Revising" && !string.IsNullOrEmpty(file.Number))
                 .Select(file => file.Number).Distinct()) entry.PushOptions.Add("pdm-revise=" + number);
             queue.Entries.Add(entry);
@@ -95,6 +96,7 @@ namespace Frc6147.Pdm.Core.Vault
             }
             var queue = OfflineQueue.Load(Root);
             queue.Entries.Add(new OfflineQueue.Entry { Files = paths.ToList(), Comment = comment, At = DateTimeOffset.UtcNow,
+                ExpectedLocks = new Dictionary<string, string>(),
                 Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim() });
             queue.Save(Root);
             var result = await SendAsync(null, ct).ConfigureAwait(false);

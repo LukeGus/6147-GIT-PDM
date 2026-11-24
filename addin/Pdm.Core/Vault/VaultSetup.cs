@@ -130,6 +130,7 @@ namespace Frc6147.Pdm.Core.Vault
             if (include.Length > 0 && !string.IsNullOrEmpty(v.Settings.TemplatesDir))
                 include = VaultPaths.FetchInclude((folders ?? new List<string>()).Concat(new[] { v.Settings.TemplatesDir })
                     .Distinct(StringComparer.OrdinalIgnoreCase));
+            await v.G(ct, "config", "--local", "--unset-all", "lfs.fetchexclude").ConfigureAwait(false);
             if (include.Length == 0) await v.G(ct, "config", "--local", "--unset", "lfs.fetchinclude").ConfigureAwait(false);
             else await v.GCheck(ct, "config", "--local", "lfs.fetchinclude", include).ConfigureAwait(false);
             progress?.Report(new OpProgress("Downloading files"));
@@ -139,6 +140,41 @@ namespace Frc6147.Pdm.Core.Vault
             var state = ProfileState.Load(v.DataDir);
             state.Folders = folders?.ToList() ?? new List<string>();
             if (state.VaultPath == null) state.VaultPath = v.Root;
+            state.Save(v.DataDir);
+        }
+
+        public static async Task<List<string>> DownloadExclusionsAsync(Vault v, CancellationToken ct)
+        {
+            var exclude = await v.G(ct, "config", "--local", "--get", "lfs.fetchexclude").ConfigureAwait(false);
+            var include = await v.G(ct, "config", "--local", "--get", "lfs.fetchinclude").ConfigureAwait(false);
+            if (!include.Ok || string.IsNullOrWhiteSpace(include.Out))
+                return VaultPaths.FoldersFromFetchInclude(exclude.Ok ? exclude.Out.Trim() : "");
+            var old = VaultPaths.FoldersFromFetchInclude(include.Out.Trim());
+            var choices = await FolderChoicesAsync(v, ct).ConfigureAwait(false);
+            return choices.Where(path => !old.Any(p => Under(path, p) || Under(p, path)))
+                .Where(path => !string.IsNullOrEmpty(v.Settings.TemplatesDir) ? !Under(v.Settings.TemplatesDir, path) : true)
+                .ToList();
+        }
+
+        internal static bool Under(string path, string parent) => path.Equals(parent, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(parent + "/", StringComparison.OrdinalIgnoreCase);
+
+        public static async Task WriteDownloadExclusionsAsync(Vault v, IList<string> exclusions, CancellationToken ct)
+        {
+            var patterns = VaultPaths.FetchInclude(exclusions.Where(path => string.IsNullOrEmpty(v.Settings.TemplatesDir) ||
+                !Under(v.Settings.TemplatesDir, path)));
+            if (patterns.Length == 0) await v.G(ct, "config", "--local", "--unset-all", "lfs.fetchexclude").ConfigureAwait(false);
+            else await v.GCheck(ct, "config", "--local", "lfs.fetchexclude", patterns).ConfigureAwait(false);
+            await v.G(ct, "config", "--local", "--unset-all", "lfs.fetchinclude").ConfigureAwait(false);
+        }
+
+        public static async Task SetDownloadExclusionsAsync(Vault v, IList<string> exclusions, IProgress<OpProgress> progress, CancellationToken ct)
+        {
+            await WriteDownloadExclusionsAsync(v, exclusions, ct).ConfigureAwait(false);
+            var result = await v.LfsWithProgress(ct, progress, "Downloading", "lfs", "pull").ConfigureAwait(false);
+            if (!result.Ok) throw new GitException(new[] { "lfs", "pull" }, result);
+            var state = ProfileState.Load(v.DataDir);
+            state.Folders.Clear();
             state.Save(v.DataDir);
         }
 

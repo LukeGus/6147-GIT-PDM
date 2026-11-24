@@ -581,7 +581,15 @@
   }
 
   .shop-table td:first-child {
-    grid-row: span 4;
+    grid-row: span 5;
+  }
+
+  .shop-table--history tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shop-table--history td:first-child {
+    grid-row: auto;
   }
 
   .shop-table td[data-label]::before {

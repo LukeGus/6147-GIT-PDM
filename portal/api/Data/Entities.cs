@@ -209,6 +209,8 @@ public sealed class ShopMark
     public bool Made { get; set; }
     public string By { get; set; } = "";
     public DateTimeOffset At { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public string? ArchivedBy { get; set; }
 }
 
 // Which add-in version each person used last, from the X-Pdm-Client header.

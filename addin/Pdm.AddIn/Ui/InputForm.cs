@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +23,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void Field(string name, Control control)
         {
             var label = new Label { Content = name, Target = control };
+            label.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(UIElement.Visibility)) { Source = control });
             label.SetResourceReference(Control.ForegroundProperty, "Text");
             _fields.Children.Add(label);
             _fields.Children.Add(control);
@@ -48,7 +50,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             return list;
         }
 
-        public bool Show(string action)
+        public bool Show(string action, Func<string> validate = null)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 16, 0, 0) };
@@ -56,7 +58,16 @@ namespace Frc6147.Pdm.AddIn.Ui
             cancel.SetResourceReference(FrameworkElement.StyleProperty, "BtnSecondary");
             var ok = new Button { Content = action, IsDefault = true };
             ok.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary");
-            ok.Click += (s, e) => _window.DialogResult = true;
+            var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                Visibility = Visibility.Collapsed };
+            error.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+            if (validate != null) _fields.Children.Add(error);
+            ok.Click += (s, e) =>
+            {
+                var issue = validate?.Invoke();
+                if (string.IsNullOrEmpty(issue)) _window.DialogResult = true;
+                else { error.Text = issue; error.Visibility = Visibility.Visible; }
+            };
             row.Children.Add(cancel);
             row.Children.Add(ok);
             _fields.Children.Add(row);

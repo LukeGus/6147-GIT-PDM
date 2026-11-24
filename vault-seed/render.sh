@@ -34,7 +34,7 @@ sed -i -E -e "s|^(  \"team\": )[0-9]+,|\1$TEAM_NUMBER,|" -e "s|^(  \"season\": )
 jq -e --argjson team "$TEAM_NUMBER" --argjson season "$SEASON" --arg fmt "$PART_NUMBER_FORMAT" \
     '.team == $team and .season == $season and .numbering.format == $fmt' "$s" >/dev/null ||
     pdm_die "Could not fill team, season and number format into settings.json"
-jq --arg lb "$LIBRARY_SUBSYSTEM" --arg lf "$LIBRARY_FOLDER" --arg fk "$FIELD_KOP_SUBSYSTEM" --arg ff "$FIELD_KOP_FOLDER" '
+jq --arg lb "$LIBRARY_SUBSYSTEM" --arg lf "$LIBRARY_FOLDER" --arg fk "$FIELD_KOP_SUBSYSTEM" --arg ff "${FIELD_KOP_FOLDER//@SEASON@/$SEASON}" '
     .subsystems |= map(if .code == "@LIBRARY_SUBSYSTEM@" then .code = $lb | .folder = $lf
     elif .code == "@FIELD_KOP_SUBSYSTEM@" then .code = $fk | .folder = $ff else . end)
 ' "$s" > "$s.tmp"
