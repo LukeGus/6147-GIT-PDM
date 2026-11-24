@@ -536,6 +536,13 @@ namespace Frc6147.Pdm.AddIn
             finally { if (active != null && active != configuration) doc.ShowConfiguration2(active); }
         }
 
+        public void SyncMaterialCatalog()
+        {
+            var profiles = MaterialCatalog.Load(VaultRoot);
+            if (profiles.Count > 0 && File.Exists(TeamMaterialDatabase) && !VaultPaths.IsLfsPointer(TeamMaterialDatabase))
+                PrepareMaterialDatabase(profiles);
+        }
+
         private string PrepareMaterialDatabase(IList<MaterialProfile> profiles)
         {
             if (TeamMaterialDatabase == null || !File.Exists(TeamMaterialDatabase) || VaultPaths.IsLfsPointer(TeamMaterialDatabase))

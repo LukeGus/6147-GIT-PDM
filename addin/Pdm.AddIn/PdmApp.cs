@@ -202,6 +202,8 @@ namespace Frc6147.Pdm.AddIn
                 try { SolidWorksSettings.Apply(Settings, Vault.Root, applyInSolidWorks: ApplyFileLocations); }
                 catch (Exception ex) { Log.Error("Set SOLIDWORKS file locations", ex); }
             }
+            try { Host.SyncMaterialCatalog(); }
+            catch (Exception ex) { Log.Error("Load materials", ex); }
             Vault.OnlineChanged += on => Post(Raise);
             try { Rules = VaultRules.Load(Vault.Root); } catch (PdmException ex) { Log.Warn(ex.Message); }
             Screen = Screen.Main;
@@ -322,7 +324,11 @@ namespace Frc6147.Pdm.AddIn
                 (p, ct) => vault.GetLatestAsync(p, ct, automatic));
             if (error == null && vault == Vault)
             {
-                try { Rules = VaultRules.Load(vault.Root); }
+                try
+                {
+                    Rules = VaultRules.Load(vault.Root);
+                    Host.SyncMaterialCatalog();
+                }
                 catch (PdmException ex) { Show(MessageKind.Error, ex.Message); }
                 Raise();
             }
