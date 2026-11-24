@@ -76,15 +76,29 @@ namespace Frc6147.Pdm.CadTests
             host.CloseClean(partFile);
 
             using (var peer = new PdmSession(vault.Settings, "second", "cadtest"))
+            using (var windowsPeer = await WindowsPeer.Start(exe, folder))
             {
-                var second = peer.OpenVault(new NoCadHost(), Path.Combine(Path.GetDirectoryName(vault.Root), "second-vault"));
-                await VaultSetup.CloneAsync(second, new List<string> { folder }, null, default);
-                var secondSw = SwSession.Start(exe);
+                Vault second = null;
+                SldWorks secondSw = null;
+                SwHost secondHost = null;
                 try
                 {
-                    var secondHost = new SwHost(secondSw, Ui) { VaultRoot = second.Root };
-                    second.Host = secondHost;
-                    Check((await second.CheckOutAsync(new[] { part }, null, default)).Ok, "B checked out the part");
+                    string peerName;
+                    if (windowsPeer == null)
+                    {
+                        second = peer.OpenVault(new NoCadHost(), Path.Combine(Path.GetDirectoryName(vault.Root), "second-vault"));
+                        await VaultSetup.CloneAsync(second, new List<string> { folder }, null, default);
+                        secondSw = SwSession.Start(exe);
+                        secondHost = new SwHost(secondSw, Ui) { VaultRoot = second.Root };
+                        second.Host = secondHost;
+                        Check((await second.CheckOutAsync(new[] { part }, null, default)).Ok, "B checked out the part");
+                        peerName = second.Me;
+                    }
+                    else
+                    {
+                        peerName = await windowsPeer.Call("lock", part);
+                        Check(!string.IsNullOrEmpty(peerName), "B checked out the part");
+                    }
                     await app.RefreshAsync(true);
                     host.Open(assemblyFile);
                     var openAssembly = (AssemblyDoc)sw.ActiveDoc;
@@ -95,7 +109,7 @@ namespace Frc6147.Pdm.CadTests
                     var lockedMessage = false;
                     _answer = window =>
                     {
-                        if (Controls<TextBlock>(window).Any(t => t.Text.Contains("is checked out by " + second.Me))) lockedMessage = true;
+                        if (Controls<TextBlock>(window).Any(t => t.Text.Contains("is checked out by " + peerName))) lockedMessage = true;
                     };
                     var originalBytes = PreviewQueue.LfsOid(partFile);
                     ChangeDepth(aPart, 0.007);
@@ -105,11 +119,16 @@ namespace Frc6147.Pdm.CadTests
                     host.BeforeFilesChange(new[] { partFile });
                     host.AfterFilesChange(new[] { partFile });
 
-                    secondHost.Open(second.Full(part));
-                    ChangeDepth((ModelDoc2)secondSw.ActiveDoc, 0.009);
-                    secondHost.SaveAll(new[] { second.Full(part) });
-                    var peerSent = await second.CheckInAsync(new CheckInRequest { Files = { part }, Comment = "Set the test plate to 9 mm" }, null, default);
-                    Check(peerSent.Ok && !peerSent.Queued, "B saved and checked in the 9 mm geometry");
+                    if (windowsPeer != null)
+                        Check(await windowsPeer.Call("edit", part) == "ok", "B saved and checked in the 9 mm geometry");
+                    else
+                    {
+                        secondHost.Open(second.Full(part));
+                        ChangeDepth((ModelDoc2)secondSw.ActiveDoc, 0.009);
+                        second.Host.SaveAll(new[] { second.Full(part) });
+                        var peerSent = await second.CheckInAsync(new CheckInRequest { Files = { part }, Comment = "Set the test plate to 9 mm" }, null, default);
+                        Check(peerSent.Ok && !peerSent.Queued, "B saved and checked in the 9 mm geometry");
+                    }
                     await app.GetLatestAsync();
                     Check(host.OpenDocs().ContainsKey(assemblyFile) && HasDepth((ModelDoc2)component.GetModelDoc2(), 0.009),
                         "A's open assembly updated from 6 mm to 9 mm through Get latest");
@@ -131,13 +150,19 @@ namespace Frc6147.Pdm.CadTests
                     Check(await PortalReachable(vault), "The private portal answered after reconnecting Tailscale");
                     error = await app.CheckInAsync(new CheckInRequest { Files = { part }, Comment = "Send the 12 mm offline edit" });
                     Check(error == null, "A checked in the offline edit after reconnecting: " + error);
-                    var updated = await second.GetLatestAsync(null, default);
-                    Check(updated.Ok && !updated.Queued && PreviewQueue.LfsOid(partFile) == PreviewQueue.LfsOid(second.Full(part)),
-                        "B downloaded the exact saved part bytes");
-                    secondHost.Open(second.Full(part));
-                    Check(HasDepth((ModelDoc2)secondSw.ActiveDoc, 0.012), "B opened the 12 mm result in SOLIDWORKS");
+                    if (windowsPeer != null)
+                        Check(PreviewQueue.LfsOid(partFile) == await windowsPeer.Call("refresh", part),
+                            "B downloaded the exact saved bytes and opened the 12 mm result in SOLIDWORKS");
+                    else
+                    {
+                        var updated = await second.GetLatestAsync(null, default);
+                        Check(updated.Ok && !updated.Queued && PreviewQueue.LfsOid(partFile) == PreviewQueue.LfsOid(second.Full(part)),
+                            "B downloaded the exact saved part bytes");
+                        secondHost.Open(second.Full(part));
+                        Check(HasDepth((ModelDoc2)secondSw.ActiveDoc, 0.012), "B opened the 12 mm result in SOLIDWORKS");
+                    }
                 }
-                finally { secondSw.ExitApp(); }
+                finally { secondSw?.ExitApp(); }
             }
             GC.KeepAlive(pane);
         }

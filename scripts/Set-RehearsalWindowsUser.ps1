@@ -38,7 +38,7 @@ if (!$account) {
 }
 $users = Get-LocalGroupMember -SID S-1-5-32-545
 if ($account.SID.Value -notin $users.SID.Value) {
-    Add-LocalGroupMember -SID S-1-5-32-545 -Member $account.SID
+    Add-LocalGroupMember -SID S-1-5-32-545 -Member $account
 }
 if ($account.SID.Value -in (Get-LocalGroupMember -SID S-1-5-32-544).SID.Value) {
     throw 'The rehearsal account must be a standard Windows account.'

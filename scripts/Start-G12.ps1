@@ -1,4 +1,4 @@
-param([switch]$Prepare, [switch]$Cleanup)
+param([switch]$Prepare, [switch]$Cleanup, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 if ($Prepare) {
@@ -38,6 +38,21 @@ if ($settings.repo -notmatch '^pdm-[a-z0-9-]+-test$' -or $settings.g12ProfileDir
     throw 'These settings must point to a dedicated G12 test repo and folder.'
 }
 $work = [Environment]::ExpandEnvironmentVariables($settings.g12ProfileDir)
+if ($Install) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Use the standard Windows rehearsal account.'
+    }
+    $version = $settings.g12Version
+    if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid rehearsal build version.' }
+    $package = Join-Path $PSScriptRoot "6147-PDM-$version-Setup.exe"
+    $setup = Start-Process -FilePath $package -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' `
+        -WindowStyle Hidden -Wait -PassThru
+    if ($setup.ExitCode -ne 0) { throw "Installer exit code $($setup.ExitCode)." }
+    Write-Output "Installed 6147 PDM $version as $($identity.Name)."
+    return
+}
 if ($Cleanup) {
     if (Test-Path -LiteralPath $work) {
         $resolved = (Resolve-Path -LiteralPath $work).ProviderPath

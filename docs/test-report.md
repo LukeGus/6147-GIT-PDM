@@ -36,12 +36,12 @@ The final runs passed all 60 add-in tests, 74 portal API tests, 20 web unit test
 | G4 | `vault-seed/test-seed.sh` checks the layout, schemas, metadata and 25 case-insensitive CAD rules. `vault-seed/test-vault.sh` checks a fresh clone and locked file permissions. [Vault format](vault-format.md) records the file layouts. |
 | G5 | `portal/api.Tests` checks the OAuth and team access rules, concurrent part numbers, push indexing and rebuild, locks, releases, previews, shop files, search, BOM, history and live events. `scripts/test-server.sh` checks both OAuth clients and a real indexed check-in. |
 | G6 | [UI guide](UI.md), `portal/web/src/pages`, web unit tests, and Playwright checks cover the student and admin pages, the viewer, desktop and phone layouts, and page timings. |
-| G7 | `addin/Pdm.Tests` and the G12 results above cover bundled Git tools, setup, status, check in, check out, Get latest, rebase and offline work. The outside-vault and newer-version messages need a hands-on check. |
-| G8 | [G8 checks](g8-test.md) and `Test-CadVault.ps1` cover cards, new files, rename, history, BOM, release, copy, library insertion, delete, restore and notifications. Library click-to-insert passed. Drag-to-insert still needs an observed result. |
+| G7 | `addin/Pdm.Tests` and the G12 results above cover bundled Git tools, setup, status, check in, check out, Get latest, rebase and offline work. The outside-vault and newer-version messages passed in SOLIDWORKS in G14. |
+| G8 | [G8 checks](g8-test.md) and `Test-CadVault.ps1` cover cards, new files, rename, history, BOM, release, copy, library insertion, delete, restore and notifications. Library click-to-insert and drag-to-insert both passed. |
 | G9 | [State](STATE.md#installer-and-updates-g9) records the real install, update, uninstall, reinstall and standard account test. `scripts/release-addin.ps1` builds the per-user installer and the machine registration MSI. |
 | G10 | The seed contains six approved SOLIDWORKS template files. [State](STATE.md#templates-properties-and-subsystems-g10) records the IPS part, linked title block and BOM, and the matching shop downloads at revision A. |
 | G11 | [CAD sources](notes/library-sources.md), `Update-Library.ps1`, and `Test-Library.ps1` cover the catalog, starter hardware, approved CAD sources, cleanup and the fresh assembly round trip. The official season files are due at kickoff. |
-| G12 | The table above records each completed workflow and its timing. The separate Windows login rehearsal remains open. |
+| G12 | The table above records each completed workflow and its timing. The separate Windows login rehearsal passed in G14. |
 | G13 | [Team guide](guide/TEAM-GUIDE.md), [cheat sheet](guide/CHEAT-SHEET.md), [admin guide](guide/ADMIN-GUIDE.md), and [runbook](RUNBOOK.md) cover student setup and admin tasks. [State](STATE.md#guides-and-roster-setup-g13) records the published guide and the roster deferral. |
 
 ## G14 test results
@@ -62,7 +62,9 @@ The final runs passed all 60 add-in tests, 74 portal API tests, 20 web unit test
 | Minimum add-in version | The hook refused missing, old and malformed versions and an unauthorized maintenance push. It accepted 0.9.5. |
 | Token scopes | The hook token can read repos. The portal token can do the repo, team, account, and OAuth setup work it needs. The setup token now uses `write:admin`, `write:organization`, `write:repository`, and `read:user`. Gitea lists one setup token with those scopes. |
 | Secret history | Gitleaks 8.30.1 found zero leaks across all available project and vault refs and the staged changes. The review also checked secret file permissions on Windows and in CT 104. |
-| Separate Windows login | Pending. Windows canceled the administrator prompt for creating the temporary standard account. The disposable rehearsal repo and portal records were removed. |
+| Separate Windows login | Passed. B ran under a temporary standard Windows account. All 17 checks passed: lock dialog, assembly reload, and the offline edit round trip with a real Tailscale disconnect. A repeat run after the cleanup fix left no temp folder or SOLIDWORKS process behind. |
+| SOLIDWORKS hands-on | Passed. Drag to insert from the library, the outside-vault warning, and the newer SOLIDWORKS version message. |
+| Final cleanup | The temporary Windows account, test files and rehearsal repo were removed. The portal was redeployed with normal settings and `scripts/test-server.sh` passed all checks again. |
 
 ### Startup fixes from the rebuild
 

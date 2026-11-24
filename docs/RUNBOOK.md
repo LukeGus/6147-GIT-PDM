@@ -41,7 +41,7 @@ To check the new Shop PDF in a browser, set `PDM_E2E_G12_NUMBER` to the part num
 
 On a personal PC, an administrator can run `powershell -File scripts/Set-RehearsalWindowsUser.ps1 -Name PdmRehearsal` to make a temporary standard Windows account. Its password is stored as `G14_WINDOWS_TEST_PASSWORD`. Use the staged installer under that account. When the test session is closed, run the same command with `-Remove` to remove the account and its temporary profile.
 
-With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `powershell -File addin\Pdm.Tests\Test-CadVault.ps1 -HandsOn` to drive the handoff and offline checks in two SOLIDWORKS processes. It briefly disconnects Tailscale on this PC and reconnects it after saving the edit.
+With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `powershell -File addin\Pdm.Tests\Test-CadVault.ps1 -HandsOn` to drive the handoff and offline checks in two SOLIDWORKS processes. It briefly disconnects Tailscale on this PC and reconnects it after saving the edit. Add `-WindowsUser PdmRehearsal` to run B under the temporary Windows account. B closes its SOLIDWORKS when the test ends. Use `-UiChecks` for the drag, outside-vault and version checks.
 
 ## Secrets
 - File: `C:\Users\Luke\.6147-pdm\secrets.env`, one `NAME=value` per line. Never commit, paste or log it.

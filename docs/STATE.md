@@ -4,10 +4,10 @@ Last updated: 2026-11-24.
 
 ## Final review (G14)
 
-The server checks passed. Mark **Ready for team access** once the separate Windows login rehearsal and the remaining SOLIDWORKS checks pass.
+G14 is done. All server, add-in, portal and SOLIDWORKS checks passed, including the separate Windows login rehearsal. Team access waits until the server moves.
 
 - See [the gate review and test results](test-report.md#g14-evidence-by-gate) for the checks against the plan and design.
-- CT 104 runs portal API `20261124-115210-6fb253233a` and web build `20261124-115329-6fb253233a`. Gitea 28.4.0, PostgreSQL 17.12 and Caddy 2.11.9 are on their configured ports. Caddy retries startup if the private IP is late. The portal waits for Gitea before indexing.
+- CT 104 runs portal release `20261124-124446-9bb85524ca` with normal settings (no rehearsal repo). Gitea 28.4.0, PostgreSQL 17.12 and Caddy 2.11.9 are on their configured ports. Caddy retries startup if the private IP is late. The portal waits for Gitea before indexing.
 - The portal requires a team sign-in for its API data and spec. The health and add-in version checks and the sign-in routes work before login. The Gitea webhook and release check use loopback and their own secrets. The admin setup token now has four specific scopes. The old full-access token was removed.
 - The add-in feed now serves 0.9.5 at `https://10.10.10.11:8443/updates/`. The downloaded installer matched the feed's SHA256. SOLIDWORKS 2026 SP4.1 loaded 0.9.5 and kept its vault and reference search settings.
 - The full portal API suite passed all 74 tests in 8 minutes 27 seconds on the refreshed code. The old four minute runbook estimate was too low on this connection. The add-in suite passed all 60 tests, and the web unit suite passed all 20 tests. SOLIDWORKS opened the library check assembly with all three references from the second Gitea user's fresh clone.
@@ -15,7 +15,12 @@ The server checks passed. Mark **Ready for team access** once the separate Windo
 - Playwright passed 24 desktop, phone, and screenshot tests. The separate G12 Shop scenario needs a rehearsal release number. The seven timed pages were ready in 355 to 373 ms.
 - Two fresh builds of CT 105 at `10.10.10.12` came up after reboot and passed `scripts/test-server.sh`, including the 50 MB Git LFS round trip. CT 105 was removed after each pass. The live vault data stayed on CT 104.
 - Gitleaks 8.30.1 found zero leaks in the project and vault histories or the staged changes.
-- The separate Windows login rehearsal and the hands-on drag and warning checks are still open. Windows did not approve the administrator prompt to create the temporary standard account. Team access is still limited to Luke.
+- The separate Windows login rehearsal passed. A temporary standard Windows account ran B's vault clone and SOLIDWORKS. All 17 checks passed: the lock dialog named B, A's open assembly picked up B's 9 mm edit, and A's 12 mm offline edit reached B byte for byte after a real Tailscale disconnect.
+- The hands-on checks passed in SOLIDWORKS: dragging a library part into an assembly, the outside-vault warning after a real insert, and the newer SOLIDWORKS version message.
+- The rehearsal cleanup left B's SOLIDWORKS running, which locked a temp folder. B now waits for SOLIDWORKS to close and stops it after 60 seconds. The runner waits for B and retries the delete. A repeat run left nothing behind.
+- Cleanup: removed the temporary Windows account, its profile and password, the test clones, the shared installer folder, and the `pdm-g12-test` repo with its portal records. The portal was redeployed with normal settings. Health answered 200 and `scripts/test-server.sh` passed all checks, including the 50 MB Git LFS round trip.
+- Team access is still limited to Luke.
+- Luke confirmed the team roster and backups are deferred. Tailscale is temporary admin access while the server stays at its current location. Decide on private team access after the device moves.
 
 ## Guides and roster setup (G13)
 
@@ -77,7 +82,7 @@ On Luke's PC, 58 add-in tests and 65 portal API tests passed. A separate SOLIDWO
 
 Fixed during that run: making the preview of an open drawing at check in could update its views and leave it marked changed, so Delete then refused. The add-in now saves that change into the same check in.
 
-G8 verified add-in 0.8.0 in SOLIDWORKS. Left for Luke: drag a library part into an assembly by hand (click to insert already passed).
+G8 verified add-in 0.8.0 in SOLIDWORKS. Click and drag to insert both passed (drag was checked in G14).
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -200,7 +205,7 @@ Tested in Luke's SOLIDWORKS 2026 SP4.1 on 2026-11-23:
 
 Found and fixed during the test: the add-in class needs IDispatch for SOLIDWORKS's menu callbacks (`ClassInterfaceType.AutoDispatch`); the SOLIDWORKS interop DLLs ship next to the add-in as in G1; previews are filed by the oid read from Git because SOLIDWORKS holds open files; doubles in meta files are written as decimals (.NET Framework wrote 0.084000000000000005).
 
-G12 verified that a checked-out edit survives a real disconnect and reaches B's copy after reconnecting. It also checked in an assembly with its new child files. The integration suite tested queued check-in. The outside-the-vault and newer SOLIDWORKS warnings still need a hands-on check.
+G12 verified that a checked-out edit survives a real disconnect and reaches B's copy after reconnecting. It also checked in an assembly with its new child files. The integration suite tested queued check-in. The outside-the-vault and newer SOLIDWORKS warnings passed in G14.
 
 Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22 removed DT and IN). DT and IN were put back through the portal settings endpoint (`2ee2f4a`); EE stays because it has part numbers. Subsystems now: RB, DT, IN, EE.
 
@@ -266,13 +271,13 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G5 Portal API
 - [x] G6 Portal web app
 - [x] G7 Add-in core: setup, Get latest, Check out, Check in
-- [x] G8 Add-in PDM features (drag to insert still to check by hand)
+- [x] G8 Add-in PDM features
 - [x] G9 Installer and auto-update
 - [x] G10 Templates, properties and subsystems
 - [x] G11 Parts library: COTS, hardware, field and KoP importer ready for kickoff
 - [x] G12 Two-person test and fix what breaks
 - [x] G13 Guides, roster setup and the admin runbook
-- [ ] G14 Final review (separate Windows login and hands-on checks pending)
+- [x] G14 Final review
 
 ## Notes for the next prompts
 - Webhooks may only go to 127.0.0.1:5080; change `WEBHOOK_ALLOWED_HOSTS` if the portal port changes. The LFS locks list is only on the LFS endpoint (`/<owner>/<repo>.git/info/lfs/locks`), not in `/api/v1`.
@@ -284,10 +289,10 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - G8: `ICadHost` (Pdm.Core) is the place for new SOLIDWORKS work (rename, release, history). SOLIDWORKS calls must run on its UI thread (`SwHost.On`). The FeatureManager menu items are `PdmAddin.Popups`; menu callbacks need the class to stay `ClassInterfaceType.AutoDispatch`.
 - G8 supports ordinary deletion and restoration from the 6147 tab.
 - G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
-- To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile.
+- To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile. Add `-WindowsUser PdmRehearsal` to run B under a separate Windows account.
 ## Later
-- [ ] Decide on the private team pilot and create its roster
-- [ ] Decide whether to start backups and where to keep them. Include a restore test if approved.
+- [ ] Revisit private team access and the roster after the server moves
+- [ ] Revisit backups if Luke asks. Include a restore test if approved.
 - [ ] Add official 2027 Field and Kit of Parts CAD after kickoff
 - [ ] Delete VM 6147, then grow CT 104 to 300 GB
 - [ ] Season rollover script

@@ -212,7 +212,7 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
       <tr><td>Deleted file recovery</td><td>Deleted files stay in history. Restore them from the portal or add-in.</td><td><span class="yes">Add-in + portal</span></td></tr>
       <tr><td>Auto-update</td><td>The add-in updates itself from the portal.</td><td><span class="yes">Add-in</span></td></tr>
       <tr><td>Work offline</td><td>Keep editing files you have checked out. Check in when you're back online.</td><td><span class="yes">Add-in</span></td></tr>
-      <tr><td>Private team access</td><td>Access over Tailscale for people and devices Luke approves.</td><td><span class="part">Later</span></td></tr>
+      <tr><td>Private team access</td><td>Choose access for people and devices after the server moves.</td><td><span class="part">Later</span></td></tr>
       <tr><td>Backups</td><td>Gitea dump, pg_dump and a restic copy offsite.</td><td><span class="part">Later</span></td></tr>
       <tr><td>Toolbox</td><td>Not used. Hardware comes from the library instead, because Toolbox regenerates files and breaks shared vaults.</td><td><span class="no">No</span></td></tr>
     </tbody>
@@ -326,7 +326,7 @@ pre.ptext{margin:0;padding:14px 16px 18px;font-family:var(--mono);font-size:12.5
 <section class="block" id="later">
   <h2>Later, not in this plan</h2>
   <ul class="tight">
-    <li><b>Team access:</b> pick the first people and devices for private access over Tailscale. Every URL comes from config.</li>
+    <li><b>Team access:</b> decide on private access after the server moves. Tailscale is temporary admin access. Every URL comes from config.</li>
     <li><b>Backups:</b> nightly Gitea dump and pg_dump, Proxmox vzdump of CT 104, restic to another tailnet machine, and one restore test.</li>
     <li><b>Old VM:</b> once you're sure there are no PDM licenses, delete VM 6147 (<code>qm destroy 6147</code>) and run <code>pct resize 104 rootfs 300G</code>.</li>
     <li><b>Season rollover:</b> a script moves the season to Archive and starts the next one's folders and number counters.</li>

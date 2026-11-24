@@ -215,8 +215,14 @@ namespace Frc6147.Pdm.CadTests
 
         private static async Task Run(string[] args)
         {
+            if (args.Length == 4 && args[0] == "windows-peer")
+            {
+                await RunWindowsPeer(args[1], args[2], args[3]);
+                return;
+            }
             var settings = PdmSettings.LoadDefault();
-            if (args.Length != 5 || settings.Repo != args[1] || args[1] == args[2] || (args[4] != "hands-on" && !File.Exists(args[3])))
+            if (args.Length != 5 || settings.Repo != args[1] || args[1] == args[2] ||
+                (args[4] != "hands-on" && args[4] != "ui-checks" && !File.Exists(args[3])))
                 throw new ArgumentException("Use Test-CadVault.ps1 with a separate portal test repo and a test plate.");
             var g12 = args[4] == "g12" || args[4] == "benchmark";
             var temp = System.Environment.GetEnvironmentVariable("PDM_DATA_DIR");
@@ -239,6 +245,11 @@ namespace Frc6147.Pdm.CadTests
                 var rules = VaultRules.Load(folder);
                 var sub = rules.Subsystems.First(s => s.Code == "DT");
                 await VaultSetup.SetFoldersAsync(vault, new List<string> { "Library", settings.LibraryDir, sub.Folder }, null, default);
+                if (args[4] == "ui-checks")
+                {
+                    await RehearsalUiChecks(app, pane, sw, vault, sub.Folder);
+                    return;
+                }
                 if (args[4] == "hands-on")
                 {
                     await HandsOn(app, sw, vault, args[0], sub.Code, sub.Folder);
