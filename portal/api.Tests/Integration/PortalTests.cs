@@ -218,6 +218,17 @@ public class PortalTests(PortalFixture f)
         Assert.Equal(c1, row.GetProperty("restoreFromCommit").GetString());
         Assert.Contains($"git restore --source={c1}", row.GetProperty("restoreCommand").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await f.A.GetAsync($"/api/files/by-path?path={Uri.EscapeDataString(p)}")).StatusCode);
+
+        const string purge = "/api/admin/deleted/purge";
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.A.PostAsync(purge, Json.Body(new { path = p, commit = c2 }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await f.B.PostAsync(purge, Json.Body(new { path = p, commit = c1 }))).StatusCode);
+        for (var attempt = 0; attempt < 2; attempt++)
+            Assert.Equal(HttpStatusCode.NoContent, (await f.B.PostAsync(purge, Json.Body(new { path = p, commit = c2 }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await f.A.GetAsync($"/api/files/{id}/history")).StatusCode);
+        var rebuilt = await f.Reindex();
+        Assert.Null(rebuilt.Error);
+        var after = await Json.Read(await f.A.GetAsync("/api/deleted"));
+        Assert.DoesNotContain(after.EnumerateArray(), x => x.GetProperty("path").GetString() == p);
     }
 
     [Fact]

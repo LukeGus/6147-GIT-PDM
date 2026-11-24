@@ -560,6 +560,26 @@ namespace Pdm.Portal.Data.Migrations
                     b.ToTable("files", (string)null);
                 });
 
+            modelBuilder.Entity("Pdm.Portal.Data.PurgedDeletion", b =>
+                {
+                    b.Property<string>("Repo")
+                        .HasColumnType("text")
+                        .HasColumnName("repo");
+
+                    b.Property<string>("Path")
+                        .HasColumnType("text")
+                        .HasColumnName("path");
+
+                    b.Property<string>("CommitSha")
+                        .HasColumnType("text")
+                        .HasColumnName("commit_sha");
+
+                    b.HasKey("Repo", "Path", "CommitSha")
+                        .HasName("pk_purged_deletions");
+
+                    b.ToTable("purged_deletions", (string)null);
+                });
+
             modelBuilder.Entity("Pdm.Portal.Data.Release", b =>
                 {
                     b.Property<long>("Id")

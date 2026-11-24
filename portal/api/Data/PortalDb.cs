@@ -20,6 +20,7 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
     public DbSet<IndexState> IndexStates => Set<IndexState>();
     public DbSet<ShopMark> ShopMarks => Set<ShopMark>();
     public DbSet<ClientSeen> Clients => Set<ClientSeen>();
+    public DbSet<PurgedDeletion> PurgedDeletions => Set<PurgedDeletion>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -104,6 +105,7 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
             e.HasOne<Release>().WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<ClientSeen>(e => e.ToTable("clients_seen").HasKey(x => new { x.User, x.Client }));
+        b.Entity<PurgedDeletion>(e => e.ToTable("purged_deletions").HasKey(x => new { x.Repo, x.Path, x.CommitSha }));
     }
 }
 

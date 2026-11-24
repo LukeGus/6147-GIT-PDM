@@ -90,6 +90,7 @@ public sealed class PortalFixture : IAsyncLifetime
     }
 
     public Task<IndexResult> Index() => App.Services.GetRequiredService<Indexer>().Run(Repo, false, CancellationToken.None);
+    public Task<IndexResult> Reindex() => App.Services.GetRequiredService<Indexer>().Run(Repo, true, CancellationToken.None);
 
     public async Task<T> Db<T>(Func<PortalDb, Task<T>> f)
     {

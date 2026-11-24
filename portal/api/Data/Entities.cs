@@ -10,6 +10,13 @@ public enum FileState
     Revising = 2,
 }
 
+public sealed class PurgedDeletion
+{
+    public string Repo { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string CommitSha { get; set; } = "";
+}
+
 // One commit on the branch, in the order the indexer saw it.
 public sealed class IndexedCommit
 {

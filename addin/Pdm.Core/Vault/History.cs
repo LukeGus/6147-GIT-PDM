@@ -52,8 +52,11 @@ namespace Frc6147.Pdm.Core.Vault
                 throw new PdmException("Could not record the deletion. The files have been restored.");
             }
             var queue = OfflineQueue.Load(Root);
-            queue.Entries.Add(new OfflineQueue.Entry { Files = new List<string> { path }, Comment = comment,
-                Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim(), At = DateTimeOffset.UtcNow });
+            var entry = new OfflineQueue.Entry { Files = new List<string> { path }, Comment = comment,
+                Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim(), At = DateTimeOffset.UtcNow };
+            if (file.PortalState == "Revising" && !string.IsNullOrEmpty(file.Number))
+                entry.PushOptions.Add("pdm-revise=" + file.Number);
+            queue.Entries.Add(entry);
             queue.Save(Root);
             return await SendAsync(null, ct).ConfigureAwait(false);
         }, ct);

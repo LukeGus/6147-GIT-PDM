@@ -74,6 +74,25 @@ public sealed class Indexer(
         finally { _gate.Release(); }
     }
 
+    public async Task PurgeDeletion(string repo, string path, string sha, string user, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<PortalDb>();
+            if (await db.PurgedDeletions.FindAsync([repo, path, sha], ct) != null) return;
+            var file = await db.Files.SingleOrDefaultAsync(f => f.Repo == repo && f.Path == path &&
+                f.Deleted && f.DeletedCommit != null && f.DeletedCommit.Sha == sha, ct)
+                ?? throw new PortalProblem(404, "That file deletion was not found.");
+            db.PurgedDeletions.Add(new PurgedDeletion { Repo = repo, Path = path, CommitSha = sha });
+            db.Files.Remove(file);
+            ActivityLog.Add(db, "purge", user, repo, "Removed a deleted file from the portal.", number: file.Number, path: path, commit: sha);
+            await db.SaveChangesAsync(ct);
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task<IndexResult> RunLocked(string repo, bool fromScratch, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -339,6 +358,12 @@ public sealed class Indexer(
         {
             var file = await db.Files.FirstOrDefaultAsync(f => f.Repo == repo && f.Path == path && !f.Deleted, ct);
             if (file == null) continue;
+            if (await db.PurgedDeletions.FindAsync([repo, path, c.Sha], ct) != null)
+            {
+                db.Files.Remove(file);
+                changedFiles++;
+                continue;
+            }
             var version = new FileVersion
             {
                 FileId = file.Id, CommitId = commit.Id, Seq = seq, Repo = repo, Path = path, Change = "D", Number = file.Number,

@@ -30,6 +30,7 @@ pdm [--profile NAME] [--vault PATH] COMMAND
   get                   Get latest
   checkout FILE...      check out files (vault paths)
   checkin -m TEXT [--keep] FILE...   check in files
+  delete -m TEXT FILE   delete a checked out file
   undo FILE...          undo check out
   send                  send check ins that waited while offline
   number SUB part|assembly [DESC]   get the next part number
@@ -185,6 +186,13 @@ Exit codes: 0 done, 1 something was refused, 2 bad command, 3 sign in needed, 4 
                     var comment = Take(args, "-m") ?? Take(args, "--comment");
                     var keep = args.Remove("--keep");
                     return Report(await vault.CheckInAsync(new CheckInRequest { Comment = comment, KeepCheckedOut = keep, Files = Paths(vault, args) }, progress, ct));
+                }
+                case "delete":
+                {
+                    var comment = Take(args, "-m");
+                    var paths = Paths(vault, args);
+                    if (paths.Count != 1) { Console.Error.WriteLine("Usage: pdm delete -m REASON FILE"); return 2; }
+                    return Report(await vault.DeleteAsync(paths[0], comment, ct));
                 }
                 case "number":
                 {

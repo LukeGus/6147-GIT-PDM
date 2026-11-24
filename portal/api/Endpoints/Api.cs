@@ -28,6 +28,7 @@ public sealed record NumberDto(string Number, string Subsystem, string Kind, str
 public sealed record ReleaseRequest(string? Commit, string Comment, string? ExpectedRevision = null);
 public sealed record ReviseRequest(string Reason);
 public sealed record BreakRequest(string? Reason);
+public sealed record PurgeRequest(string Path, string Commit);
 public sealed record HookCheckRequest(string Repo, string Pusher, List<string>? Options, List<string>? Paths);
 public sealed record MeDto(string Login, string FullName, bool Team, bool Admin);
 public sealed record AuthConfigDto(string GiteaUrl, string AuthorizeUrl, string TokenUrl, string AddinClientId,
@@ -132,6 +133,12 @@ public static class Api
         api.MapGet("/activity", (string? repo, long? before, int? limit, QueryService qs, CancellationToken ct) =>
             qs.Activity(repo, before, limit ?? 50, ct)).WithTags("Activity");
         api.MapGet("/deleted", (string? repo, QueryService qs, CancellationToken ct) => qs.Deleted(repo, ct)).WithTags("Files");
+        api.MapPost("/admin/deleted/purge", async (string? repo, PurgeRequest req, ClaimsPrincipal user,
+            Indexer indexer, IOptions<PortalOptions> o, CancellationToken ct) =>
+        {
+            await indexer.PurgeDeletion(o.Value.CanonicalRepo(repo), req.Path, req.Commit, user.User(), ct);
+            return Results.NoContent();
+        }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Admin");
 
         api.MapGet("/events", (EventHub hub, CancellationToken ct) => TypedResults.ServerSentEvents(Stream(hub, ct)))
             .WithTags("Events").WithSummary("Live events: lock, push, release, revise, number, ping");
