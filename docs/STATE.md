@@ -11,6 +11,8 @@ Last updated: 2026-11-24.
 - CT 104 runs API `20261124-155752-2d0928277f` and web `20261124-160353-c44b5a40d9`. Vault head `7510534` contains the new material catalog and verified `release/templates/B`. The vault migration removed README-only legacy folders.
 - Real SOLIDWORKS tests checked the long-title ANSI A PDF, drawing view extents, and a 0.40 kg measured part in an assembly. The portal API tests passed, including Shop archival and recalibration. The checked-out file tests confirmed an offline queued edit stays on its original PC after the checkout is released.
 
+- The deployed server and vault checks passed, including the 50 MB LFS checksum. Playwright passed 22 desktop and phone checks. The optional G12 Shop fixture was skipped. The portal also recovered from a simulated 503 during startup and sent a signed-out visit to Gitea sign-in.
+
 ## Final review (G14)
 
 G14 is done. All server, add-in, portal and SOLIDWORKS checks passed, including the separate Windows login rehearsal. Team access waits until the server moves.
