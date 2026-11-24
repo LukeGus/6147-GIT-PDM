@@ -35,10 +35,11 @@ namespace Frc6147.Pdm.Tests
             var pdm = Path.Combine(dir, ".pdm", "schema");
             Directory.CreateDirectory(pdm);
             var seed = Path.Combine(Root, "vault-seed", "content", ".pdm");
-            File.WriteAllText(Path.Combine(dir, ".pdm", "settings.json"), File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027"));
+            var settings = File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027");
+            File.WriteAllText(Path.Combine(dir, ".pdm", "settings.json"), settings);
             foreach (var f in Directory.GetFiles(Path.Combine(seed, "schema"))) File.Copy(f, Path.Combine(pdm, Path.GetFileName(f)));
-            foreach (var folder in new[] { "000 Robot", "DT Drivetrain", "IN Intake" })
-                Directory.CreateDirectory(Path.Combine(dir, "2027", "Robot", folder));
+            foreach (var subsystem in JsonNode.Parse(settings)["subsystems"].AsArray())
+                Directory.CreateDirectory(Path.Combine(dir, (string)subsystem["folder"]));
             return dir;
         }
     }
@@ -319,6 +320,13 @@ namespace Frc6147.Pdm.Tests
             };
             Assert.Empty(DataCard.Check(_rules, path, file, configs));
             Assert.Contains("Thick", Assert.Single(DataCard.Check(_rules, path, file, configs, true)));
+            configs[1].Value["Process"] = "COTS";
+            var cots = DataCard.Check(_rules, path, file, configs, true);
+            Assert.Equal(2, cots.Count);
+            Assert.All(cots, error => Assert.Contains("Thick", error));
+            file["Vendor"] = "Other";
+            configs[1].Value["Vendor PN"] = "TEST";
+            Assert.Empty(DataCard.Check(_rules, path, file, configs, true));
         }
 
         [Fact]

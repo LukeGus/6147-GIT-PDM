@@ -9,7 +9,7 @@ source "$here/../../../scripts/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
 pdm_load_config
 pdm_require GITEA_URL GITEA_ORG PORTAL_URL PORTAL_TEST_REPO VAULT_BRANCH PORTAL_INTERNAL_PORT GITEA_TEST_USER_A GITEA_BOT_USER \
-    PORTAL_E2E_USER SEASON TEAM_NUMBER VAULT_REPO CT_IP CT_ADMIN_USER PORTAL_DB_NAME
+    PORTAL_E2E_USER SEASON TEAM_NUMBER VAULT_REPO CT_IP CT_ADMIN_USER PORTAL_DB_NAME ADDIN_VERSION
 
 TR="$PORTAL_TEST_REPO"
 YY="${SEASON: -2}"
@@ -71,7 +71,7 @@ cad() {
     mkdir -p "$work/repo/$DIR" "$work/repo/.pdm/meta/$DIR"
     head -c 6000 /dev/urandom > "$work/repo/$path"
     jq -n --arg p "$path" --arg n "$number" --arg k "$kind" --argjson props "$props" --argjson c "$configs" --argjson r "$refs" \
-        '{schemaVersion: 1, path: $p, number: $n, kind: $k, swVersion: 2026, properties: $props, configurations: $c, references: $r}' \
+        '{schemaVersion: 1, path: $p, number: $n, kind: $k, swVersion: 2026, properties: ($props + {Number: $n, Revision: "A"}), configurations: $c, references: $r}' \
         > "$work/repo/.pdm/meta/$path.json"
 }
 props() { jq -n --arg d "$1" --arg v "${2:-}" '{Description: $d, Designer: "pdm-test-a", Subsystem: "IN"} + (if $v == "" then {} else {Vendor: $v} end)'; }
@@ -101,7 +101,7 @@ cad "$DRAWING" "$(N 0101)" drawing "$(props "Side Plate")" '[]' "$(jq -n --arg p
 
 push() {
     (cd "$work/repo" && git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "$1" &&
-        gitea_git "$GITEA_TEST_USER_A" "$apw" push -q "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH" 2>/dev/null) ||
+        gitea_git "$GITEA_TEST_USER_A" "$apw" push -q -o "pdm-client=$ADDIN_VERSION" "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH") ||
         pdm_die "Could not push: $1"
 }
 (cd "$work/repo" && git init -q -b "$VAULT_BRANCH" && git lfs install --local >/dev/null)

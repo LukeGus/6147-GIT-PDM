@@ -14,6 +14,7 @@ namespace Frc6147.Pdm.Core
         public string UpdateCaSha256 { get; set; } = "";
         public string InstallDir { get; set; } = "";
         public string TemplatesDir { get; set; } = "";
+        public string TemplatesRelease { get; set; } = "";
         public int SolidWorksYear { get; set; }
 
         [JsonIgnore]

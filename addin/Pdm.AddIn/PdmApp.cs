@@ -192,6 +192,8 @@ namespace Frc6147.Pdm.AddIn
         private void OpenVault(string path)
         {
             Vault = Session.OpenVault(Host, path);
+            Host.TeamMaterialDatabase = string.IsNullOrEmpty(Settings.TemplatesRelease) ? null :
+                Vault.Full(Settings.TemplatesDir + "/" + Frc6147.Pdm.Core.Vault.Vault.TeamMaterials);
             if (_sw != null && Settings.SolidWorksYear > 0 && !string.IsNullOrEmpty(Settings.TemplatesDir) &&
                 !string.IsNullOrEmpty(Settings.UpdateCaSha256) &&
                 string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PDM_SETTINGS")))
@@ -220,6 +222,7 @@ namespace Frc6147.Pdm.AddIn
             for (int i = 0; i < locations.Length; i++)
                 _sw.SetUserPreferenceStringValue((int)locations[i], paths[i]);
             _sw.SetSearchFolders((int)swSearchFolderTypes_e.swDocumentType, paths[4]);
+            _sw.SetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsBOMTemplates, paths[5]);
             _sw.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swUseFolderSearchRules, search);
         }
 

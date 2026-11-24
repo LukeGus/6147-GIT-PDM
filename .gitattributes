@@ -9,4 +9,5 @@ server/gitea/*.template eol=lf
 *.psm1 eol=crlf
 *.sln eol=crlf
 *.csproj eol=crlf
+vault-seed/templates/* binary
 portal/api/deploy/*.template eol=lf

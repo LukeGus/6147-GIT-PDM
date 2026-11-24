@@ -5,7 +5,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/lib.sh"
 pdm_load_config
-pdm_require AJV_CLI_VERSION SEASON
+pdm_require AJV_CLI_VERSION SEASON ADDIN_TEMPLATES_DIR
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -16,11 +16,15 @@ trap 'rm -rf "$work"' EXIT
 seed="$work/seed"
 
 # Every type from DESIGN.md that must be LFS and lockable.
-EXTS=(sldprt sldasm slddrw slddrt drwdot prtdot asmdot sldmat sldlfp step stp iges igs x_t x_b stl 3mf dxf dwg pdf png jpg glb zip)
+EXTS=(sldprt sldasm slddrw slddrt drwdot prtdot asmdot sldmat sldbomtbt sldlfp step stp iges igs x_t x_b stl 3mf dxf dwg pdf png jpg glb zip)
 
 echo "== Render"
 if bash "$here/render.sh" "$seed"; then ok "seed renders with config values"; else fail "seed renders"; echo "$fails check(s) failed"; exit 1; fi
 check "folder '$SEASON' exists" test -d "$seed/$SEASON"
+for file in "6147 Part.prtdot" "6147 Assembly.asmdot" "6147 Drawing.drwdot" \
+    "6147 ANSI A.slddrt" "6147 BOM.sldbomtbt" "6147 Materials.sldmat"; do
+    check "$file renders without changes" cmp "$here/templates/$file" "$seed/$ADDIN_TEMPLATES_DIR/$file"
+done
 
 echo "== JSON Schemas (ajv-cli $AJV_CLI_VERSION, draft 2020-12)"
 # strictRequired is an ajv lint that does not allow "required" inside if, then and not, so it is off.

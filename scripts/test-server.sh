@@ -8,7 +8,7 @@ pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_VERSION CADDY_VERSION GITEA_INTERNAL_PORT POSTGRES_PORT \
     PORTAL_PUBLIC_PORT GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_DATA_DIR \
     GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER GITEA_TEST_USER_A LOCK_TEST_REPO LFS_TEST_SIZE_MB \
-    PORTAL_URL PORTAL_INTERNAL_PORT PORTAL_TEST_REPO GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_BOT_USER
+    PORTAL_URL PORTAL_INTERNAL_PORT PORTAL_TEST_REPO GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_BOT_USER ADDIN_VERSION
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -150,10 +150,11 @@ apw="$(pdm_secret GITEA_TEST_A_PASSWORD)"
     head -c 8192 /dev/urandom > "$part"
     mkdir -p ".pdm/meta/2027/Robot/IN Intake"
     jq -n --arg p "$part" --arg n "$num" '{schemaVersion: 1, path: $p, number: $n, kind: "part", swVersion: 2026,
-        properties: {Description: "Live Check", Designer: "test"}, configurations: [{name: "Default", properties: {Material: "6061-T6"}}],
+        properties: {Number: $n, Description: "Live Check", Designer: "test", Subsystem: "IN", Revision: "A"},
+        configurations: [{name: "Default", properties: {Material: "6061-T6", Process: "Mill"}}],
         references: []}' > ".pdm/meta/$part.json"
     git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "Live check-in from test-server.sh" &&
-        gitea_git "$GITEA_TEST_USER_A" "$apw" push -q "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH" 2>/dev/null
+        gitea_git "$GITEA_TEST_USER_A" "$apw" push -q -o "pdm-client=$ADDIN_VERSION" "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH"
 ) || fail "push the live check-in"
 t0="$(date +%s)"
 fid=""
@@ -173,7 +174,7 @@ if [[ -n "$fid" ]]; then
         cd "$work/live" || exit 1
         chmod u+w "$part"; head -c 64 /dev/urandom >> "$part"
         git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "Change a released part" &&
-            gitea_git "$GITEA_TEST_USER_A" "$apw" push "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH" > "$work/push.txt" 2>&1
+            gitea_git "$GITEA_TEST_USER_A" "$apw" push -o "pdm-client=$ADDIN_VERSION" "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH" > "$work/push.txt" 2>&1
     ); then
         fail "the hook let a released part change"
     elif grep -q "is released (revision A)" "$work/push.txt"; then

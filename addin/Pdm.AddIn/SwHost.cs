@@ -17,6 +17,7 @@ namespace Frc6147.Pdm.AddIn
         private readonly Dispatcher _ui;
         private readonly List<string> _openedByUs = new List<string>();
         private readonly HashSet<string> _released = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public string TeamMaterialDatabase { get; set; }
 
         public SwHost(SldWorks app, Dispatcher ui)
         {
@@ -197,7 +198,11 @@ namespace Frc6147.Pdm.AddIn
             File.Copy(VaultPaths.ToFull(vaultRoot, modelPath), model, true);
             new FileInfo(model).IsReadOnly = true;
             var viewer = OpenHistorical(snapshot, drawingPath, vaultRoot);
-            try { new SwHost(viewer, _ui).ExportShop(snapshot, output, name, null); }
+            try
+            {
+                ((ModelDoc2)viewer.ActiveDoc).ForceRebuild3(false);
+                new SwHost(viewer, _ui).ExportShop(snapshot, output, name, null);
+            }
             finally { viewer.ExitApp(); }
         }
 
@@ -313,9 +318,14 @@ namespace Frc6147.Pdm.AddIn
             if (File.Exists(destination)) throw new PdmException("A file with this name already exists.");
             var doc = _app.NewDocument(template, 0, 0, 0) as ModelDoc2;
             if (doc == null) throw new PdmException("SOLIDWORKS could not open this template.");
-            if (model != null && (!(doc is DrawingDoc drawing) ||
-                drawing.Create3rdAngleViews2(model) == false))
-                throw new PdmException("SOLIDWORKS could not add the model views to the drawing.");
+            if (model != null)
+            {
+                if (!(doc is DrawingDoc drawing) || !drawing.Create3rdAngleViews2(model))
+                    throw new PdmException("SOLIDWORKS could not add the model views to the drawing.");
+                if (drawing.GetFirstView() is View sheetView && sheetView.GetNextView() is View modelView)
+                    ((Sheet)drawing.GetCurrentSheet()).CustomPropertyView = modelView.Name;
+                doc.ForceRebuild3(false);
+            }
             int errors = 0, warnings = 0;
             if (!doc.Extension.SaveAs3(destination, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
                 (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref errors, ref warnings))
@@ -337,7 +347,7 @@ namespace Frc6147.Pdm.AddIn
                     var c = new CadConfiguration { Name = name, Properties = Props(doc.Extension.CustomPropertyManager[name]) };
                     if (doc is PartDoc part)
                     {
-                        var m = part.GetMaterialPropertyName2(name, out _);
+                        var m = part.GetMaterialPropertyName2(doc.GetConfigurationCount() == 1 ? "" : name, out _);
                         if (!string.IsNullOrWhiteSpace(m)) c.Material = m;
                     }
                     if (name == active) c.Mass = Mass(doc);
@@ -421,6 +431,15 @@ namespace Frc6147.Pdm.AddIn
             if (changes == null) return false;
             foreach (var edit in changes)
             {
+                if (edit.Name == "Material" && doc is PartDoc part && TeamMaterialDatabase != null)
+                {
+                    if (!File.Exists(TeamMaterialDatabase) || VaultPaths.IsLfsPointer(TeamMaterialDatabase))
+                        throw new PdmException("The team materials are missing. Choose Get latest.");
+                    var configuration = doc.GetConfigurationCount() == 1 ? "" : edit.Configuration;
+                    part.SetMaterialPropertyName2(configuration, Path.GetFileName(TeamMaterialDatabase), edit.Value);
+                    if (part.GetMaterialPropertyName2(configuration, out _) != edit.Value)
+                        throw new PdmException("SOLIDWORKS could not assign " + edit.Value + " to " + edit.Configuration + ".");
+                }
                 var manager = doc.Extension.CustomPropertyManager[edit.Configuration];
                 var result = manager.Add3(edit.Name, (int)(edit.IsNumber ? swCustomInfoType_e.swCustomInfoNumber : swCustomInfoType_e.swCustomInfoText), edit.Value,
                     (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);

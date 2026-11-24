@@ -265,10 +265,22 @@ public class PortalTests(PortalFixture f)
         Need();
         using var a = await Clone.Make(f.UserA, PassA);
         var p = Folder + "/ReleaseTest/6147-27-IN-0401 Bracket.SLDPRT";
-        a.Cad(p, "6147-27-IN-0401");
-        var c1 = await a.CommitPush("Add bracket");
+        a.Cad(p, "6147-27-IN-0401", configurations:
+            [new { name = "Default", properties = new { Process = "Mill" } },
+             new { name = "Bought", properties = new { Material = "6061-T6", Process = "COTS" } }]);
+        await a.CommitPush("Add incomplete bracket");
         await f.Index();
         var id = await FileId(p);
+        var incomplete = await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { comment = "Ready to cut" }));
+        Assert.Equal(HttpStatusCode.Conflict, incomplete.StatusCode);
+        var errors = await incomplete.Content.ReadAsStringAsync();
+        Assert.Contains("Material for configuration Default", errors);
+        Assert.Contains("Vendor for configuration Bought", errors);
+        Assert.Contains("Vendor PN for configuration Bought", errors);
+
+        a.Cad(p, "6147-27-IN-0401");
+        var c1 = await a.CommitPush("Complete bracket data card");
+        await f.Index();
 
         Assert.Equal(HttpStatusCode.BadRequest, (await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { comment = "" }))).StatusCode);
         var rel = await Json.Read(await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { commit = c1, comment = "Ready to cut" })));
@@ -308,7 +320,7 @@ public class PortalTests(PortalFixture f)
         Assert.True((await Check(new { repo = f.Repo, pusher = f.UserA, options = new[] { opt }, paths = new[] { p } })).GetProperty("ok").GetBoolean());
         Assert.True((await Check(new { repo = "some-other-repo", pusher = f.UserB, paths = new[] { p } })).GetProperty("ok").GetBoolean());
 
-        a.Cad(p, "6147-27-IN-0401");
+        a.Cad(p, "6147-27-IN-0401", revision: "B");
         var c2 = await a.CommitPush("Bigger hole", opt);
         await f.Index();
         var file = await Json.Read(await f.A.GetAsync($"/api/files/{id}"));

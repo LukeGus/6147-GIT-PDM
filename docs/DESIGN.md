@@ -50,6 +50,7 @@ C:\6147 Vault                 (repo frc6147/vault)
     settings.json             subsystems, numbering, properties, required fields
     schema\                   JSON Schemas for settings and meta files
     meta\                     one small JSON per CAD file, same folder tree as the vault
+  00 Templates\               approved SOLIDWORKS templates and materials
   Library\                    parts every season can use
     Hardware\                 screws, nuts, bearings, rivets
     Electronics\              motors, controllers, PDH, roboRIO, radio
@@ -63,14 +64,14 @@ C:\6147 Vault                 (repo frc6147/vault)
     Offseason\                offseason projects after that season
 ```
 
-Templates, Prototypes, Archive, COTS and KoP are left out for now (Luke's choice, G4). Templates come back in G10. The server hook still treats `Archive/` as read-only if it is ever added.
+The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. Archive, COTS and KoP folders are left out for now (Luke's choice, G4). The server hook still treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 
 Why one repo: references between the library and the season folders stay inside one clone, and LFS keeps each PC small because only picked folders and current versions download.
 
 ### .gitattributes
-Every CAD and export type is LFS, binary and lockable, matched in any letter case, for example `*.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable`. Types: sldprt, sldasm, slddrw, slddrt, drwdot, prtdot, asmdot, sldmat, sldlfp, step, stp, iges, igs, x_t, x_b, stl, 3mf, dxf, dwg, pdf, png, jpg, glb, zip. `.pdm/**/*.json` stays normal text.
+Every CAD and export type is LFS, binary and lockable, matched in any letter case, for example `*.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable`. Types: sldprt, sldasm, slddrw, slddrt, drwdot, prtdot, asmdot, sldmat, sldbomtbt, sldlfp, step, stp, iges, igs, x_t, x_b, stl, 3mf, dxf, dwg, pdf, png, jpg, glb, zip. `.pdm/**/*.json` stays normal text.
 Why: CAD files cannot be merged, so two people must never edit the same file. `lockable` makes Git LFS keep them read-only until you hold the lock. Windows file names are not case sensitive but Git patterns are, so patterns cover both cases.
 
 ### .pdm/settings.json

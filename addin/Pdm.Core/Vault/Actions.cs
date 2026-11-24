@@ -118,6 +118,7 @@ namespace Frc6147.Pdm.Core.Vault
                 }
                 var pull = await LfsWithProgress(ct, progress, "Downloading", "lfs", "pull").ConfigureAwait(false);
                 if (!pull.Ok) throw new GitException(new[] { "lfs" }, pull);
+                await UpdateTemplatesAsync(ct).ConfigureAwait(false);
             }
             finally
             {

@@ -248,7 +248,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
         }
 
-        private async System.Threading.Tasks.Task NewFile()
+        internal async System.Threading.Tasks.Task NewFile()
         {
             if (_app.Busy || _app.Vault == null) return;
             try
@@ -259,7 +259,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var type = form.Choice("File type", new[] { "Part", "Assembly", "Drawing" });
                 var subs = form.Choice("Subsystem", rules.Subsystems.Select(s => s.Name));
                 var description = form.Text("Description");
-                if (!form.Show("Choose template")) return;
+                if (!form.Show("Continue")) return;
                 var kind = ((string)type.SelectedItem).ToLowerInvariant();
                 var sub = rules.Subsystems[subs.SelectedIndex];
                 var name = description.Text.Trim();
@@ -280,18 +280,28 @@ namespace Frc6147.Pdm.AddIn.Ui
                     if (VaultPaths.IsLfsPointer(model)) throw new PdmException("Download the model before making the drawing.");
                 }
                 var templateExt = kind == "part" ? "prtdot" : kind == "drawing" ? "drwdot" : "asmdot";
-                var template = new Microsoft.Win32.OpenFileDialog { Title = "Choose a " + kind + " template", Filter = "SOLIDWORKS templates|*." + templateExt };
-                var preferred = _app.Host.DefaultTemplate(kind);
-                if (System.IO.File.Exists(preferred))
+                var templatePath = await vault.ApprovedTemplateAsync(templateExt, System.Threading.CancellationToken.None);
+                if (templatePath == null)
                 {
-                    template.InitialDirectory = System.IO.Path.GetDirectoryName(preferred);
-                    template.FileName = preferred;
+                    var template = new Microsoft.Win32.OpenFileDialog { Title = "Choose a " + kind + " template", Filter = "SOLIDWORKS templates|*." + templateExt };
+                    var preferred = _app.Host.DefaultTemplate(kind);
+                    if (System.IO.File.Exists(preferred))
+                    {
+                        template.InitialDirectory = System.IO.Path.GetDirectoryName(preferred);
+                        template.FileName = preferred;
+                    }
+                    if (template.ShowDialog() != true) return;
+                    templatePath = template.FileName;
                 }
-                if (template.ShowDialog() != true) return;
                 if (number == null) number = await vault.Portal.ReserveNumberAsync(sub.Code, kind, name, System.Threading.CancellationToken.None);
                 var destination = DesignRules.NamedFile(sub.Folder, number, name, kind);
                 if (!Ask.Show("Create this file?", destination, "Create file", "Cancel")) return;
-                _app.Host.NewDocument(template.FileName, vault.Full(destination), model);
+                _app.Host.NewDocument(templatePath, vault.Full(destination), model);
+                _app.Host.WriteProperties(vault.Full(destination), new Dictionary<string, string>
+                {
+                    ["Number"] = number, ["Description"] = name, ["Designer"] = _app.Me,
+                    ["Subsystem"] = sub.Code, ["State"] = "Work in progress"
+                });
                 var info = _app.Host.Describe(vault.Full(destination));
                 if (info != null) _app.Host.EditCard(vault.Full(destination), destination, rules, info, _app.Me);
                 _app.SoonRefreshLocal();

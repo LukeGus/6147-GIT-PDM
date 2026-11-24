@@ -131,6 +131,18 @@ To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace 
 
 To change settings or `.gitattributes` once the vault is in use, change the file in the vault with a normal check in, and change `vault-seed/content` the same way so a rebuild matches.
 
+### Team templates
+
+1. In the 6147 tab, choose **Get latest**. Then use **New file**. This also works if you download only your subsystem.
+2. For a drawing, pick its model. The sheet uses letter paper, landscape. The title block uses the model's number, description, material, designer and revision. The date comes from the drawing and the scale comes from the sheet.
+3. For a BOM, open an assembly drawing and choose **Insert > Tables > Bill of Materials**. Choose `6147 BOM.sldbomtbt` from `00 Templates`.
+
+To build a fresh set, first build the add-in. Run `scripts/Build-CadTemplates.ps1 -OutputDirectory <empty folder>` in Windows PowerShell on a PC with SOLIDWORKS. The script uses a separate SOLIDWORKS session. Check the title block and BOM in a sample drawing before copying the six files to `vault-seed/templates`. The seed copies them to `00 Templates` in the vault, where Git LFS stores and locks them.
+
+To publish on a new vault, run `bash vault-seed/push-seed.sh` and then `bash vault-seed/release-templates.sh`. The second script checks the six LFS files against the seed and tags the approved set. Keep the old tag when publishing a new revision. Change `ADDIN_TEMPLATES_RELEASE` in both config files for the new tag and publish an add-in build that uses it. Check out existing template files before editing them.
+
+The material database uses the SOLIDWORKS 2026 entries for 6061-T6 (SS), 7075-T6 plate (SS), PC High Viscosity, PE High Density, and Nylon 101. PLA and PETG use typical solid filament densities for mass estimates. [PLA data sheet](https://prusament.com/wp-content/uploads/2022/10/PLA_Prusament_TDS_2021_10_EN.pdf), [PETG data sheet](https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf).
+
 ### Logs
 - `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main`, `journalctl -u pdm-portal` (in the container, with sudo).
 

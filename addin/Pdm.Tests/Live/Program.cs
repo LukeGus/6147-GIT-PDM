@@ -14,6 +14,7 @@ using Frc6147.Pdm.Core;
 using Frc6147.Pdm.Core.Portal;
 using Frc6147.Pdm.Core.Vault;
 using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
 
 namespace Frc6147.Pdm.CadTests
 {
@@ -74,6 +75,20 @@ namespace Frc6147.Pdm.CadTests
             Console.WriteLine("PASS " + message);
         }
 
+        private static void MakePlate(ModelDoc2 doc)
+        {
+            var plane = (Feature)doc.FirstFeature();
+            while (plane != null && plane.GetTypeName2() != "RefPlane") plane = (Feature)plane.GetNextFeature();
+            Check(plane != null && plane.Select2(false, 0), "Select the plane for the test plate");
+            doc.SketchManager.InsertSketch(true);
+            doc.SketchManager.CreateCornerRectangle(0, 0, 0, .05, .04, 0);
+            doc.SketchManager.InsertSketch(true);
+            doc.ClearSelection2(true);
+            ((Feature)doc.FeatureByPositionReverse(0)).Select2(false, 0);
+            Check(doc.FeatureManager.FeatureExtrusion3(true, false, false, 0, 0, .006, 0, false, false,
+                false, false, 0, 0, false, false, false, false, true, true, true, 0, 0, false) != null, "Build the test plate");
+        }
+
         private static async Task<FileDetail> Indexed(Vault vault, string path)
         {
             for (int i = 0; i < 30; i++)
@@ -94,6 +109,8 @@ namespace Frc6147.Pdm.CadTests
             Log.Init(Path.Combine(temp, "logs"), 1, "cadtest");
             var folder = Path.Combine(temp, "vault");
             var sw = SwSession.Start(args[0]);
+            var materialPreference = (int)swUserPreferenceStringValue_e.swFileLocationsMaterialDatabases;
+            var previousMaterials = sw.GetUserPreferenceStringValue(materialPreference);
             var clockOffset = TimeSpan.Zero;
             var app = new PdmApp(sw, Ui, settings, () => DateTimeOffset.Now + clockOffset,
                 new PdmSession(settings, "default", "cadtest", handler: new InterruptUpload()));
@@ -101,14 +118,50 @@ namespace Frc6147.Pdm.CadTests
             {
                 var host = app.Host;
                 var v = app.Session.OpenVault(host, folder);
-                await VaultSetup.CloneAsync(v, new List<string>(), null, default);
+                await VaultSetup.CloneAsync(v, new List<string> { "Library" }, null, default);
                 app.Start();
                 var pane = new PdmPane(app, false);
                 var vault = app.Vault;
                 var rules = VaultRules.Load(folder);
                 var sub = rules.Subsystems.First(s => s.Code == "DT");
-                var label = "G8 " + Guid.NewGuid().ToString("N").Substring(0, 8);
-                var partNumber = await vault.Portal.ReserveNumberAsync(sub.Code, "part", label, default);
+                await VaultSetup.SetFoldersAsync(vault, new List<string> { "Library", sub.Folder }, null, default);
+                var label = "G10 " + Guid.NewGuid().ToString("N").Substring(0, 8);
+                var teamTemplates = !string.IsNullOrEmpty(settings.TemplatesRelease);
+                string partNumber;
+                if (teamTemplates)
+                {
+                    sw.SetUserPreferenceStringValue(materialPreference, vault.Full(settings.TemplatesDir) + ";" + previousMaterials);
+                    _answer = w => {
+                        if (w.Title == "New file")
+                        {
+                            Controls<ComboBox>(w).Last().SelectedItem = sub.Name;
+                            Controls<TextBox>(w).Single().Text = label;
+                        }
+                        if (w.Title.StartsWith("Data card"))
+                        {
+                            var tabs = Controls<TabControl>(w).Single();
+                            var configuration = (TabItem)tabs.Items[1];
+                            var options = Controls<ComboBox>(configuration.Content as DependencyObject).ToList();
+                            options.Single(c => c.Items.Contains("PETG")).SelectedItem = "PETG";
+                            options.Single(c => c.Items.Contains("3D print")).SelectedItem = "3D print";
+                        }
+                    };
+                    await pane.NewFile();
+                    _answer = null;
+                    var partDoc = (ModelDoc2)sw.ActiveDoc;
+                    Check(partDoc != null && rules.NumberFromName(Path.GetFileName(partDoc.GetPathName())) != null &&
+                        partDoc.Extension.GetUserPreferenceInteger((int)swUserPreferenceIntegerValue_e.swUnitSystem,
+                            (int)swUserPreferenceOption_e.swDetailingNoOptionSpecified) == (int)swUnitSystem_e.swUnitSystem_IPS,
+                        "6147 New file used the approved IPS template: " + app.Message?.Text);
+                    partNumber = rules.NumberFromName(Path.GetFileName(partDoc.GetPathName()));
+                    var card = host.Describe(partDoc.GetPathName());
+                    Check(card.Properties["Number"] == partNumber && card.Properties["Description"] == label &&
+                        card.Properties["Subsystem"] == sub.Code && !string.IsNullOrWhiteSpace(card.Properties["Designer"]) &&
+                        card.Configurations.Single().Material == "PETG", "New file filled the card and assigned PETG in SOLIDWORKS");
+                    MakePlate(partDoc);
+                    host.SaveAll(new[] { partDoc.GetPathName() });
+                }
+                else partNumber = await vault.Portal.ReserveNumberAsync(sub.Code, "part", label, default);
                 var topNumber = await vault.Portal.ReserveNumberAsync(sub.Code, "assembly", label, default);
                 var path = DesignRules.NamedFile(sub.Folder, partNumber, label, "part");
                 var frame = DesignRules.NamedFile(sub.Folder, topNumber, label, "assembly");
@@ -119,13 +172,16 @@ namespace Frc6147.Pdm.CadTests
                 File.Copy(args[3], vault.Full(libraryPath));
                 host.WriteProperties(vault.Full(libraryPath), new Dictionary<string,string> { ["Number"] = partNumber, ["Description"] = "Library Test" });
                 var full = vault.Full(path);
-                File.Copy(args[3], full);
-                host.WriteProperties(full, new Dictionary<string,string> { ["Number"] = partNumber, ["Description"] = label });
-                host.NewDocument(host.DefaultTemplate("assembly"), vault.Full(frame), null);
+                if (!teamTemplates)
+                {
+                    File.Copy(args[3], full);
+                    host.WriteProperties(full, new Dictionary<string,string> { ["Number"] = partNumber, ["Description"] = label });
+                }
+                host.NewDocument(await vault.ApprovedTemplateAsync("asmdot", default) ?? host.DefaultTemplate("assembly"), vault.Full(frame), null);
                 host.InsertComponent(full);
                 host.InsertComponent(full);
                 host.SaveAll(new[] { vault.Full(frame) });
-                host.NewDocument(host.DefaultTemplate("drawing"), vault.Full(drawing), full);
+                host.NewDocument(await vault.ApprovedTemplateAsync("drwdot", default) ?? host.DefaultTemplate("drawing"), vault.Full(drawing), full);
                 var error = await app.CheckInAsync(new CheckInRequest { Files = new List<string> { path, frame, drawing, libraryPath }, Comment = label });
                 Check(error == null, "First check in of the three documents: " + error);
                 var part = await Indexed(vault, path);
@@ -214,6 +270,17 @@ namespace Frc6147.Pdm.CadTests
                 var releases = await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + part.File.Id + "/releases", default);
                 Check(releases.Count == 1 && releases.Single().ShopFiles.Count == 3, "Retry completed the same release: " + app.Message?.Text);
                 var package = releases.First();
+                if (teamTemplates)
+                {
+                    Check(package.Revision == "A", "Released the test part at revision A");
+                    host.Open(vault.Full(drawing));
+                    var drawingDoc = (DrawingDoc)host.OpenDocs()[vault.Full(drawing)];
+                    ((ModelDoc2)drawingDoc).ForceRebuild3(false);
+                    var sheet = (Sheet)drawingDoc.GetCurrentSheet();
+                    var notes = ((object[])sheet.TitleBlock.GetNotes()).OfType<Note>().Select(n => n.GetText());
+                    Check(notes.Contains("Revision: A"), "The SOLIDWORKS title block shows revision A");
+                    sw.CloseDoc(((ModelDoc2)drawingDoc).GetTitle());
+                }
                 foreach (var ext in new[] { ".pdf", ".step", ".stl" })
                 {
                     var export = package.ShopFiles.Single(f => f.Name.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
@@ -226,6 +293,7 @@ namespace Frc6147.Pdm.CadTests
                         var bytes = await res.Content.ReadAsByteArrayAsync();
                         Check(bytes.Length > 0 && BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").Equals(export.Sha256,
                             StringComparison.OrdinalIgnoreCase), "Downloaded and verified " + ext);
+                        if (ext == ".pdf") File.WriteAllBytes(Path.Combine(temp, export.Name), bytes);
                     }
                 }
                 await pane.Revise(partNode, part.File.Id);
@@ -257,7 +325,11 @@ namespace Frc6147.Pdm.CadTests
             {
                 try { app.Dispose(); }
                 catch (System.Runtime.InteropServices.COMException) { }
-                try { sw.ExitApp(); }
+                try
+                {
+                    sw.SetUserPreferenceStringValue(materialPreference, previousMaterials);
+                    sw.ExitApp();
+                }
                 catch (System.Runtime.InteropServices.COMException) { }
             }
         }

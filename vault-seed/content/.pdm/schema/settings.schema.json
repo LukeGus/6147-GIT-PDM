@@ -69,7 +69,8 @@
           },
           "filledBy": { "enum": ["user", "addin"] },
           "requiredAtCheckIn": { "type": "boolean" },
-          "requiredAtRelease": { "type": "boolean" }
+          "requiredAtRelease": { "type": "boolean" },
+          "requiredForReleaseProcess": { "type": "string", "minLength": 1 }
         },
         "if": { "properties": { "type": { "const": "list" } } },
         "then": { "required": ["list"] },

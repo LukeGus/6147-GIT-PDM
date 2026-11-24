@@ -13,7 +13,7 @@ namespace Frc6147.Pdm.Windows
         private static readonly string[] LocationNames =
         {
             "Document Template Folders", "Sheet Format Folders", "Material Database Folders",
-            "Custom Property Folders", "Document Folders"
+            "Custom Property Folders", "Document Folders", "BOM Template Folders"
         };
 
         private static string KeyPath(PdmSettings settings) =>
@@ -25,6 +25,8 @@ namespace Frc6147.Pdm.Windows
         {
             public bool Paused { get; set; }
             public string AppliedVault { get; set; }
+            public string AppliedTemplates { get; set; }
+            public bool SavedBomLocation { get; set; }
             public bool UsesSinglePropertyFolder { get; set; }
             public Dictionary<string, SavedValue> Values { get; set; } = new Dictionary<string, SavedValue>();
         }
@@ -41,11 +43,12 @@ namespace Frc6147.Pdm.Windows
         {
             var statePath = StatePath(settings);
             var state = Read(statePath);
+            var templates = Path.Combine(vault, settings.TemplatesDir);
             if (!force && (state?.Paused == true ||
                 (state?.UsesSinglePropertyFolder == true &&
-                    string.Equals(state.AppliedVault, vault, StringComparison.OrdinalIgnoreCase)))) return;
+                    string.Equals(state.AppliedVault, vault, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(state.AppliedTemplates, templates, StringComparison.OrdinalIgnoreCase)))) return;
             if (vault.Contains(";")) throw new PdmException("Use a vault path without a semicolon.");
-            var templates = Path.Combine(vault, settings.TemplatesDir);
             Directory.CreateDirectory(templates);
             using (var key = Registry.CurrentUser.CreateSubKey(KeyPath(settings)))
             {
@@ -65,6 +68,14 @@ namespace Frc6147.Pdm.Windows
                     }
                     Save(statePath, state);
                 }
+                if (!state.SavedBomLocation)
+                {
+                    const string name = "BOM Template Folders";
+                    if (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string oldBom)
+                        state.Values[name] = new SavedValue { Kind = key.GetValueKind(name), Text = oldBom };
+                    state.SavedBomLocation = true;
+                    Save(statePath, state);
+                }
 
                 var paths = LocationNames.Select(name =>
                 {
@@ -77,6 +88,7 @@ namespace Frc6147.Pdm.Windows
                     key.SetValue(LocationNames[i], paths[i], RegistryValueKind.String);
                 key.SetValue("Use Search Rules", 1, RegistryValueKind.DWord);
                 state.AppliedVault = vault;
+                state.AppliedTemplates = templates;
                 state.UsesSinglePropertyFolder = true;
                 Save(statePath, state);
             }
@@ -91,6 +103,7 @@ namespace Frc6147.Pdm.Windows
             {
                 foreach (var name in LocationNames.Concat(new[] { "Use Search Rules" }))
                 {
+                    if (name == "BOM Template Folders" && !state.SavedBomLocation) continue;
                     if (!state.Values.TryGetValue(name, out var value)) key.DeleteValue(name, false);
                     else key.SetValue(name, value.Text == null ? (object)value.Number : value.Text, value.Kind);
                 }

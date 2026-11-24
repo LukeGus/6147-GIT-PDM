@@ -60,6 +60,7 @@ namespace Frc6147.Pdm.Core.Vault
             public string FilledBy { get; set; } = "user";
             public bool RequiredAtCheckIn { get; set; }
             public bool RequiredAtRelease { get; set; }
+            public string RequiredForReleaseProcess { get; set; }
             public string List { get; set; }
         }
 
@@ -165,10 +166,11 @@ namespace Frc6147.Pdm.Core.Vault
             {
                 if (p.Level == "configuration" && kind != "drawing")
                 {
-                    foreach (var c in configs ?? new List<KeyValuePair<string, IDictionary<string, string>>>())
+                    foreach (var c in ReleaseRequirements.WithFileFallback(fileProps, configs))
                         if ((!c.Value.TryGetValue(p.Name, out var cv) || string.IsNullOrWhiteSpace(cv)) &&
                             (!fileProps.TryGetValue(p.Name, out var fv) || string.IsNullOrWhiteSpace(fv)))
-                            problems.Add(file + ": fill in " + p.Name + " for configuration " + c.Key + ".");
+                            problems.Add(file + ": fill in " + p.Name +
+                                (c.Key.Length == 0 ? "." : " for configuration " + c.Key + "."));
                 }
                 else if (!fileProps.TryGetValue(p.Name, out var v) || string.IsNullOrWhiteSpace(v))
                 {
@@ -182,6 +184,11 @@ namespace Frc6147.Pdm.Core.Vault
                         problems.Add(file + ": fill in " + p.Name + ".");
                 }
             }
+            if (release)
+                problems.AddRange(ReleaseRequirements.Missing(
+                    rules.Properties.Where(p => p.AppliesTo.Contains(kind) && p.RequiredForReleaseProcess != null)
+                        .Select(p => (p.Name, p.RequiredForReleaseProcess, p.Level == "configuration")),
+                    fileProps, configs).Select(issue => file + ": " + issue));
             if (fileProps.TryGetValue("Number", out var num) && !string.IsNullOrWhiteSpace(num))
             {
                 if (!rules.NumberRegex().IsMatch(num) || rules.NumberRegex().Match(num).Length != num.Length)

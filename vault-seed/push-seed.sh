@@ -29,7 +29,7 @@ g() { gitea_git "$ADMIN" "$TOKEN" -C "$work/vault" -c core.safecrlf=false "$@"; 
 
 bash "$here/render.sh" "$work/seed" || pdm_die "Could not render the seed"
 
-# Skip LFS downloads: only text seed files are compared, and CAD files may be large.
+# Compare published LFS pointers without downloading every CAD file.
 GIT_LFS_SKIP_SMUDGE=1 gitea_git "$ADMIN" "$TOKEN" clone -q "$remote" "$work/vault" 2>"$work/clone.err" ||
     pdm_die "Could not clone $remote: $(tr -d '\r' < "$work/clone.err" | head -3)"
 empty=0
@@ -37,6 +37,7 @@ if ! g rev-parse -q --verify HEAD >/dev/null; then
     empty=1
     g checkout -q -b "$VAULT_BRANCH" || pdm_die "Could not start branch $VAULT_BRANCH"
 fi
+g lfs install --local >/dev/null || pdm_die "Could not enable Git LFS in the seed clone"
 
 # Lower case list of tracked paths, because Windows treats Bracket.SLDPRT and bracket.sldprt as the same file.
 declare -A have=()
@@ -49,7 +50,9 @@ while IFS= read -r -d '' f; do
     rel="${f#"$work/seed"/}"
     existing="${have[${rel,,}]:-}"
     if [[ -n "$existing" ]]; then
-        if g cat-file blob "HEAD:$existing" | cmp -s - "$f"; then
+        if g cat-file blob "HEAD:$existing" | cmp -s - "$f" ||
+            { [[ "$(g check-attr filter -- "$existing")" == *": filter: lfs" ]] &&
+              g cat-file blob "HEAD:$existing" | cmp -s - <(g lfs pointer --file="$f" 2>/dev/null); }; then
             same=$((same + 1))
         elif [[ -n "${replace[${rel,,}]:-}" ]]; then
             cp "$f" "$work/vault/$existing"

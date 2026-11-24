@@ -135,6 +135,7 @@ namespace Frc6147.Pdm.Core.Vault
             progress?.Report(new OpProgress("Downloading files"));
             var r = await v.LfsWithProgress(ct, progress, "Downloading", "lfs", "pull").ConfigureAwait(false);
             if (!r.Ok) throw new GitException(new[] { "lfs" }, r);
+            await v.UpdateTemplatesAsync(ct).ConfigureAwait(false);
             var state = ProfileState.Load(v.DataDir);
             state.Folders = folders?.ToList() ?? new List<string>();
             if (state.VaultPath == null) state.VaultPath = v.Root;

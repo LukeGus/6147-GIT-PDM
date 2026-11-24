@@ -173,7 +173,8 @@ public sealed class Clone : IDisposable
     }
 
     // Writes a CAD file with random content and its meta file.
-    public void Cad(string path, string? number, object? props = null, object[]? refs = null, string? material = null)
+    public void Cad(string path, string? number, object? props = null, object[]? refs = null, string? material = null,
+        string revision = "A", object[]? configurations = null)
     {
         Write(path, Random.Shared.GetItems<byte>(Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(), 4096));
         var kind = VaultPaths.KindFromPath(path);
@@ -184,9 +185,10 @@ public sealed class Clone : IDisposable
             ["number"] = number,
             ["kind"] = kind,
             ["swVersion"] = 2026,
-            ["properties"] = props ?? new { Description = Path.GetFileNameWithoutExtension(path) },
-            ["configurations"] = kind == "drawing" ? Array.Empty<object>()
-                : new object[] { new { name = "Default", properties = new { Material = material ?? "6061-T6", Process = "CNC router" } } },
+            ["properties"] = props ?? new { Number = number ?? "", Description = Path.GetFileNameWithoutExtension(path),
+                Designer = _user, Subsystem = "IN", Revision = revision },
+            ["configurations"] = configurations ?? (kind == "drawing" ? Array.Empty<object>()
+                : new object[] { new { name = "Default", properties = new { Material = material ?? "6061-T6", Process = "CNC router" } } }),
             ["references"] = refs ?? Array.Empty<object>(),
         };
         Write(VaultPaths.CadToMeta(path), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = true })));

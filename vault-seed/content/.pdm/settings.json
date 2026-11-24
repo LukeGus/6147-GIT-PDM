@@ -7,7 +7,13 @@
   "subsystems": [
     { "code": "RB", "name": "Robot", "folder": "@SEASON@/Robot/000 Robot" },
     { "code": "DT", "name": "Drivetrain", "folder": "@SEASON@/Robot/DT Drivetrain" },
-    { "code": "IN", "name": "Intake", "folder": "@SEASON@/Robot/IN Intake" }
+    { "code": "IN", "name": "Intake", "folder": "@SEASON@/Robot/IN Intake" },
+    { "code": "SH", "name": "Shooter", "folder": "@SEASON@/Robot/SH Shooter" },
+    { "code": "EL", "name": "Elevator", "folder": "@SEASON@/Robot/EL Elevator" },
+    { "code": "AR", "name": "Arm", "folder": "@SEASON@/Robot/AR Arm" },
+    { "code": "CL", "name": "Climber", "folder": "@SEASON@/Robot/CL Climber" },
+    { "code": "EE", "name": "Electrical", "folder": "@SEASON@/Robot/EE Electrical" },
+    { "code": "FR", "name": "Frame", "folder": "@SEASON@/Robot/FR Frame" }
   ],
   "numbering": {
     "format": "{team}-{yy}-{sub}-{seq4}",
@@ -22,8 +28,8 @@
     { "name": "Designer", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": true, "requiredAtRelease": true },
     { "name": "Subsystem", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": true, "requiredAtRelease": true },
     { "name": "Process", "type": "list", "list": "Process", "level": "configuration", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": true },
-    { "name": "Vendor", "type": "list", "list": "Vendor", "level": "file", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false },
-    { "name": "Vendor PN", "type": "text", "level": "configuration", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false },
+    { "name": "Vendor", "type": "list", "list": "Vendor", "level": "file", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false, "requiredForReleaseProcess": "COTS" },
+    { "name": "Vendor PN", "type": "text", "level": "configuration", "appliesTo": ["part", "assembly"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false, "requiredForReleaseProcess": "COTS" },
     { "name": "Finish", "type": "text", "level": "configuration", "appliesTo": ["part"], "filledBy": "user", "requiredAtCheckIn": false, "requiredAtRelease": false },
     { "name": "Revision", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": false, "requiredAtRelease": true },
     { "name": "State", "type": "text", "level": "file", "appliesTo": ["part", "assembly", "drawing"], "filledBy": "addin", "requiredAtCheckIn": false, "requiredAtRelease": false },

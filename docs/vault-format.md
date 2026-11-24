@@ -24,7 +24,7 @@ Each CAD and export type is stored in LFS, never merged and lockable:
 *.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text lockable
 ```
 
-Types: sldprt, sldasm, slddrw, slddrt, drwdot, prtdot, asmdot, sldmat, sldlfp, step, stp, iges, igs, x_t, x_b, stl, 3mf, dxf, dwg, pdf, png, jpg, glb, zip.
+Types: sldprt, sldasm, slddrw, slddrt, drwdot, prtdot, asmdot, sldmat, sldbomtbt, sldlfp, step, stp, iges, igs, x_t, x_b, stl, 3mf, dxf, dwg, pdf, png, jpg, glb, zip.
 
 - Each letter is written as `[xX]`, so `Bracket.SLDPRT` and `bracket.sldprt` both match. Git patterns are case sensitive on the server, Windows file names are not.
 - `lockable` makes Git LFS keep the file read-only until you hold its lock.
@@ -97,8 +97,10 @@ Each entry:
 | `filledBy` | `user`, `addin` | `addin` means the add-in fills it (Number, Designer, Subsystem, Revision, State) |
 | `requiredAtCheckIn` | true or false | Check in is blocked while it is empty |
 | `requiredAtRelease` | true or false | Release is blocked while it is empty |
+| `requiredForReleaseProcess` | Process name, optional | Release needs this field for each configuration that uses this process |
 
-Starting properties (G10 finishes them): Number, Description, Material, Designer, Subsystem, Process, Vendor, Vendor PN, Finish, Revision, State, Notes.
+The data card has Number, Description, Material, Designer, Subsystem, Process, Vendor, Vendor PN, Finish, Revision, State and Notes.
+Vendor and Vendor PN are required at release when the process is COTS.
 
 ### Revisions
 

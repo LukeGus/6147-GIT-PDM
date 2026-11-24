@@ -1,13 +1,22 @@
 # State
 
-Last updated: 2026-11-23, after G9.
+Last updated: 2026-11-23.
+
+## Templates, properties and subsystems (G10)
+
+- The 2027 subsystems are RB Robot, DT Drivetrain, IN Intake, SH Shooter, EL Elevator, AR Arm, CL Climber, EE Electrical and FR Frame. New EE files go in `2027/Robot/EE Electrical`. The old EE file and number still open from the old folder. The portal shows the new list.
+- Check in needs Number, Description, Designer and Subsystem. Release also needs Material for parts, Process for parts and assemblies, and Revision set by the add-in. For COTS, fill in Vendor and Vendor PN. The portal checks the saved card before it makes a release.
+- Vault check-in `fe39d0b` has six lockable LFS files in `00 Templates`. The approved tag is `release/templates/A`. A clean clone downloaded all six and matched their bytes against the seed. SOLIDWORKS 2026 SP4.1 opened the IPS templates, assigned a team material, showed revision A in the title block, and inserted the six-column BOM into an assembly drawing. The sample PDF showed the linked title block on ANSI A landscape paper.
+- Version 0.9.3 is on the private update feed at `https://10.10.10.11:8443/updates/`. The portal API release is `20261123-233455-8b6a5c357a-dirty` at `http://10.10.10.11/api`. The minimum add-in version is 0.9.2.
+- 58 add-in tests, 73 portal API tests, 20 web unit tests and six browser checks passed. The seed checks verify all six template files byte for byte.
+- The 6147 tab made an IPS part from the approved template and filled its card. The live SOLIDWORKS test checked in its drawing and released the part at A. The drawing title block and the PDF downloaded from the portal both showed A and PETG. The PDF, STEP and STL downloads matched their listed hashes. The test used `pdm-portal-test`. Luke still needs to pick up 0.9.3 in his normal SOLIDWORKS session.
 
 ## Installer and updates (G9)
 
 - CT 104 serves the Windows download page and update feed at `https://10.10.10.11:8443/updates/` over Tailscale. Caddy uses its own CA. The portal home page links to it. Follow the runbook to trust the public certificate.
 - The unsigned student EXE is built with Inno Setup 7.1.1. The unsigned x64 machine registration MSI is built with WiX 7.0.1. The EXE installs per user under `%LOCALAPPDATA%\6147 PDM`. The MSI adds the SOLIDWORKS discovery key once per PC.
 - The dev build was removed from Luke's PC. The 0.9.0 installer was downloaded over HTTPS, its hash matched, and SOLIDWORKS 2026 SP4.1 loaded the add-in. The 0.9.1 update downloaded at SOLIDWORKS startup and applied after closing it normally. The separate real CAD host test also passed.
-- The current download is 0.9.2. It updated automatically from 0.9.1, loaded on the next SOLIDWORKS launch, and kept all four vault file locations and the reference search settings. The web build is `20261123-222130-f9d9ed0a3b-dirty`.
+- Version 0.9.2 updated automatically from 0.9.1, loaded on the next SOLIDWORKS launch, and kept all four vault file locations and the reference search settings. The web build is `20261123-222130-f9d9ed0a3b-dirty`.
 - The portal API release `20261123-230853-f8f2f46308-dirty` enforces minimum 0.9.2. A live test repo push refused missing, old, malformed and unauthorized maintenance declarations, then accepted 0.9.2.
 - 58 add-in checks, 73 portal API checks and 20 web checks passed. The add-in and API suites used dedicated Gitea test repositories.
 - The real SOLIDWORKS test checked in a part, assembly and drawing under the version gate. The portal indexed them and verified released PDF, STEP and STL downloads. The settings writer uses LF line endings so the settings file can be checked in from Windows.
@@ -41,7 +50,7 @@ G8 verified add-in 0.8.0 in SOLIDWORKS. Left for Luke: drag a library part into 
 - `server/hooks/test-locks.sh` (lock test) and `scripts/test-server.sh` (all server checks). Both pass. Results: `docs/notes/lock-test.md`.
 - `scripts/lib.sh` can now write secrets (`pdm_set_secret`, `pdm_ensure_secret`) and run a folder of files in the CT (`pdm_ct_run_dir`). `scripts/gitea-api.sh` has Gitea API, CLI and git helpers.
 - `scripts/lib.sh` has `pdm_quote` for sending arguments over SSH.
-- The vault `frc6147/vault` is seeded (G4): `.gitattributes`, `.gitignore`, `.pdm/settings.json`, `.pdm/schema/`, and the per year folder layout (`Library/Hardware`, `Library/Electronics`, `2027/Field`, `2027/Robot`, `2027/Offseason`) with a one-line README.txt in each folder. No Templates, Prototypes, Archive, COTS or KoP for now (Luke's choice). README.txt lines have no commas. Format: `docs/vault-format.md`.
+- G4 seeded `frc6147/vault` with Git attributes, settings, schemas and the per-year folder layout. G10 added `00 Templates`. Format is in `docs/vault-format.md`.
 - `vault-seed/`: the seed (`content/`), `render.sh` (fills in config values), `push-seed.sh` (adds missing seed files, never overwrites unless you name a file with `--replace`), `migrate-per-year.sh` (moved the vault from the first layout, only README.txt files), `remove-folders.sh` (removes folders that only hold README.txt files), `test-seed.sh` (checks on this PC) and `test-vault.sh` (round trip on the server). Both tests pass. `scripts/test-server.sh` now runs `test-vault.sh` too.
 - `scripts/Install-DotnetSdk.ps1`: installs the pinned .NET SDK per user (no admin) into `%LOCALAPPDATA%\Microsoft\dotnet`. Done on Luke's PC.
 - Portal API (G5) in `portal/api`, running in CT 104. See "Portal API" below and `portal/api/README.md`.
@@ -126,7 +135,7 @@ Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), 
 ## Add-in (G7)
 | Item | Value |
 |---|---|
-| Version | 0.9.2 (`ADDIN_VERSION` in config), COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
+| Version | 0.9.3 (`ADDIN_VERSION` in config), COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
 | On Luke's PC | Portal installer uses `%LOCALAPPDATA%\6147 PDM\app`. The earlier HKLM key made by `Register-Machine.ps1` also works with this installer. Vault at `C:\6147 Vault`. |
 | Second person | pdm.exe profile `second` signed in as `pdm-e2e`, clone at `%USERPROFILE%\6147 Vault Second` |
 | Bundled tools | MinGit 2.56.1 (64-bit) and git-lfs 3.8.1 (windows-amd64), SHA256 in config. The PC's own Git and Git config are never used |
@@ -217,7 +226,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G7 Add-in core: setup, Get latest, Check out, Check in
 - [x] G8 Add-in PDM features (drag to insert still to check by hand)
 - [x] G9 Installer and auto-update
-- [ ] G10 Templates, properties and subsystems
+- [x] G10 Templates, properties and subsystems
 - [ ] G11 Parts library: COTS, hardware, field and KoP
 - [ ] G12 Two-person test and fix what breaks
 - [ ] G13 Guides, roster and the admin runbook
@@ -234,8 +243,6 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - G8 supports ordinary deletion and restoration from the 6147 tab.
 - G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
 - G12: the second person is ready (`bash addin/login-second-user.sh`, profile `second`). Don't rebuild `addin/out` while that clone pushes: its credential helper points there.
-- G10: EE End Efector was added on the Admin page on 2026-11-22 and has part numbers, so it can't be removed until those go.
-- G10: subsystems (RB, DT, IN, EE, folders under `2027/Robot/`), properties and lists in `.pdm/settings.json` are placeholders. Change them in the vault with a normal check in (`push-seed.sh` never overwrites), and in `vault-seed/content` so a rebuild matches. Templates need a folder again: add it to `vault-seed/content` and run `push-seed.sh`.
 
 ## Later
 - [ ] Team access from the internet (Tailscale sharing, Cloudflare Tunnel with Access, or a reverse proxy with TLS)

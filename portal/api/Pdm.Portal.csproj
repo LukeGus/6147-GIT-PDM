@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Pdm.Portal.Tests" />
+    <Compile Include="../../addin/Pdm.Core/Vault/ReleaseRequirements.cs" Link="Workflow/ReleaseRequirements.cs" />
   </ItemGroup>
 
 </Project>

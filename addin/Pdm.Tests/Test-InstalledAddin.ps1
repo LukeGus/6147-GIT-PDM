@@ -71,7 +71,7 @@ if ($CheckVaultLocations) {
     $state = Get-Content -Raw -LiteralPath (Join-Path $install 'solidworks-settings.json') | ConvertFrom-Json
     $templates = Join-Path $state.appliedVault (Get-PdmConfig ADDIN_TEMPLATES_DIR)
     $key = Get-Item -LiteralPath "HKCU:\Software\SolidWorks\SOLIDWORKS $(Get-PdmConfig SW_YEAR)\ExtReferences"
-    foreach ($name in 'Document Template Folders','Sheet Format Folders','Material Database Folders','Custom Property Folders') {
+    foreach ($name in 'Document Template Folders','Sheet Format Folders','Material Database Folders','Custom Property Folders','BOM Template Folders') {
         if (($key.GetValue($name) -split ';')[0] -ne $templates) { throw "SOLIDWORKS did not keep the vault path for $name." }
     }
     if (($key.GetValue('Document Folders') -split ';')[0] -ne $state.appliedVault -or $key.GetValue('Use Search Rules') -ne 1) {

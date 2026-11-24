@@ -51,6 +51,9 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         var rev = Revisions.Next(last, settings.RevFirst, settings.RevSkip);
         if (expectedRevision != null && rev != expectedRevision)
             throw new PortalProblem(409, $"The next revision is {rev}. Make the shop package again with that revision.");
+        var rules = await db.Settings.AsNoTracking().Where(s => s.Repo == file.Repo)
+            .OrderByDescending(s => s.Seq).Select(s => s.Json).FirstOrDefaultAsync(ct);
+        ReleaseCard.Check(rules, version, file.Kind, rev);
         var tag = $"release/{file.Number}/{rev}";
         if (await gitea.TagExists(file.Repo, tag, ct))
             throw new PortalProblem(409, $"The tag {tag} already exists. Ask an admin to look at it.");

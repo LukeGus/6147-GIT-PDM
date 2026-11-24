@@ -52,7 +52,9 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var value = original ?? "";
                     if (!readOnly && config == "" && fills.TryGetValue(field.Name, out var fill)) value = fill;
                     var label = new TextBlock { Text = field.Name + (field.RequiredAtCheckIn ? " (required)" :
-                        field.RequiredAtRelease ? " (required for release)" : ""), Margin = new Thickness(0, 6, 0, 2) };
+                        field.RequiredAtRelease ? " (required for release)" :
+                        field.RequiredForReleaseProcess != null ? " (required to release " + field.RequiredForReleaseProcess + ")" : ""),
+                        Margin = new Thickness(0, 6, 0, 2) };
                     label.SetResourceReference(FrameworkElement.StyleProperty, "TextLabel");
                     fields.Children.Add(label);
                     Control input;

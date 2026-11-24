@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/lib.sh"
 pdm_load_config
-pdm_require TEAM_NUMBER SEASON PART_NUMBER_FORMAT
+pdm_require TEAM_NUMBER SEASON PART_NUMBER_FORMAT ADDIN_TEMPLATES_DIR
 
 out="${1:-}"
 [[ -n "$out" ]] || pdm_die "Usage: render.sh OUT_DIR"
@@ -16,11 +16,13 @@ mkdir -p "$out"
 src="$here/content"
 while IFS= read -r -d '' f; do
     rel="${f#"$src"/}"
-    dest="$out/${rel//@SEASON@/$SEASON}"
+    rendered="${rel//@SEASON@/$SEASON}"
+    [[ "$rel" != "00 Templates/"* ]] || rendered="$ADDIN_TEMPLATES_DIR/${rel#*/}"
+    dest="$out/$rendered"
     mkdir -p "$(dirname "$dest")"
-    # Seed files are all text. Strip CR so the vault gets the same bytes from any PC.
     sed -e 's/\r$//' -e "s/@SEASON@/$SEASON/g" "$f" > "$dest"
 done < <(find "$src" -type f -print0)
+cp "$here/templates"/6147* "$out/$ADDIN_TEMPLATES_DIR/"
 
 # sed keeps the hand-made layout of settings.json; jq checks the result.
 s="$out/.pdm/settings.json"
@@ -30,4 +32,4 @@ sed -i -E -e "s|^(  \"team\": )[0-9]+,|\1$TEAM_NUMBER,|" -e "s|^(  \"season\": )
 jq -e --argjson team "$TEAM_NUMBER" --argjson season "$SEASON" --arg fmt "$PART_NUMBER_FORMAT" \
     '.team == $team and .season == $season and .numbering.format == $fmt' "$s" >/dev/null ||
     pdm_die "Could not fill team, season and number format into settings.json"
-if grep -rlq '@SEASON@' "$out"; then pdm_die "A @SEASON@ token was left in $out"; fi
+if grep -rlq --include='*.json' --include='*.txt' '@SEASON@' "$out"; then pdm_die "A @SEASON@ token was left in $out"; fi

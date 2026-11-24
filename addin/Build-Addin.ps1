@@ -61,6 +61,7 @@ $settings = [ordered]@{
     updateCaSha256         = $UpdateCaSha256
     installDir             = Get-PdmConfig ADDIN_INSTALL_DIR
     templatesDir           = Get-PdmConfig ADDIN_TEMPLATES_DIR
+    templatesRelease       = Get-PdmConfig ADDIN_TEMPLATES_RELEASE
     solidWorksYear         = [int](Get-PdmConfig SW_YEAR)
     org                    = Get-PdmConfig GITEA_ORG
     repo                   = Get-PdmConfig VAULT_REPO

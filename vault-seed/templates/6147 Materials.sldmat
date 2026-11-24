@@ -1,0 +1,166 @@
+<mstns:materials xmlns:mstns="http://www.solidworks.com/sldmaterials" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.solidworks.com/sldmaterials&#xA;E:\Temp\sldmaterials.xsd" xmlns:sldcolorswatch="http://www.solidworks.com/sldcolorswatch" version="2008.03">
+  <classification name="6147 Team Materials">
+    <material name="6061-T6" matid="164" envdata="1" appdata="Material Financial Impact data is based on bulk raw material price computed from 1. MetalPrices.com (2012). Accessed May 15th, 2012, from http://www.metalprices.com/" propertysource="SOLIDWORKS 2026: 6061-T6 (SS)">
+      <shaders>
+        <pwshader name="polished aluminum" />
+        <!-- OK -->
+        <cgshader name="Aluminum6061Alloy" />
+        <swtexture path="images\textures\metal\cast\cast_fine.jpg" />
+        <pwshader2 path="\metal\aluminum\satin finish aluminum.p2m" name="satin finish aluminum" isNewShader="1" />
+        <cgshader2 name="defaultplastic" />
+      </shaders>
+      <swatchcolor RGB="DDDDE3">
+        <sldcolorswatch:Optical Ambient="1.000000" Transparency="0.000000" Diffuse="1.000000" Specularity="1.000000" Shininess="0.310000" Emission="0.000000" />
+      </swatchcolor>
+      <xhatch name="ANSI38 (Aluminum)" angle="0.0" scale="1.0" />
+      <physicalproperties>
+        <EX displayname="Elastic modulus" value="69000000666.137253" />
+        <NUXY displayname="Poisson's ratio" value="0.330000" />
+        <GXY displayname="Shear modulus" value="26000000131.099415" />
+        <ALPX displayname="Thermal expansion coefficient" value="0.000024" />
+        <DENS displayname="Mass density" value="2700.000000" />
+        <KX displayname="Thermal conductivity" value="166.900000" />
+        <C displayname="Specific heat" value="895.999989" />
+        <SIGXT displayname="Tensile strength" value="310000002.093474" />
+        <SIGYLD displayname="Yield strength" value="275000000.856262" />
+        <RK displayname="Hardening factor (0.0-1.0; 0.0=isotropic; 1.0=kinematic)" value="0.850000" />
+        <materialmodel name="Material Model Name" type="4" />
+        <materialcurve id="1000" name="Stress Strain curve" type="100">
+          <data points="0.004 2.75e+008" />
+          <data points="0.01 2.7579029e+008" />
+          <data points="0.015 2.7716924e+008" />
+          <data points="0.02 2.8268505e+008" />
+          <data points="0.03 2.9647456e+008" />
+          <data points="0.04 3.1026408e+008" />
+          <data points="0.06 3.2405359e+008" />
+          <data points="0.08 3.4473786e+008" />
+          <data points="0.09 3.5576948e+008" />
+        </materialcurve>
+      </physicalproperties>
+      <custom>
+        <prop name="Financial Impact" description="" value="2.228" units="USD/kg" />
+      </custom>
+    </material>
+    <material name="7075-T6" matid="178" envdata="1" appdata="Material Financial Impact data is based on bulk raw material price computed from 1. MetalPrices.com (2012). Accessed May 15th, 2012, from http://www.metalprices.com/" propertysource="SOLIDWORKS 2026: 7075-T6, Plate (SS)">
+      <shaders>
+        <pwshader name="polished aluminum" />
+        <!-- OK -->
+        <cgshader name="Aluminum7079Alloy" />
+        <swtexture path="images\textures\metal\cast\cast_fine.jpg" />
+        <pwshader2 path="\metal\aluminum\satin finish aluminum.p2m" name="satin finish aluminum" isNewShader="1" />
+        <cgshader2 name="defaultplastic" />
+      </shaders>
+      <swatchcolor RGB="E3E3E9">
+        <sldcolorswatch:Optical Ambient="1.000000" Transparency="0.000000" Diffuse="1.000000" Specularity="1.000000" Shininess="0.310000" Emission="0.000000" />
+      </swatchcolor>
+      <xhatch name="ANSI38 (Aluminum)" angle="0.0" scale="1.0" />
+      <physicalproperties>
+        <EX displayname="Elastic modulus" value="71999999196.239456" />
+        <NUXY displayname="Poisson's ratio" value="0.330000" />
+        <GXY displayname="Shear modulus" value="26899999690.130077" />
+        <ALPX displayname="Thermal expansion coefficient" value="0.000024" />
+        <DENS displayname="Mass density" value="2810.000061" />
+        <KX displayname="Thermal conductivity" value="129.999999" />
+        <C displayname="Specific heat" value="959.999994" />
+        <SIGXT displayname="Tensile strength" value="570000003.404469" />
+        <SIGYLD displayname="Yield strength" value="505000003.076720" />
+        <RK displayname="Hardening factor (0.0-1.0; 0.0=isotropic; 1.0=kinematic)" value="0.850000" />
+        <materialmodel name="Material Model Name" type="4" />
+        <materialcurve id="1000" name="Stress Strain curve" type="100">
+          <data points="0.0072 5.042773e+008" />
+          <data points="0.0161 5.68128e+008" />
+          <data points="0.03 5.8881227e+008" />
+          <data points="0.04 5.9984388e+008" />
+          <data points="0.05 6.1570183e+008" />
+          <data points="0.06 6.2742291e+008" />
+          <data points="0.07 6.419019e+008" />
+          <data points="0.08 6.5500194e+008" />
+          <data points="0.09 6.5844932e+008" />
+        </materialcurve>
+      </physicalproperties>
+      <custom>
+        <prop name="Financial Impact" description="" value="2.304" units="USD/kg" />
+      </custom>
+    </material>
+    <material name="Polycarbonate" matid="39" envdata="1" failurecriteria="4" appdata="Material Financial Impact data is based on bulk raw material price computed from 1. Plastics News (2012). Accessed May 15th, 2012, from http://www.plasticsnews.com/resin-pricing/etps.html" propertysource="SOLIDWORKS 2026: PC High Viscosity">
+      <shaders>
+        <pwshader2 name="polycarbonate.p2m" isNewShader="1" path="\plastic\clear plastic\polycarbonate.p2m" />
+        <cgshader2 name="polycarbonateplastic" ignorescolor="false" />
+        <pwshader name="clear isonomer resin" />
+        <cgshader name="PlasticPolycarbonate" ignorescolor="false" />
+        <swtexture path="images\textures\plastic\polished\pplastic2.jpg" />
+      </shaders>
+      <swatchcolor RGB="b2b2b2">
+        <sldcolorswatch:Optical Ambient="1.000000" Transparency="0.1250000" Diffuse="1.000000" Specularity="1.000000" Shininess="0.200000" Emission="0.300000" />
+      </swatchcolor>
+      <xhatch name="ISO (plastic)" angle="0.0" scale="1.0" />
+      <physicalproperties>
+        <EX displayname="Elastic Modulus" value="0.232E+10" />
+        <NUXY displayname="Poisson's Ratio" value="0.3912" />
+        <GXY displayname="Shear Modulus" value="0.8291E+09" />
+        <DENS displayname="Density" value="0.119E+04" />
+        <KX displayname="Thermal Conductivity" value="0.189" />
+        <C displayname="Specific Heat" value="0.1535E+04" />
+        <SIGXT displayname="Tensile Strength" value="0.627E+08" />
+      </physicalproperties>
+      <custom>
+        <prop name="Financial Impact" description="" value="4.56359267179612" units="USD/kg" />
+      </custom>
+    </material>
+    <material name="HDPE" matid="40" envdata="1" failurecriteria="4" appdata="Material Financial Impact data is based on bulk raw material price computed from 1. Plastics News (2012). Accessed May 15th, 2012, from http://www.plasticsnews.com/resin-pricing/commodity-tps.html" propertysource="SOLIDWORKS 2026: PE High Density">
+      <shaders>
+        <pwshader2 name="light grey high gloss plastic" isNewShader="1" path="\plastic\high gloss\light grey high gloss plastic.p2m" />
+        <cgshader2 name="lightgreylowglossplastic" ignorescolor="false" />
+        <pwshader name="ionomer resin" />
+        <cgshader name="PlasticShiny" ignorescolor="false" />
+        <swtexture path="images\textures\plastic\polished\pplastic2.jpg" />
+      </shaders>
+      <swatchcolor RGB="b2b2b2">
+        <sldcolorswatch:Optical Ambient="1.000000" Transparency="0.000000" Diffuse="1.000000" Specularity="1.000000" Shininess="0.200000" Emission="0.300000" />
+      </swatchcolor>
+      <xhatch name="ISO (plastic)" angle="0.0" scale="1.0" />
+      <physicalproperties>
+        <EX displayname="Elastic Modulus" value="0.107E+10" />
+        <NUXY displayname="Poisson's Ratio" value="0.4101" />
+        <GXY displayname="Shear Modulus" value="0.3772E+09" />
+        <DENS displayname="Density" value="0.952E+03" />
+        <KX displayname="Thermal Conductivity" value="0.461" />
+        <C displayname="Specific Heat" value="0.1796E+04" />
+        <SIGXT displayname="Tensile Strength" value="0.221E+08" />
+      </physicalproperties>
+      <custom>
+        <prop name="Financial Impact" description="" value="2.205" units="USD/kg" />
+      </custom>
+    </material>
+    <material name="Nylon" matid="220" envdata="1" appdata="Material Financial Impact data is based on bulk raw material price computed from 1. Plastics News (2012). Accessed May 15th, 2012, from http://www.plasticsnews.com/resin-pricing/etps.html" propertysource="SOLIDWORKS 2026: Nylon 101">
+      <physicalproperties>
+        <EX displayname="Elastic modulus" value="1000000000.000000" />
+        <NUXY displayname="Poisson's ratio" value="0.300000" />
+        <ALPX displayname="Thermal expansion coefficient" value="0.000001" />
+        <DENS displayname="Mass density" value="1150.000000" />
+        <KX displayname="Thermal conductivity" value="0.530000" />
+        <C displayname="Specific heat" value="1500.000000" />
+        <SIGXT displayname="Tensile strength" value="79289709.000000" />
+        <SIGYLD displayname="Yield strength" value="60000000.000000" />
+      </physicalproperties>
+      <shaders>
+        <pwshader2 path="\plastic\high gloss\default plastic.p2m" name="default plastic" isNewShader="1" />
+        <cgshader2 name="defaultplastic" />
+      </shaders>
+      <xhatch name="ISO (plastic)" angle="0.0" scale="1.0" />
+      <custom>
+        <prop name="Financial Impact" description="" value="4.6305" units="USD/kg" />
+      </custom>
+    </material>
+    <material name="PLA" matid="9001" envdata="0" description="Typical filament density for mass estimates." propertysource="Prusament filament technical data sheet">
+      <physicalproperties>
+        <DENS displayname="Mass density" value="1240" />
+      </physicalproperties>
+    </material>
+    <material name="PETG" matid="9002" envdata="0" description="Typical filament density for mass estimates." propertysource="Prusament filament technical data sheet">
+      <physicalproperties>
+        <DENS displayname="Mass density" value="1270" />
+      </physicalproperties>
+    </material>
+  </classification>
+</mstns:materials>

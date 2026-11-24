@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Plate)
+param([Parameter(Mandatory)][string]$Plate, [string]$Stage)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repoRoot 'scripts/Lib.psm1') -Force
@@ -8,7 +8,9 @@ $sw = Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)
 $testRepo = Get-PdmConfig PORTAL_TEST_REPO
 $liveRepo = Get-PdmConfig VAULT_REPO
 if ($testRepo -eq $liveRepo) { throw 'Choose a separate test repository.' }
-$app = Join-Path (Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)) 'app'
+$app = if ($Stage) { (Resolve-Path -LiteralPath $Stage).Path } else {
+    Join-Path (Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)) 'app'
+}
 $work = Join-Path $env:TEMP ('6147-vault-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $work | Out-Null
 $settings = Get-Content -LiteralPath (Join-Path $app 'pdm.settings.json') -Raw | ConvertFrom-Json
