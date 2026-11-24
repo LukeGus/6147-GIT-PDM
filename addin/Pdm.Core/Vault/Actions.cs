@@ -30,6 +30,8 @@ namespace Frc6147.Pdm.Core.Vault
         public bool KeepCheckedOut { get; set; }
         public bool Release { get; set; }
         public string MovedFrom { get; set; }
+        public string MovedTo { get; set; }
+        public Func<string, Task> LocalVersionSaved { get; set; }
     }
 
     public static class TimeWords
@@ -299,7 +301,7 @@ namespace Frc6147.Pdm.Core.Vault
             if (res.Problems.Count > 0) return res;
             if (Host is IDataCardHost editor)
             {
-                foreach (var path in infos.Keys.Where(p => st.Get(p).New).ToList())
+                foreach (var path in infos.Keys.Where(p => st.Get(p).New && !p.Equals(req.MovedTo, StringComparison.OrdinalIgnoreCase)).ToList())
                 {
                     if (!editor.EditCard(Full(path), path, rules, infos[path], Auth.Current?.DisplayName))
                     {
@@ -373,7 +375,8 @@ namespace Frc6147.Pdm.Core.Vault
             }
             var staged = await Git.RunAsync(Root, new[] { "diff", "--cached", "--quiet", "--" }.Concat(commitPaths), ct).ConfigureAwait(false);
             var queue = OfflineQueue.Load(Root);
-            var entry = new OfflineQueue.Entry { Comment = comment, Files = set, Keep = req.KeepCheckedOut, At = DateTimeOffset.UtcNow };
+            var entry = new OfflineQueue.Entry { Comment = comment, Files = new List<string>(set), Keep = req.KeepCheckedOut, At = DateTimeOffset.UtcNow };
+            if (req.MovedFrom != null) entry.Files.Add(req.MovedFrom);
             if (req.Release) entry.PushOptions.Add("pdm-release");
             foreach (var state in set.Select(st.Get).Where(f => f?.PortalState == "Revising" && !string.IsNullOrEmpty(f.Number)))
                 entry.PushOptions.Add("pdm-revise=" + state.Number);
@@ -386,6 +389,13 @@ namespace Frc6147.Pdm.Core.Vault
             else res.Notes.Add("Nothing changed in these files, so no new version was made.");
             queue.Entries.Add(entry);
             queue.Save(Root);
+            if (req.LocalVersionSaved != null)
+            {
+                var sha = entry.Commit;
+                if (string.IsNullOrEmpty(sha))
+                    sha = (await GCheck(ct, "log", "-1", "--format=%H", "HEAD", "--", req.Files[0]).ConfigureAwait(false)).Out.Trim();
+                await req.LocalVersionSaved(sha).ConfigureAwait(false);
+            }
             // Previews are filed under the content id Git committed (the LFS oid), read from Git, not from the file SOLIDWORKS holds open.
             foreach (var kv in previews)
             {

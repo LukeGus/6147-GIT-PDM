@@ -11,7 +11,7 @@ using SolidWorks.Interop.swconst;
 namespace Frc6147.Pdm.AddIn
 {
     // ICadHost with SOLIDWORKS. Pdm.Core calls in from background threads; every SOLIDWORKS call runs on its own thread.
-    internal sealed class SwHost : ICadHost, IDataCardHost
+    internal sealed class SwHost : ICadHost, IDataCardHost, ICadDependencyReader
     {
         private readonly SldWorks _app;
         private readonly Dispatcher _ui;
@@ -79,7 +79,7 @@ namespace Frc6147.Pdm.AddIn
                 if (!open.TryGetValue(p, out var doc) || !File.Exists(p)) continue;
                 var ro = new FileInfo(p).IsReadOnly;
                 var r = doc.ReloadOrReplace(ro, p, true);
-                Log.Info("Reloaded " + Path.GetFileName(p) + ": " + (swComponentReloadError_e)r);
+                Log.Info("Reloaded " + Path.GetFileName(p) + ": " + (swComponentReloadError_e)r + (doc.GetSaveFlag() ? ", marked changed" : ""));
             }
             _released.Clear();
         });
@@ -166,9 +166,11 @@ namespace Frc6147.Pdm.AddIn
                         var file = Output(name + ".dxf");
                         var sheetMetal = (part.GetBodies2((int)swBodyType_e.swSolidBody, true) as object[])?.OfType<Body2>().Any(b => b.IsSheetMetal()) == true;
                         var selection = (SelectionMgr)doc.SelectionManager;
-                        if (!sheetMetal && (selection.GetSelectedObjectCount2(-1) != 1 ||
-                            !(selection.GetSelectedObject6(1, -1) is Face2 face) || !((Surface)face.GetSurface()).IsPlane()))
-                            throw new PdmException("In " + config.Name + ", select one flat face for the DXF, then release again.");
+                        bool HasFace() => (_app.ActiveDoc as ModelDoc2)?.GetPathName() == fullPath &&
+                            selection.GetSelectedObjectCount2(-1) == 1 && selection.GetSelectedObject6(1, -1) is Face2 face &&
+                            ((Surface)face.GetSurface()).IsPlane();
+                        if (!sheetMetal && !HasFace() && !Ui.Ask.SelectFace(config.Name, HasFace))
+                            throw new PdmException("Release canceled at the DXF face selection.");
                         var mode = sheetMetal ? swExportToDWG_e.swExportToDWG_ExportSheetMetal : swExportToDWG_e.swExportToDWG_ExportSelectedFacesOrLoops;
                         if (!part.ExportToDWG2(file, fullPath, (int)mode, true, null, false, false, sheetMetal ? 1 : 0, null) ||
                             !File.Exists(file) || new FileInfo(file).Length == 0) throw new PdmException("Could not export the DXF for " + config.Name + ".");
@@ -186,21 +188,36 @@ namespace Frc6147.Pdm.AddIn
             }
         });
 
+        public void ExportSavedDrawing(string snapshot, string drawingPath, string vaultRoot, string modelPath, string output, string name)
+        {
+            var root = snapshot.Substring(0, snapshot.Length - drawingPath.Length).TrimEnd('\\');
+            var model = VaultPaths.ToFull(root, modelPath);
+            if (!File.Exists(model)) throw new PdmException("The saved drawing does not reference the model being released.");
+            new FileInfo(model).IsReadOnly = false;
+            File.Copy(VaultPaths.ToFull(vaultRoot, modelPath), model, true);
+            new FileInfo(model).IsReadOnly = true;
+            var viewer = OpenHistorical(snapshot, drawingPath, vaultRoot);
+            try { new SwHost(viewer, _ui).ExportShop(snapshot, output, name, null); }
+            finally { viewer.ExitApp(); }
+        }
+
         public SldWorks OpenHistorical(string snapshot, string vaultPath, string vaultRoot)
         {
             var root = snapshot.Substring(0, snapshot.Length - vaultPath.Length).TrimEnd('\\');
             var viewer = SwSession.Start(System.Diagnostics.Process.GetProcessById(_app.GetProcessID()).MainModule.FileName);
             try
             {
-                foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                var copies = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(VaultPaths.IsCad).ToList();
+                var paths = copies.Select(f => VaultPaths.ToVault(root, f)).ToList();
+                foreach (var file in copies)
                 {
-                    if (VaultPaths.Kind(file) == "part") continue;
                     if (!(viewer.GetDocumentDependencies2(file, false, false, false) is object[] deps)) continue;
                     for (var i = 1; i < deps.Length; i += 2)
                     {
                         var oldPath = (string)deps[i];
+                        if (!VaultPaths.IsCad(oldPath)) continue;
                         if (VaultPaths.IsInside(root, oldPath)) continue;
-                        var relative = VaultPaths.ToVault(vaultRoot, oldPath);
+                        var relative = Vault.HistoricalReference(oldPath, vaultRoot, paths);
                         if (relative == null || !File.Exists(VaultPaths.ToFull(root, relative)))
                             throw new PdmException("History could not find the saved reference for " + Path.GetFileName(oldPath) + ".");
                         var copy = new FileInfo(file);
@@ -256,17 +273,29 @@ namespace Frc6147.Pdm.AddIn
                 throw new PdmException("Could not update the reference in " + Path.GetFileName(parent) + ".");
         }
 
+        public IList<string> StoredReferences(string fullPath) => On(() =>
+        {
+            var deps = _app.GetDocumentDependencies2(fullPath, false, false, false) as object[] ?? new object[0];
+            return (IList<string>)deps.Where((s, i) => i % 2 == 1).OfType<string>().ToList();
+        });
+
         public List<string> DirectDependencies(string path)
         {
             var deps = _app.GetDocumentDependencies2(path, false, true, false) as object[] ?? new object[0];
             return deps.Where((s, i) => i % 2 == 1).OfType<string>().Where(Path.IsPathRooted).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        public void InsertComponent(string fullPath)
+        public AssemblyDoc InsertTarget()
         {
             if (!(_app.ActiveDoc is AssemblyDoc assembly)) throw new PdmException("Open an assembly first.");
             var active = (ModelDoc2)assembly;
             if (active.IsOpenedReadOnly()) throw new PdmException("Check out the assembly first.");
+            return assembly;
+        }
+
+        public void InsertComponent(string fullPath)
+        {
+            var assembly = InsertTarget();
             if (Get(fullPath, true) == null) throw new PdmException("Could not load the library file.");
             if (assembly.AddComponent5(fullPath, (int)swAddComponentConfigOptions_e.swAddComponentConfigOptions_CurrentSelectedConfig,
                 "", false, "", 0, 0, 0) == null) throw new PdmException("Could not insert the library file.");
@@ -422,13 +451,23 @@ namespace Frc6147.Pdm.AddIn
             if (doc == null) return null;
             // A file the add-in opened hidden has no view to take a picture of. Show it for a moment, isometric and zoomed to fit.
             // A file the student has open keeps their own view.
+            var previous = (_app.ActiveDoc as ModelDoc2)?.GetPathName();
             var hidden = !doc.Visible;
+            var wasChanged = doc.GetSaveFlag();
+            int activation = 0;
+            if (hidden) doc.Visible = true;
+            var active = _app.ActivateDoc3(doc.GetTitle(), false, (int)swRebuildOnActivation_e.swDontRebuildActiveDoc, ref activation) as ModelDoc2;
+            if (active == null || !string.Equals(active.GetPathName(), fullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (hidden) doc.Visible = false;
+                return null;
+            }
             if (hidden)
             {
-                doc.Visible = true;
                 if (VaultPaths.Kind(fullPath) != "drawing") doc.ShowNamedView2("*Isometric", (int)swStandardViews_e.swIsometricView);
                 doc.ViewZoomtofit2();
             }
+            doc.GraphicsRedraw2();
             var result = new Previews();
             try
             {
@@ -445,8 +484,13 @@ namespace Frc6147.Pdm.AddIn
             }
             finally
             {
+                if (!string.IsNullOrEmpty(previous) && !string.Equals(previous, fullPath, StringComparison.OrdinalIgnoreCase) &&
+                    OpenDocs().TryGetValue(previous, out var prior))
+                    _app.ActivateDoc3(prior.GetTitle(), false, (int)swRebuildOnActivation_e.swDontRebuildActiveDoc, ref activation);
                 if (hidden) doc.Visible = false;
             }
+            // Showing a drawing can update its views. Save that now so it goes into this check in.
+            if (!wasChanged && doc.GetSaveFlag()) Save(doc);
             Log.Info("Previews for " + doc.GetTitle() + ": " + (result.Png != null ? "png " : "") + (result.Glb != null ? "glb" : ""));
             return result.Png == null && result.Glb == null ? null : result;
         });

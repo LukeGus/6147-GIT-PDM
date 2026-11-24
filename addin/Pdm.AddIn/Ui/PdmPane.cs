@@ -144,9 +144,9 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private void BuildToolbar()
         {
-            ToolButton("file-plus", "New file", "Make a part, assembly, or drawing", () => _ = NewFile());
+            ToolButton("file-plus", "New file", "Make a part, assembly, or drawing", () => _ = RunPaneAction(NewFile));
             ToolButton("folder-open", "Library", "Insert a library component", () => _ = Library("Library"));
-            ToolButton("clock", "History", "Versions and deleted files", () => _ = History(SelectedNode));
+            ToolButton("clock", "History", "Versions and deleted files", () => _ = RunPaneAction(() => History(SelectedNode)));
             _getLatest = ToolButton("download", "Get latest", "Get the newest version of every file from the server", () => _ = _app.GetLatestAsync());
             _checkOut = ToolButton("pencil", "Check out", "Check out the selected file so you can change it", CheckOutSelected);
             _checkInBtn = ToolButton("upload", "Check in", "Send your changes to the server", OpenCheckIn);
@@ -156,7 +156,16 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private int _libraryRequest;
 
-        private async System.Threading.Tasks.Task Library(string folder)
+        private async System.Threading.Tasks.Task RunPaneAction(Func<System.Threading.Tasks.Task> action)
+        {
+            if (_app.Busy || !View.IsEnabled) return;
+            View.IsEnabled = false;
+            try { await action(); }
+            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
+            finally { View.IsEnabled = true; }
+        }
+
+        internal async System.Threading.Tasks.Task Library(string folder)
         {
             var vault = _app.Vault;
             if (_app.Busy || vault == null) return;
@@ -212,8 +221,13 @@ namespace Frc6147.Pdm.AddIn.Ui
                         if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                         start = null;
-                        if (await Ready() && Mouse.LeftButton == MouseButtonState.Pressed)
-                            DragDrop.DoDragDrop(button, new DataObject(DataFormats.FileDrop, new[] { full }), DragDropEffects.Copy);
+                        try
+                        {
+                            _app.Host.InsertTarget();
+                            if (await Ready() && Mouse.LeftButton == MouseButtonState.Pressed)
+                                DragDrop.DoDragDrop(button, new DataObject(DataFormats.FileDrop, new[] { full }), DragDropEffects.Copy);
+                        }
+                        catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
                     };
                     rows.Children.Add(button);
                     var detail = await vault.Portal.FileByPathAsync(path, System.Threading.CancellationToken.None);
@@ -548,12 +562,12 @@ namespace Frc6147.Pdm.AddIn.Ui
             Item("folder-open", n.IsFolder ? "Open folder" : "Show in folder", true, () => _app.OpenFolder(n.Path));
             if (!n.IsFolder && _app.Vault != null && PortalId(n) is long id && id > 0)
             {
-                Item("clock", "History", true, () => _ = History(n));
-                Item("pencil", "Rename or move", s.Tracked && s.PortalState != "Released", () => _ = MoveDesign(n, id));
-                if (VaultPaths.Kind(n.Path) == "assembly") Item("file-plus", "Copy design", true, () => _ = CopyDesign(n));
-                Item("badge-check", "Release", true, () => _ = Release(n, id));
-                Item("rotate-ccw", "Revise", s.PortalState == "Released", () => _ = Revise(n, id));
-                Item("trash-2", "Delete file", s.Tracked && !s.Modified && s.PortalState != "Released", () => _ = Delete(n, id));
+                Item("clock", "History", true, () => _ = RunPaneAction(() => History(n)));
+                Item("pencil", "Rename or move", s.Tracked && s.PortalState != "Released", () => _ = RunPaneAction(() => MoveDesign(n, id)));
+                if (VaultPaths.Kind(n.Path) == "assembly") Item("file-plus", "Copy design", true, () => _ = RunPaneAction(() => CopyDesign(n)));
+                Item("badge-check", "Release", true, () => _ = RunPaneAction(() => Release(n, id)));
+                Item("rotate-ccw", "Revise", s.PortalState == "Released", () => _ = RunPaneAction(() => Revise(n, id)));
+                Item("trash-2", "Delete file", s.Tracked && !s.Modified && s.PortalState != "Released", () => _ = RunPaneAction(() => Delete(n, id)));
                 Item("file", "Where used", true, () => _ = ShowReferences(n, id, false));
                 if (VaultPaths.Kind(n.Path) == "assembly")
                     Item("file", "Bill of materials", true, () => _ = ShowReferences(n, id, true));
@@ -562,7 +576,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             return m;
         }
 
-        private async System.Threading.Tasks.Task ShowReferences(Node node, long id, bool bom)
+        internal async System.Threading.Tasks.Task ShowReferences(Node node, long id, bool bom)
         {
             _libraryRequest++;
             var panel = Find<DockPanel>("ReferencesPanel");
@@ -612,20 +626,26 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private static long? PortalId(Node n) => n.Status?.PortalId;
 
-        private async System.Threading.Tasks.Task Delete(Node node, long id)
+        internal async System.Threading.Tasks.Task Delete(Node node, long id)
         {
             try
             {
                 var vault = _app.Vault;
                 var full = vault.CheckedCadPath(node.Path);
-                if (_app.Host.OpenDocs().ContainsKey(full)) throw new PdmException("Close the file before deleting it.");
                 var parents = await vault.Portal.ReferencesAsync(id, false, default);
                 if (parents == null) throw new PdmException("Could not check which files use this file.");
-                var warning = parents.Count == 0 ? "You can restore it from History." :
-                    "These files use it and will lose their reference:\n" + string.Join("\n", parents.Select(p => p.Path).Distinct());
+                var openParents = _app.Host.OpenParents(full).OrderByDescending(p => _app.Host.Dependencies(p).Count).ToList();
+                var close = openParents.Concat(new[] { full }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var unsaved = _app.Host.UnsavedAmong(close);
+                if (unsaved.Count > 0) throw new PdmException("Save and check in your open changes before deleting this file: " + string.Join(", ", unsaved));
+                var uses = parents.Select(p => p.Path).Concat(openParents.Select(p => vault.ToVault(p) ?? p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var warning = uses.Count == 0 ? "You can restore it from History." :
+                    "These files use it and will lose their reference:\n" + string.Join("\n", uses);
+                if (openParents.Count > 0) warning += "\nOpen parents will close.";
                 if (!Ask.Show("Delete " + VaultPaths.FileName(node.Path) + "?", warning, "Delete file", "Cancel", true)) return;
                 var lockResult = await vault.CheckOutAsync(new[] { node.Path }, null, default);
                 if (!lockResult.Ok) throw new PdmException(string.Join("\n", lockResult.Problems.Concat(lockResult.OutOfDate)));
+                foreach (var doc in close) _app.Host.CloseClean(doc);
                 var result = await vault.DeleteAsync(node.Path, "Delete " + VaultPaths.FileName(node.Path), default);
                 if (!result.Ok) throw new PdmException(string.Join("\n", result.Problems));
                 _app.SoonRefresh(true);
@@ -633,7 +653,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
         }
 
-        private async System.Threading.Tasks.Task History(Node node)
+        internal async System.Threading.Tasks.Task History(Node node)
         {
             if (_app.Busy || _app.Vault == null) return;
             try
@@ -675,7 +695,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var target = vault.CheckedCadPath(current);
                 var copy = await vault.SnapshotAsync(commit, path, default);
                 if (open) { _app.Host.OpenHistorical(copy, path, vault.Root); return; }
-                if (_app.Host.OpenDocs().ContainsKey(target)) throw new PdmException("Close the current file first.");
+                if (_app.Host.UnsavedAmong(new[] { target }).Count > 0) throw new PdmException("Check in your open changes first.");
                 if (deleted && System.IO.File.Exists(target)) throw new PdmException("A file already uses this name.");
                 if (!deleted)
                 {
@@ -685,8 +705,13 @@ namespace Frc6147.Pdm.AddIn.Ui
                         throw new PdmException("Check in the changes to this file first.");
                 }
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target));
-                System.IO.File.Copy(copy, target, !deleted);
-                new System.IO.FileInfo(target).IsReadOnly = false;
+                _app.Host.BeforeFilesChange(new[] { target });
+                try
+                {
+                    System.IO.File.Copy(copy, target, !deleted);
+                    new System.IO.FileInfo(target).IsReadOnly = false;
+                }
+                finally { _app.Host.AfterFilesChange(new[] { target }); }
                 await _app.CheckInAsync(new CheckInRequest { Files = new List<string> { current },
                     Comment = (deleted ? "Restore " : "Roll back ") + VaultPaths.FileName(current) + " from " + commit.Substring(0, 8) });
             }

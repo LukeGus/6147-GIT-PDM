@@ -258,6 +258,14 @@ namespace Frc6147.Pdm.Tests
         }
 
         [Fact]
+        public void HistoryResolvesTheOtherVaultRootWithoutMixingPartsWithTheSameName()
+        {
+            var paths = new[] { "Library/Plate.SLDPRT", "Robot/Plate.SLDPRT" };
+            Assert.Equal(paths[1], Vault.HistoricalReference(@"D:\Student\6147 Vault\Robot\Plate.SLDPRT", @"C:\6147 Vault", paths));
+            Assert.Throws<PdmException>(() => Vault.HistoricalReference(@"D:\Lost\Plate.SLDPRT", @"C:\6147 Vault", paths));
+        }
+
+        [Fact]
         public void MoveNamesTheParentLockOwner()
         {
             var status = new FileStatus { Path = "Frame.SLDASM", Lock = new LockInfo { Owner = "Sam" } };

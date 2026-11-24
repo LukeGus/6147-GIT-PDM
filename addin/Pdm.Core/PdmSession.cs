@@ -20,12 +20,13 @@ namespace Frc6147.Pdm.Core
         public HttpClient LongHttp { get; }
         public string ClientName { get; }
 
-        public PdmSession(PdmSettings settings, string profile, string clientKind, ITokenStore store = null)
+        public PdmSession(PdmSettings settings, string profile, string clientKind, ITokenStore store = null, HttpMessageHandler handler = null)
         {
             Settings = settings;
             Profile = string.IsNullOrEmpty(profile) ? "default" : profile;
             DataDir = PdmPaths.DataDir(Profile);
-            Http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            Http = handler == null ? new HttpClient() : new HttpClient(handler);
+            Http.Timeout = TimeSpan.FromSeconds(60);
             LongHttp = new HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
             ClientName = PortalClient.ClientName(clientKind);
             Auth = new AuthService(settings, store ?? new WindowsTokenStore(Profile, settings.GiteaHost), Http);

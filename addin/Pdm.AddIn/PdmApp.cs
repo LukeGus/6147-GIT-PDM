@@ -62,13 +62,15 @@ namespace Frc6147.Pdm.AddIn
         private readonly DispatcherTimer _previewTimer;
         private bool _soonFetch;
         private bool _warnedVersion;
+        private readonly Func<DateTimeOffset> _noticeTime;
 
-        public PdmApp(SldWorks sw, Dispatcher ui, PdmSettings settings)
+        public PdmApp(SldWorks sw, Dispatcher ui, PdmSettings settings, Func<DateTimeOffset> noticeTime = null, PdmSession session = null)
         {
             _sw = sw;
             Ui = ui;
             Settings = settings;
-            Session = new PdmSession(settings, "default", "addin");
+            _noticeTime = noticeTime ?? (() => DateTimeOffset.Now);
+            Session = session ?? new PdmSession(settings, "default", "addin");
             Host = new SwHost(sw, ui);
             _refreshTimer = new DispatcherTimer(TimeSpan.FromMinutes(2), DispatcherPriority.Background, (s, e) => _ = RefreshAsync(true), ui);
             _soonTimer = new DispatcherTimer(TimeSpan.FromSeconds(1.5), DispatcherPriority.Background, (s, e) =>
@@ -276,7 +278,7 @@ namespace Frc6147.Pdm.AddIn
                 var open = new HashSet<string>(Host.OpenDocs().Keys.Select(vault.ToVault), StringComparer.OrdinalIgnoreCase);
                 var folders = ProfileState.Load(vault.DataDir).Folders;
                 Notices = status.Files.Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
-                    .Select(f => f.Notice(open.Contains(f.Path), Rules, folders, status.At)).Where(n => n != null).ToList();
+                    .Select(f => f.Notice(open.Contains(f.Path), Rules, folders, _noticeTime())).Where(n => n != null).ToList();
                 if (Status.Problem != null) Log.Warn("Refresh: " + Status.Problem);
             }
             catch (SignInNeededException) { SignOut(); return; }

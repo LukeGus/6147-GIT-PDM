@@ -10,9 +10,12 @@ namespace Frc6147.Pdm.AddIn.Ui
 {
     internal sealed partial class PdmPane
     {
-        private async Task MoveDesign(Node node, long id)
+        internal async Task MoveDesign(Node node, long id)
         {
             var vault = _app.Vault;
+            var restore = new List<string>();
+            string startingCommit = null, destination = null, tempCopy = null;
+            bool changed = false, committed = false;
             try
             {
                 var source = vault.CheckedCadPath(node.Path);
@@ -43,13 +46,21 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var direct = parents.Where(p => _app.Host.DirectDependencies(p).Contains(source, StringComparer.OrdinalIgnoreCase)).ToList();
                 if (indexed.Any(r => !direct.Contains(vault.Full(r.Path), StringComparer.OrdinalIgnoreCase)))
                     throw new PdmException("The portal and SOLIDWORKS disagree about a reference. Check in the parents and try again.");
+                restore.AddRange(direct.Select(vault.ToVault).Concat(new[] { node.Path }));
+                restore.AddRange(restore.ToList().Select(VaultPaths.MetaFor).Where(p => File.Exists(vault.Full(p))));
+                var preflight = await vault.Git.CheckAsync(vault.Root, new[] { "status", "--porcelain", "--" }.Concat(restore));
+                if (!string.IsNullOrWhiteSpace(preflight.Out)) throw new PdmException("Check in changes to the files and their data cards first.");
+                startingCommit = (await vault.Git.CheckAsync(vault.Root, new[] { "rev-parse", "HEAD" })).Out.Trim();
                 foreach (var p in parents.OrderByDescending(p => _app.Host.Dependencies(p).Count)) _app.Host.CloseClean(p);
+                if (File.Exists(target) || File.Exists(vault.Full(VaultPaths.MetaFor(path)))) throw new PdmException("The destination is already in use.");
+                destination = path;
+                changed = true;
                 _app.Host.CopyCad(source, target);
                 _app.Host.CloseClean(source);
-                var movedCopy = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                File.Move(target, movedCopy);
+                tempCopy = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.Move(target, tempCopy);
                 await vault.Git.CheckAsync(vault.Root, new[] { "mv", "--", node.Path, path });
-                File.Replace(movedCopy, target, null);
+                File.Replace(tempCopy, target, null);
                 foreach (var p in direct) _app.Host.RepointClosed(p, source, target);
                 var oldMeta = VaultPaths.MetaFor(node.Path);
                 if (File.Exists(vault.Full(oldMeta))) await vault.Git.CheckAsync(vault.Root, new[] { "rm", "--", oldMeta });
@@ -58,15 +69,41 @@ namespace Frc6147.Pdm.AddIn.Ui
                 foreach (var p in direct)
                     if (!_app.Host.DirectDependencies(p).Contains(target, StringComparer.OrdinalIgnoreCase))
                         throw new PdmException("Check the reference in " + Path.GetFileName(p) + " before checking in.");
-                var error = await _app.CheckInAsync(new CheckInRequest { MovedFrom = node.Path, Files = direct.Select(vault.ToVault).Concat(new[] { path }).ToList(),
+                var error = await _app.CheckInAsync(new CheckInRequest { MovedFrom = node.Path, MovedTo = path, Files = direct.Select(vault.ToVault).Concat(new[] { path }).ToList(),
                     Comment = "Move " + node.Path + " to " + path });
-                if (error == null) await vault.Git.CheckAsync(vault.Root, new[] { "lfs", "unlock", node.Path });
+                if (error != null) throw new PdmException(error);
+                committed = true;
             }
-            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
+            catch (Exception ex)
+            {
+                var message = ex.Message;
+                if (changed && !committed)
+                {
+                    try
+                    {
+                        _app.Host.Finish();
+                        var head = await vault.Git.CheckAsync(vault.Root, new[] { "rev-parse", "HEAD" });
+                        var open = _app.Host.OpenDocs();
+                        if (head.Out.Trim() != startingCommit || restore.Concat(new[] { destination }).Any(p => open.ContainsKey(vault.Full(p))))
+                            throw new PdmException("The current version or open documents changed.");
+                        foreach (var newPath in new[] { destination, VaultPaths.MetaFor(destination) })
+                        {
+                            if ((await vault.Git.RunAsync(vault.Root, new[] { "ls-files", "--error-unmatch", "--", newPath })).Ok)
+                                restore.Add(newPath);
+                            else if (File.Exists(vault.Full(newPath))) File.Delete(vault.Full(newPath));
+                        }
+                        await vault.Git.CheckAsync(vault.Root, new[] { "restore", "--source=" + startingCommit, "--worktree", "--staged", "--" }.Concat(restore));
+                        if (tempCopy != null && File.Exists(tempCopy)) File.Delete(tempCopy);
+                        message += "\nThe original files are in place. They are still checked out.";
+                    }
+                    catch (Exception recovery) { message += "\nReview the changed files before checking in: " + string.Join(", ", restore) + ". " + recovery.Message; }
+                }
+                _app.Show(MessageKind.Error, message);
+            }
             finally { _app.Host.Finish(); _app.SoonRefreshLocal(); }
         }
 
-        private async Task CopyDesign(Node node)
+        internal async Task CopyDesign(Node node)
         {
             try
             {

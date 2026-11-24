@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pdm.Core\Pdm.Core.csproj" />
+    <Reference Include="System.Net.Http" />
   </ItemGroup>
 </Project>

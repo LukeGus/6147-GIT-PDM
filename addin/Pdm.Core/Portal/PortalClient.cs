@@ -47,6 +47,15 @@ namespace Frc6147.Pdm.Core.Portal
         public List<TreeFile> Files { get; set; } = new List<TreeFile>();
     }
 
+    public sealed class ReferenceRow
+    {
+        public string Path { get; set; }
+        public string Configuration { get; set; }
+        public int? Quantity { get; set; }
+        public int Level { get; set; }
+        public bool Missing { get; set; }
+    }
+
     public sealed class VersionDto
     {
         public string Path { get; set; }
@@ -64,6 +73,13 @@ namespace Frc6147.Pdm.Core.Portal
         public string Commit { get; set; }
         public string Number { get; set; }
         public string Path { get; set; }
+        public List<ShopFileInfo> ShopFiles { get; set; } = new List<ShopFileInfo>();
+    }
+
+    public sealed class ShopFileInfo
+    {
+        public string Name { get; set; }
+        public string Sha256 { get; set; }
     }
 
     public sealed class DeletedFile

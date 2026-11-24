@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Frc6147.Pdm.CadTests" />
+  </ItemGroup>
   <!-- The SOLIDWORKS add-in (COM, .NET Framework 4.8, x64) with the 6147 task pane. Build with addin\Build-Addin.ps1. -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>

@@ -1,6 +1,20 @@
 # State
 
-Last updated: 2026-11-23, after G7.
+Last updated: 2026-11-23, after G8.
+
+## Add-in features (G8)
+
+The 0.8.0 add-in has New file, Library and History on the 6147 tab. The file menu has Data card, Rename or move, Copy design, Where used, Bill of materials, Release, Revise and Delete file. History includes Deleted files and Restore. The pane also lists changes to open files and long assembly checkouts in selected subsystem folders.
+
+G8 uses the existing URLs and ports on CT 104. The portal release endpoint accepts an optional expected revision. If another release used that letter, the server rejects the stale package before creating a tag. The deployed API release is `20261123-203917-c32417f61e`.
+
+On Luke's PC, 58 add-in tests and 65 portal API tests passed. A separate SOLIDWORKS 2026 SP4.1 process created a solid part, assembly and drawing, edited file and configuration properties using the card, inserted a component, replaced a saved reference and opened an old assembly read-only beside the current one. The CAD tests exported PDF, STEP, STL, sheet-metal DXF and selected-face DXF (`Test-CadHost.ps1`, passed 2026-11-23).
+
+`Test-CadVault.ps1` drives the real task pane in SOLIDWORKS against `frc6147/pdm-portal-test` with two accounts. All 26 checks passed on 2026-11-23: first check in of part, assembly and drawing; BOM and Where used; library preview and click to insert; the 3 day assembly lock notice; rename blocked by another user's lock; the newer version notice; rename and move with the saved assembly updated; copy design; release with an interrupted shop upload, then the retry finishing the same release; PDF, STEP and STL downloads matching their hashes; revise; roll back with the file open; delete of a used part; restore from Deleted files.
+
+Fixed during that run: making the preview of an open drawing at check in could update its views and leave it marked changed, so Delete then refused. The add-in now saves that change into the same check in.
+
+Add-in 0.8.0 is installed on Luke's PC and loads in SOLIDWORKS. Left for Luke: drag a library part into an assembly by hand (click to insert already passed).
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
@@ -30,7 +44,7 @@ Last updated: 2026-11-23, after G7.
 - `portal/web/e2e/`: Playwright tests (24, all pass) against the deployed portal, `seed.sh` for sample data in `pdm-portal-test`, `run.sh` to run it all. Screenshots in `docs/screenshots/g6`.
 - `scripts/test-server.sh` now also checks the web app, deep links and cache headers. All checks pass.
 - The 6147 PDM add-in (G7) in `addin/`: `Pdm.Core`, `Pdm.AddIn`, `Pdm.Cli` (pdm.exe), `Pdm.Tests`, with `Build-Addin.ps1`, `Install-Dev.ps1`, `Register-Machine.ps1`, `tools/Get-Tools.ps1` and `login-second-user.sh`. Installed and tested in Luke's SOLIDWORKS. See "Add-in (G7)" below.
-- `addin/Pdm.Tests/run-tests.sh`: 48 tests (36 unit, 12 integration against the real Gitea), all pass.
+- `addin/Pdm.Tests/run-tests.sh`: 58 tests (unit, pane and integration against the real Gitea), all pass. `Test-CadHost.ps1` and `Test-CadVault.ps1` are the SOLIDWORKS tests. The hands-on test is [G8 test in SOLIDWORKS](g8-test.md).
 - `docs/UI.md` section 8 (the add-in) and screenshots in `docs/screenshots/g7`.
 - `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
@@ -100,7 +114,7 @@ Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), 
 ## Add-in (G7)
 | Item | Value |
 |---|---|
-| Version | 0.7.0, COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
+| Version | 0.8.0 (`ADDIN_VERSION` in config), COM class `{193F0D89-BCA1-413B-8797-5BE55E1FB0FD}`, ProgId `Frc6147.Pdm` |
 | On Luke's PC | Installed per user in `%LOCALAPPDATA%\6147 PDM\app` (`Install-Dev.ps1`), HKLM key made (`Register-Machine.ps1`). Signed in as `luke-g`. Vault at `C:\6147 Vault`, all folders downloaded |
 | Second person | pdm.exe profile `second` signed in as `pdm-e2e`, clone at `%USERPROFILE%\6147 Vault Second` |
 | Bundled tools | MinGit 2.56.1 (64-bit) and git-lfs 3.8.1 (windows-amd64), SHA256 in config. The PC's own Git and Git config are never used |
@@ -189,7 +203,7 @@ SSH, Gitea, the portal API and the web app are live. The update feed comes in G9
 - [x] G5 Portal API
 - [x] G6 Portal web app
 - [x] G7 Add-in core: setup, Get latest, Check out, Check in
-- [ ] G8 Add-in PDM features
+- [x] G8 Add-in PDM features (drag to insert still to check by hand)
 - [ ] G9 Installer and auto-update
 - [ ] G10 Templates, properties and subsystems
 - [ ] G11 Parts library: COTS, hardware, field and KoP
@@ -202,10 +216,10 @@ SSH, Gitea, the portal API and the web app are live. The update feed comes in G9
 - G8: the Deleted page tells students to restore from the 6147 tab: History, Deleted files, Restore. Use those words in the add-in.
 - G10: subsystems and the season can now be changed on the Admin page (a check-in to `.pdm/settings.json`). Keep `vault-seed/content` in step.
 - G8: release is `POST /api/files/<id>/release {commit, comment}` after the check in (the `pdm-release` push option is not needed); then upload the shop package with `PUT /api/releases/<id>/shop/<name>`. Revise is `POST /api/files/<id>/revise {reason}`, then check in with `-o pdm-revise=<number>`.
-- G8: the add-in checks meta files with the vault schema before each check in, but not `.pdm/settings.json` yet. Validate settings with the schemas in `.pdm/schema/` (draft 2020-12, JsonSchema.Net), plus the cross checks listed in `docs/vault-format.md`.
-- G8: new files. Students don't know how to name a part yet: G7 check in only says "the file name must start with a part number" and points to the portal's New number page. G8's New part button must get the number, name the file and pick the folder. `PortalClient.ReserveNumberAsync` and `pdm number` already exist.
+- G8 validates settings against the vault schema, checks subsystem folders and field lists, and validates metadata at check in.
+- G8: New file reserves part and assembly numbers. Drawings reuse the chosen model's number. The template picker starts with the SOLIDWORKS default for the chosen file type.
 - G8: `ICadHost` (Pdm.Core) is the place for new SOLIDWORKS work (rename, release, history). SOLIDWORKS calls must run on its UI thread (`SwHost.On`). The FeatureManager menu items are `PdmAddin.Popups`; menu callbacks need the class to stay `ClassInterfaceType.AutoDispatch`.
-- G8: Delete is not in the add-in yet. The G7 test part was removed with plain git from the second clone.
+- G8 supports ordinary deletion and restoration from the 6147 tab.
 - G9: the installer replaces `Install-Dev.ps1` (same registry values) and must keep `pdm.exe` at a fixed path or let the add-in fix each clone's credential helper (it does on start). It must also clear `%LOCALAPPDATA%\6147 PDM\icons` on update. `Register-Machine.ps1` is the admin step.
 - G12: the second person is ready (`bash addin/login-second-user.sh`, profile `second`). Don't rebuild `addin/out` while that clone pushes: its credential helper points there.
 - G10: EE End Efector was added on the Admin page on 2026-11-22 and has part numbers, so it can't be removed until those go.

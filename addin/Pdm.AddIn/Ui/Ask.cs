@@ -58,5 +58,41 @@ namespace Frc6147.Pdm.AddIn.Ui
         }
 
         public static void Tell(string title, string text) => Show(title, text, "Got it", null);
+
+        public static bool SelectFace(string configuration, Func<bool> hasPlanarFace)
+        {
+            var window = new Window { Title = "Choose DXF face", Width = 330, SizeToContent = SizeToContent.Height,
+                ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            if (Styles != null) window.Resources.MergedDictionaries.Add(Styles);
+            new WindowInteropHelper(window).Owner = Owner;
+            window.SetResourceReference(Control.BackgroundProperty, "Surface");
+            var panel = new StackPanel { Margin = new Thickness(16) };
+            var text = new TextBlock { Text = "Select one flat face in " + configuration + " for the DXF." };
+            text.SetResourceReference(FrameworkElement.StyleProperty, "TextBody");
+            panel.Children.Add(text);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 12, 0, 0) };
+            var cancel = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
+            cancel.SetResourceReference(FrameworkElement.StyleProperty, "BtnSecondary");
+            var use = new Button { Content = "Use selected face" };
+            use.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary");
+            var selected = false;
+            cancel.Click += (s, e) => window.Close();
+            use.Click += (s, e) =>
+            {
+                if (!hasPlanarFace()) { text.Text = "Select exactly one flat face on the model, then try again."; return; }
+                selected = true;
+                window.Close();
+            };
+            row.Children.Add(cancel);
+            row.Children.Add(use);
+            panel.Children.Add(row);
+            window.Content = panel;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            window.Closed += (s, e) => frame.Continue = false;
+            window.Show();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            return selected;
+        }
     }
 }

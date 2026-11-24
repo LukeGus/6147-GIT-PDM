@@ -11,6 +11,16 @@ namespace Frc6147.Pdm.Core.Vault
 {
     public sealed partial class Vault
     {
+        public static string HistoricalReference(string storedPath, string vaultRoot, IEnumerable<string> files)
+        {
+            var stored = storedPath.Replace('\\', '/');
+            var exact = VaultPaths.ToVault(vaultRoot, storedPath);
+            var matches = files.Where(f => (exact != null && f.Equals(exact, StringComparison.OrdinalIgnoreCase)) ||
+                stored.EndsWith("/" + f, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (matches.Count != 1) throw new PdmException("History could not match the saved reference " + storedPath + " to one vault file.");
+            return matches[0];
+        }
+
         public string CheckedCadPath(string path)
         {
             if (string.IsNullOrEmpty(path) || !VaultPaths.IsCad(path) || path.Split('/').Any(p => p.Length == 0 ||
@@ -56,6 +66,9 @@ namespace Frc6147.Pdm.Core.Vault
             var env = await GCheck(ct, "lfs", "env").ConfigureAwait(false);
             var media = env.Out.Split('\n').First(l => l.StartsWith("LocalMediaDir=", StringComparison.Ordinal)).Substring(14).TrimEnd();
             var root = Path.Combine(Path.GetTempPath(), "6147 PDM", "history", Guid.NewGuid().ToString("N"));
+            var reader = Host as ICadDependencyReader;
+            var files = reader == null ? null : (await GCheck(ct, "ls-tree", "-r", "--name-only", "-z", commit).ConfigureAwait(false))
+                .Out.Split('\0').Where(VaultPaths.IsCad).ToList();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var next = new Queue<string>();
             next.Enqueue(top);
@@ -75,6 +88,9 @@ namespace Frc6147.Pdm.Core.Vault
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 File.Copy(source, target);
                 new FileInfo(target).IsReadOnly = true;
+                if (reader != null)
+                    foreach (var dependency in reader.StoredReferences(target).Where(VaultPaths.IsCad))
+                        next.Enqueue(HistoricalReference(dependency, Root, files));
                 if (VaultPaths.Kind(path) == "part") continue;
                 var meta = await GCheck(ct, "show", commit + ":" + VaultPaths.MetaFor(path)).ConfigureAwait(false);
                 using (var doc = JsonDocument.Parse(meta.Out))

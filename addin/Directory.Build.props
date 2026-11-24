@@ -3,7 +3,10 @@
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.7.0</Version>
+    <PdmBuildConfig Condition="'$(PDM_CONFIG)' == ''">config/hera.env</PdmBuildConfig>
+    <PdmBuildConfig Condition="'$(PDM_CONFIG)' != ''">$(PDM_CONFIG)</PdmBuildConfig>
+    <PdmBuildConfig>$([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)..', '$(PdmBuildConfig)'))</PdmBuildConfig>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(PdmBuildConfig)')), '(?m)^ADDIN_VERSION=([^\r\n]+)').Groups[1].Value)</Version>
     <Company>FRC Team 6147</Company>
     <Product>6147 PDM</Product>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>

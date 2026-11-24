@@ -264,3 +264,5 @@ Integration tests make `frc6147/pdm-addin-test` (`ADDIN_TEST_REPO`) again each r
 Build with `addin\Build-Addin.ps1`, close SOLIDWORKS, then run `addin\Install-Dev.ps1`. The G7 machine registration also works for G8. Follow [the G8 test](g8-test.md) in the 6147 tab.
 
 If a shop upload stops after check in, reconnect and choose **Release** again on that file. The add-in reads the pending package from the account's local data folder and uses the saved commit. Keep that folder until the upload finishes. Confirm the revision and downloads on the portal.
+
+If the add-in says the package does not match the file on the server, check History and the portal's Releases tab before changing anything. The pending record is in `%LOCALAPPDATA%\6147 PDM\data\default\shop\<file id>.json`. It records the commit and package folder. If the check-in was rejected and no release exists for that commit, rename the pending record to keep it for inspection. Correct the file, check in and choose Release again. If the portal has already tagged the version, keep its pending record and finish uploading that package.
