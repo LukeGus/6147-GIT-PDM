@@ -12,7 +12,8 @@ namespace Frc6147.Pdm.Core.Vault
     // Writes .pdm/meta/<vault path>.json (format in docs/vault-format.md) and checks it with the vault's schema.
     public static class MetaFile
     {
-        public static JsonObject Build(string vaultPath, string number, int swVersion, CadInfo info, string vaultRoot)
+        public static JsonObject Build(string vaultPath, string number, int swVersion, CadInfo info, string vaultRoot,
+            Func<string, string> canonicalPath = null)
         {
             var kind = VaultPaths.Kind(vaultPath);
             var o = new JsonObject
@@ -40,7 +41,7 @@ namespace Frc6147.Pdm.Core.Vault
                 {
                     var vp = VaultPaths.ToVault(vaultRoot, r.FullPath);
                     if (vp == null) continue;
-                    var ro = new JsonObject { ["path"] = vp };
+                    var ro = new JsonObject { ["path"] = canonicalPath == null ? vp : canonicalPath(vp) };
                     if (!string.IsNullOrWhiteSpace(r.Configuration)) ro["configuration"] = r.Configuration;
                     if (kind == "assembly" && r.Quantity.HasValue && r.Quantity > 0) ro["quantity"] = r.Quantity.Value;
                     refs.Add(ro);

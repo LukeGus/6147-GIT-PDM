@@ -31,19 +31,21 @@ namespace Frc6147.Pdm.Core.Vault
             return full;
         }
 
-        public Task<ActionResult> DeleteAsync(string path, string comment, CancellationToken ct) => Exclusive(async () =>
+        public Task<ActionResult> DeleteAsync(string path, string comment, CancellationToken ct) =>
+            DeleteAsync(new[] { path }, comment, ct);
+
+        public Task<ActionResult> DeleteAsync(IReadOnlyList<string> paths, string comment, CancellationToken ct) => Exclusive(async () =>
         {
-            CheckedCadPath(path);
+            if (paths.Count == 0) throw new PdmException("There are no CAD files to delete.");
             if (string.IsNullOrWhiteSpace(comment)) throw new PdmException("Enter a reason for deleting the file.");
             var status = await StatusAsync(true, ct).ConfigureAwait(false);
-            var file = status.Get(path);
-            if (!status.Online || file == null || !file.LockMine || file.Modified || file.OutOfDate || file.DeletedOnServer ||
-                file.PortalState == "Released") throw new PdmException("Get latest and check in any edits before deleting this file.");
-            var meta = VaultPaths.MetaFor(path);
-            var changed = await GCheck(ct, "status", "--porcelain", "--", path, meta).ConfigureAwait(false);
+            var files = paths.Select(status.Get).ToArray();
+            if (!status.Online || files.Any(file => file == null || !file.LockMine || file.Modified || file.OutOfDate || file.DeletedOnServer ||
+                file.PortalState == "Released")) throw new PdmException("Get latest and check in any edits before deleting these files.");
+            foreach (var path in paths) CheckedCadPath(path);
+            var args = paths.Concat(paths.Select(VaultPaths.MetaFor).Where(meta => File.Exists(Full(meta)))).ToList();
+            var changed = await Git.CheckAsync(Root, new[] { "status", "--porcelain", "--" }.Concat(args), ct).ConfigureAwait(false);
             if (changed.Out.Length > 0) throw new PdmException("Check in edits to this file and its data card first.");
-            var args = new List<string> { path };
-            if (File.Exists(Full(meta))) args.Add(meta);
             await Git.CheckAsync(Root, new[] { "rm", "--" }.Concat(args), ct).ConfigureAwait(false);
             var commit = await Git.RunAsync(Root, new[] { "commit", "--only", "--quiet", "-m", comment, "--" }.Concat(args), ct).ConfigureAwait(false);
             if (!commit.Ok)
@@ -52,13 +54,52 @@ namespace Frc6147.Pdm.Core.Vault
                 throw new PdmException("Could not record the deletion. The files have been restored.");
             }
             var queue = OfflineQueue.Load(Root);
-            var entry = new OfflineQueue.Entry { Files = new List<string> { path }, Comment = comment,
+            var entry = new OfflineQueue.Entry { Files = paths.ToList(), Comment = comment,
                 Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim(), At = DateTimeOffset.UtcNow };
-            if (file.PortalState == "Revising" && !string.IsNullOrEmpty(file.Number))
-                entry.PushOptions.Add("pdm-revise=" + file.Number);
+            foreach (var number in files.Where(file => file.PortalState == "Revising" && !string.IsNullOrEmpty(file.Number))
+                .Select(file => file.Number).Distinct()) entry.PushOptions.Add("pdm-revise=" + number);
             queue.Entries.Add(entry);
             queue.Save(Root);
             return await SendAsync(null, ct).ConfigureAwait(false);
+        }, ct);
+
+        public Task<ActionResult> RestoreDeletedAsync(IReadOnlyList<string> paths, string commit, string comment, CancellationToken ct) => Exclusive(async () =>
+        {
+            if (paths.Count == 0 || !Regex.IsMatch(commit ?? "", @"\A[a-f0-9]{40}\z") || string.IsNullOrWhiteSpace(comment))
+                throw new PdmException("Pick a saved deletion to restore.");
+            if (!await FetchAsync(ct).ConfigureAwait(false)) throw new PdmException("Connect to the server to restore deleted files.");
+            var incoming = new HashSet<string>(await IncomingAsync(ct).ConfigureAwait(false), StringComparer.OrdinalIgnoreCase);
+            var args = new List<string>();
+            foreach (var path in paths)
+            {
+                CheckedCadPath(path);
+                foreach (var item in new[] { path, VaultPaths.MetaFor(path) })
+                {
+                    if (incoming.Contains(item) || File.Exists(Full(item)) || Directory.Exists(Full(item)) ||
+                        (await G(ct, "cat-file", "-e", "HEAD:" + item).ConfigureAwait(false)).Ok)
+                        throw new PdmException("A file already uses this name or has a newer version: " + item);
+                    if ((await G(ct, "cat-file", "-e", commit + ":" + item).ConfigureAwait(false)).Ok) args.Add(item);
+                }
+                if (!args.Contains(path)) throw new PdmException("The saved version is missing " + path + ".");
+            }
+            try
+            {
+                await Git.CheckAsync(Root, new[] { "restore", "--source=" + commit, "--staged", "--worktree", "--" }.Concat(args), ct).ConfigureAwait(false);
+                if (paths.Any(path => VaultPaths.IsLfsPointer(Full(path)))) throw new PdmException("Could not download the saved CAD files.");
+                await Git.CheckAsync(Root, new[] { "commit", "--only", "--quiet", "-m", comment, "--" }.Concat(args), ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                await Git.CheckAsync(Root, new[] { "restore", "--source=HEAD", "--staged", "--worktree", "--" }.Concat(args), CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            var queue = OfflineQueue.Load(Root);
+            queue.Entries.Add(new OfflineQueue.Entry { Files = paths.ToList(), Comment = comment, At = DateTimeOffset.UtcNow,
+                Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim() });
+            queue.Save(Root);
+            var result = await SendAsync(null, ct).ConfigureAwait(false);
+            if (result.Ok && !result.Queued) FixReadOnly(paths, result.Notes);
+            return result;
         }, ct);
 
         // Materialize the exact LFS object named in the historical tree, including children outside picked folders.

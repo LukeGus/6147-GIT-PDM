@@ -22,12 +22,18 @@ fi
 
 A="$GITEA_TEST_USER_A"
 B="$GITEA_TEST_USER_B"
-REPO="$PORTAL_TEST_REPO"
+REPO="${PDM_PORTAL_SUITE_REPO:-$PORTAL_TEST_REPO}"
+[[ "$REPO" =~ ^[a-z0-9-]+-test$ && "$REPO" != "$VAULT_REPO" && "$REPO" != "$G12_TEST_REPO" ]] ||
+    pdm_die "Choose a separate test repo for the portal suite."
 admin_token="$(pdm_secret GITEA_ADMIN_TOKEN)"
 work="$(mktemp -d)"
 tunnel=""
 cleanup() {
     [[ -n "$tunnel" ]] && kill "$tunnel" 2>/dev/null
+    if [[ "$REPO" != "$PORTAL_TEST_REPO" ]]; then
+        gitea_auth_token "$admin_token"
+        gitea_api DELETE "/repos/$GITEA_ORG/$REPO" || echo "Could not remove the temporary API test repo." >&2
+    fi
     gitea_auth_clear
     rm -rf "$work"
 }

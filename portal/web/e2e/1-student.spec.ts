@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { env, num, STATE } from "./env";
 
@@ -140,6 +141,20 @@ test("shop groups by process and remembers made", async ({ page }) => {
   await expect(page.getByText(/0 of 3 released parts made/)).toBeVisible();
   const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "PDF" }).first().click()]);
   expect(readFileSync((await pdf.path())!, "utf8").startsWith("%PDF-")).toBe(true);
+});
+
+test("G12 Shop lists the latest revision and its drawing", async ({ page }) => {
+  const number = process.env.PDM_E2E_G12_NUMBER;
+  test.skip(!number, "Set PDM_E2E_G12_NUMBER to the rehearsal part number.");
+  await page.goto("/shop");
+  const row = page.getByRole("row").filter({ has: page.getByRole("checkbox", { name: `Made ${number} rev B` }) });
+  await expect(row).toHaveCount(1);
+  await expect(page.getByRole("checkbox", { name: `Made ${number} rev A` })).toHaveCount(0);
+  const [pdf] = await Promise.all([page.waitForEvent("download"), row.getByRole("link", { name: "PDF" }).click()]);
+  expect(pdf.suggestedFilename()).toContain(" B Drawing ");
+  const text = execFileSync("pdftotext", ["-layout", (await pdf.path())!, "-"], { encoding: "utf8" });
+  expect(text).toContain("Revision: B");
+  expect(text).toContain(`Number: ${number}`);
 });
 
 test("who has what lists check outs, oldest first, with no break button for students", async ({ page }) => {

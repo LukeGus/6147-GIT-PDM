@@ -64,6 +64,8 @@ namespace Frc6147.Pdm.AddIn
         private readonly DispatcherTimer _previewTimer;
         private bool _soonFetch;
         private bool _warnedVersion;
+        private bool _flushingPreviews;
+        private bool _previewRetryScheduled;
         private readonly Func<DateTimeOffset> _noticeTime;
 
         public PdmApp(SldWorks sw, Dispatcher ui, PdmSettings settings, Func<DateTimeOffset> noticeTime = null, PdmSession session = null)
@@ -192,6 +194,7 @@ namespace Frc6147.Pdm.AddIn
         private void OpenVault(string path)
         {
             Vault = Session.OpenVault(Host, path);
+            Host.VaultRoot = Vault.Root;
             Host.TeamMaterialDatabase = string.IsNullOrEmpty(Settings.TemplatesRelease) ? null :
                 Vault.Full(Settings.TemplatesDir + "/" + Frc6147.Pdm.Core.Vault.Vault.TeamMaterials);
             if (_sw != null && Settings.SolidWorksYear > 0 && !string.IsNullOrEmpty(Settings.TemplatesDir) &&
@@ -315,9 +318,11 @@ namespace Frc6147.Pdm.AddIn
 
         private async Task FlushPreviewsAsync()
         {
-            if (Vault == null || !Vault.Online) return;
+            if (Vault == null || !Vault.Online || _flushingPreviews) return;
+            _flushingPreviews = true;
             try { await new PreviewQueue(Vault.DataDir).FlushAsync(Session.Portal, CancellationToken.None); }
             catch (Exception ex) { Log.Info("Previews later: " + ex.Message); }
+            finally { _flushingPreviews = false; }
         }
 
         // ---------------- Actions ----------------
@@ -418,19 +423,26 @@ namespace Frc6147.Pdm.AddIn
         public async Task<string> CheckInAsync(CheckInRequest req)
         {
             var err = await Run("Checking in", (p, ct) => Vault.CheckInAsync(req, p, ct));
-            await FlushPreviewsSoon();
+            if (err == null && Online && !_previewRetryScheduled) _ = FlushPreviewsSoon();
             return err;
         }
 
         // The portal indexes a check in within a second or two. Try the previews a few times.
         private async Task FlushPreviewsSoon()
         {
-            foreach (var wait in new[] { 2, 5, 15 })
+            _previewRetryScheduled = true;
+            try
             {
-                await Task.Delay(TimeSpan.FromSeconds(wait));
-                await FlushPreviewsAsync();
-                if (Vault == null || new PreviewQueue(Vault.DataDir).Pending().Count == 0) return;
+                foreach (var wait in new[] { 2, 5, 15 })
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(wait));
+                    if (Vault == null || !Vault.Online) return;
+                    await FlushPreviewsAsync();
+                    if (Vault == null || new PreviewQueue(Vault.DataDir).Pending().Count == 0) return;
+                }
             }
+            catch (Exception ex) { Log.Info("Previews later: " + ex.Message); }
+            finally { _previewRetryScheduled = false; }
         }
 
         // Files that could go in a check in: mine, new or changed.

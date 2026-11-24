@@ -19,6 +19,8 @@ namespace Frc6147.Pdm.AddIn.Ui
             public string Commit { get; set; }
             public string Oid { get; set; }
             public string LockId { get; set; }
+            public Dictionary<string, string> Locks { get; set; }
+            public Dictionary<string, string> DrawingOids { get; set; }
             public string Comment { get; set; }
             public string Folder { get; set; }
             public long FileId { get; set; }
@@ -33,9 +35,16 @@ namespace Frc6147.Pdm.AddIn.Ui
                 if (!form.Show("Revise")) return;
                 if (string.IsNullOrWhiteSpace(reason.Text)) throw new PdmException("Enter a reason to revise.");
                 var vault = _app.Vault;
+                var releases = await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + id + "/releases", default);
+                var current = releases?.FirstOrDefault();
+                var paths = (current?.DrawingPaths ?? new List<string>()).Append(current?.Path ?? node.Path).Distinct().ToList();
+                await RequireCheckout(vault, paths);
                 await vault.Portal.PostAsync<FileSummary>("/files/" + id + "/revise", new { reason = reason.Text.Trim() }, default);
-                await RequireCheckout(vault, new[] { node.Path });
-                try { _app.Host.WriteProperties(vault.Full(node.Path), new Dictionary<string, string> { ["State"] = "Work in progress" }); }
+                try
+                {
+                    foreach (var path in paths)
+                        _app.Host.WriteProperties(vault.CheckedCadPath(path), new Dictionary<string, string> { ["State"] = "Work in progress" });
+                }
                 finally { _app.Host.Finish(); }
                 _app.Show(MessageKind.Info, "Make your changes, then check in.");
                 _app.SoonRefresh(true);
@@ -54,8 +63,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         {
             if (_publishing || _app.Busy) return;
             _publishing = true;
-            string editedPath = null;
-            Dictionary<string,string> before = null;
+            var before = new Dictionary<string, Dictionary<string, string>>();
             try
             {
                 var vault = _app.Vault;
@@ -73,7 +81,9 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var comment = form.Text("What is this release for?");
                     if (!form.Show("Make shop package")) return;
                     if (string.IsNullOrWhiteSpace(comment.Text)) throw new PdmException("Enter a release comment.");
-                    await RequireCheckout(vault, new[] { node.Path });
+                    var drawings = await vault.Portal.GetAsync<List<string>>("/files/" + id + "/release-drawings", default) ?? new List<string>();
+                    var paths = new[] { node.Path }.Concat(drawings).ToList();
+                    await RequireCheckout(vault, paths);
                     var rules = VaultRules.Load(vault.Root);
                     var number = detail.File.Number;
                     var tags = await vault.Git.CheckAsync(vault.Root, new[] { "ls-remote", "--tags", "origin", "refs/tags/release/" + number + "/*" });
@@ -91,11 +101,12 @@ namespace Frc6147.Pdm.AddIn.Ui
                     if (missing.Count > 0) throw new PdmException(string.Join("\n", missing));
                     job = new Package { Comment = comment.Text.Trim(), FileId = id, Revision = revision,
                         Folder = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName,
-                        LockId = (await vault.LocksAsync(default)).Single(l => l.Path.Equals(node.Path, StringComparison.OrdinalIgnoreCase) &&
-                            l.Owner.Equals(vault.Me, StringComparison.OrdinalIgnoreCase)).Id };
-                    before = new Dictionary<string,string> { ["Revision"] = priorRevision, ["State"] = priorState };
-                    editedPath = full;
-                    _app.Host.WriteProperties(full, new Dictionary<string,string> { ["Revision"] = revision, ["State"] = "Released" });
+                        Locks = (await vault.LocksAsync(default)).Where(l => paths.Contains(l.Path, StringComparer.OrdinalIgnoreCase) &&
+                            l.Owner.Equals(vault.Me, StringComparison.OrdinalIgnoreCase)).ToDictionary(l => l.Path, l => l.Id),
+                        DrawingOids = new Dictionary<string, string>() };
+                    var released = new Dictionary<string,string> { ["Revision"] = revision, ["State"] = "Released" };
+                    before[full] = new Dictionary<string,string> { ["Revision"] = priorRevision, ["State"] = priorState };
+                    _app.Host.WriteProperties(full, released);
                     _app.Host.ExportShop(full, job.Folder, number + " " + revision, info);
                     if (VaultPaths.Kind(node.Path) != "drawing")
                     {
@@ -103,22 +114,35 @@ namespace Frc6147.Pdm.AddIn.Ui
                         var drawingIndex = 0;
                         foreach (var path in parents.Select(p => p.Path).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => VaultPaths.Kind(p) == "drawing"))
                         {
+                            var name = number + " " + revision + " Drawing " + (++drawingIndex);
+                            if (drawings.Contains(path, StringComparer.OrdinalIgnoreCase))
+                            {
+                                var drawingPath = vault.CheckedCadPath(path);
+                                var card = _app.Host.Describe(drawingPath) ?? throw new PdmException("Could not open " + path + ".");
+                                card.Properties.TryGetValue("Revision", out var drawingRevision);
+                                card.Properties.TryGetValue("State", out var drawingState);
+                                before[drawingPath] = new Dictionary<string, string> { ["Revision"] = drawingRevision, ["State"] = drawingState };
+                                _app.Host.WriteProperties(drawingPath, released);
+                                _app.Host.ExportShop(drawingPath, job.Folder, name, card);
+                                continue;
+                            }
                             var drawing = await vault.Portal.FileByPathAsync(path, default);
                             if (drawing?.Latest == null) throw new PdmException("The drawing has no saved version: " + path);
                             var snapshot = await vault.SnapshotAsync(drawing.Latest.Commit, path, default);
-                            _app.Host.ExportSavedDrawing(snapshot, path, vault.Root, node.Path, job.Folder,
-                                number + " " + revision + " Drawing " + (++drawingIndex));
+                            _app.Host.ExportSavedDrawing(snapshot, path, vault.Root, node.Path, job.Folder, name);
                         }
                     }
-                    editedPath = null;
-                    var result = await vault.CheckInAsync(new CheckInRequest { Files = new List<string> { node.Path },
+                    var result = await vault.CheckInAsync(new CheckInRequest { Files = paths,
                         KeepCheckedOut = true, Release = true, Comment = job.Comment, LocalVersionSaved = async sha =>
                         {
                             job.Commit = sha;
                             job.Oid = await vault.LfsOidAtHeadAsync(node.Path, default).ConfigureAwait(false);
+                            foreach (var drawing in drawings)
+                                job.DrawingOids.Add(drawing, await vault.LfsOidAtHeadAsync(drawing, default).ConfigureAwait(false));
                             File.WriteAllText(pending + ".tmp", JsonSerializer.Serialize(job));
                             File.Move(pending + ".tmp", pending);
                         } }, null, default);
+                    if (File.Exists(pending)) before.Clear();
                     if (!result.Ok || result.Queued) throw new PdmException(string.Join("\n", result.Problems) + " Connect and finish check in before releasing.");
                 }
                 if (OfflineQueue.Load(vault.Root).Entries.Any(e => e.Files.Contains(node.Path)))
@@ -133,6 +157,12 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var blob = await vault.Git.RunAsync(vault.Root, new[] { "show", latest + ":" + node.Path });
                     if (!blob.Ok || job.Oid == null || !blob.Out.Split('\n').Any(l => l.Trim() == "oid sha256:" + job.Oid))
                         throw new PdmException("The saved shop package does not match the version on the server. Check the pending release in the runbook.");
+                    foreach (var drawing in job.DrawingOids ?? new Dictionary<string, string>())
+                    {
+                        var pointer = await vault.Git.RunAsync(vault.Root, new[] { "show", latest + ":" + drawing.Key });
+                        if (!pointer.Ok || drawing.Value == null || !pointer.Out.Split('\n').Any(l => l.Trim() == "oid sha256:" + drawing.Value))
+                            throw new PdmException("The saved shop package no longer matches " + drawing.Key + ".");
+                    }
                     job.Commit = latest;
                 }
                 var releases = await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + id + "/releases", default);
@@ -149,10 +179,15 @@ namespace Frc6147.Pdm.AddIn.Ui
                 if (release.Revision != job.Revision) throw new PdmException("The portal revision differs from the package. Tell an admin.");
                 foreach (var file in Directory.GetFiles(job.Folder)) await vault.Portal.UploadShopAsync(release.Id, file, default);
                 var locks = await vault.LocksAsync(default);
-                var ours = locks.FirstOrDefault(l => l.Id == job.LockId && l.Path.Equals(node.Path, StringComparison.OrdinalIgnoreCase));
-                var unlocked = ours == null || (await vault.Git.RunAsync(vault.Root, new[] { "lfs", "unlock", "--id=" + ours.Id })).Ok;
-                if (unlocked && !locks.Any(l => l.Path.Equals(node.Path, StringComparison.OrdinalIgnoreCase) && l.Id != job.LockId))
-                    vault.FixReadOnly(new[] { node.Path }, new List<string>());
+                var unlocked = true;
+                foreach (var entry in job.Locks ?? new Dictionary<string, string> { [node.Path] = job.LockId })
+                {
+                    var held = locks.FirstOrDefault(l => l.Path.Equals(entry.Key, StringComparison.OrdinalIgnoreCase));
+                    if (held != null && held.Id == entry.Value && !(await vault.Git.RunAsync(vault.Root, new[] { "lfs", "unlock", "--id=" + held.Id })).Ok)
+                        unlocked = false;
+                    else if (held == null || held.Id == entry.Value)
+                        vault.FixReadOnly(new[] { entry.Key }, new List<string>());
+                }
                 _app.Show(unlocked ? MessageKind.Success : MessageKind.Warning, "Released at " + release.Revision + "." +
                     (unlocked ? "" : " Check the file lock in the portal."));
                 File.Delete(pending);
@@ -161,9 +196,9 @@ namespace Frc6147.Pdm.AddIn.Ui
             catch (Exception ex)
             {
                 var message = ex.Message;
-                if (editedPath != null)
+                foreach (var entry in before)
                 {
-                    try { _app.Host.WriteProperties(editedPath, before); }
+                    try { _app.Host.WriteProperties(entry.Key, entry.Value); }
                     catch (Exception restore) { message += "\nCheck Revision and State: " + restore.Message; }
                 }
                 _app.Show(MessageKind.Error, message);

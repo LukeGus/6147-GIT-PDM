@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -55,11 +56,14 @@ namespace Frc6147.Pdm.Core.Vault
         }
 
         private readonly string _dir;
-        private readonly object _gate = new object();
+        private static readonly ConcurrentDictionary<string, object> Gates =
+            new ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        private readonly object _gate;
 
         public PreviewQueue(string dataDir)
         {
             _dir = System.IO.Path.Combine(dataDir, "previews");
+            _gate = Gates.GetOrAdd(_dir, _ => new object());
             Directory.CreateDirectory(_dir);
         }
 
@@ -79,26 +83,32 @@ namespace Frc6147.Pdm.Core.Vault
 
         private void SaveList(List<Item> items)
         {
-            lock (_gate) File.WriteAllText(ListFile, JsonSerializer.Serialize(items, PdmSettings.Json));
+            var temporary = ListFile + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(items, PdmSettings.Json));
+            if (File.Exists(ListFile)) File.Replace(temporary, ListFile, null);
+            else File.Move(temporary, ListFile);
         }
 
         // Copies the files into the queue folder, named by oid.
         public void Add(string oid, string vaultPath, Previews p)
         {
             if (p == null || (p.Png == null && p.Glb == null)) return;
-            var item = new Item { Oid = oid, Path = vaultPath, Since = DateTimeOffset.UtcNow };
-            if (p.Png != null && File.Exists(p.Png)) { item.Png = System.IO.Path.Combine(_dir, oid + ".png"); File.Copy(p.Png, item.Png, true); }
-            if (p.Glb != null && File.Exists(p.Glb)) { item.Glb = System.IO.Path.Combine(_dir, oid + ".glb"); File.Copy(p.Glb, item.Glb, true); }
-            var list = Pending().Where(x => x.Oid != oid).ToList();
-            list.Add(item);
-            SaveList(list);
+            lock (_gate)
+            {
+                var list = Pending();
+                if (list.Any(x => x.Oid == oid)) return;
+                var item = new Item { Oid = oid, Path = vaultPath, Since = DateTimeOffset.UtcNow };
+                if (p.Png != null && File.Exists(p.Png)) { item.Png = System.IO.Path.Combine(_dir, oid + ".png"); File.Copy(p.Png, item.Png, true); }
+                if (p.Glb != null && File.Exists(p.Glb)) { item.Glb = System.IO.Path.Combine(_dir, oid + ".glb"); File.Copy(p.Glb, item.Glb, true); }
+                list.Add(item);
+                SaveList(list);
+            }
         }
 
         // Tries to upload everything waiting. Items older than a day are dropped.
         public async Task<int> FlushAsync(PortalClient portal, CancellationToken ct)
         {
             var sent = 0;
-            var keep = new List<Item>();
             foreach (var it in Pending())
             {
                 var done = true;
@@ -108,17 +118,21 @@ namespace Frc6147.Pdm.Core.Vault
                     if (done && it.Glb != null && File.Exists(it.Glb)) done &= await portal.UploadPreviewAsync(it.Oid, "preview.glb", it.Glb, ct).ConfigureAwait(false);
                 }
                 catch (PdmException ex) { Log.Info("Preview upload later: " + ex.Message); done = false; }
+                if (!done && it.Since > DateTimeOffset.UtcNow.AddDays(-1)) continue;
+                lock (_gate)
+                {
+                    var list = Pending();
+                    if (list.RemoveAll(x => x.Oid == it.Oid && x.Since == it.Since) == 0) continue;
+                    SaveList(list);
+                    TryDelete(it.Png);
+                    TryDelete(it.Glb);
+                }
                 if (done)
                 {
                     sent++;
                     Log.Info("Previews uploaded for " + it.Path);
-                    TryDelete(it.Png);
-                    TryDelete(it.Glb);
                 }
-                else if (it.Since > DateTimeOffset.UtcNow.AddDays(-1)) keep.Add(it);
-                else { TryDelete(it.Png); TryDelete(it.Glb); }
             }
-            SaveList(keep);
             return sent;
         }
 

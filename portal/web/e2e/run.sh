@@ -12,6 +12,11 @@ pdm_require PORTAL_URL GITEA_URL PORTAL_TEST_REPO PORTAL_E2E_USER GITEA_ADMIN_US
 
 seed=1
 if [[ "${1:-}" == --no-seed ]]; then seed=0; shift; fi
+if [[ -n "${PDM_E2E_G12_NUMBER:-}" ]]; then
+    pdm_require G12_TEST_REPO
+    [[ "$G12_TEST_REPO" != "$VAULT_REPO" ]] || pdm_die "Use the G12 test repo."
+    seed=0
+fi
 ((seed)) && bash "$here/seed.sh"
 
 cd "$here/.."
@@ -20,6 +25,7 @@ npx playwright install chromium >/dev/null
 mkdir -p "$PDM_ROOT/docs/screenshots/g6" e2e/.auth
 
 export PORTAL_URL GITEA_URL PDM_E2E_REPO="$PORTAL_TEST_REPO" PDM_E2E_SEASON="$SEASON" PDM_E2E_TEAM="$TEAM_NUMBER"
+if [[ -n "${PDM_E2E_G12_NUMBER:-}" ]]; then export PDM_E2E_REPO="$G12_TEST_REPO"; fi
 export PDM_E2E_STUDENT="$PORTAL_E2E_USER" PDM_E2E_ADMIN="$GITEA_ADMIN_USER"
 PDM_E2E_STUDENT_PASSWORD="$(pdm_secret PORTAL_E2E_PASSWORD)"
 PDM_E2E_ADMIN_PASSWORD="$(pdm_secret GITEA_ADMIN_PASSWORD)"

@@ -149,6 +149,7 @@ public sealed class Release
     public string? LfsOid { get; set; }
     public string? MetaBlob { get; set; }
     public string TagName { get; set; } = "";
+    public string[] DrawingPaths { get; set; } = [];
     public string? RevisedBy { get; set; }
     public DateTimeOffset? RevisedAt { get; set; }
     public string? RevisedReason { get; set; }

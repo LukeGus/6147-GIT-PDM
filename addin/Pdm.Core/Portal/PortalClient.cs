@@ -64,6 +64,7 @@ namespace Frc6147.Pdm.Core.Portal
         public string Comment { get; set; } = "";
         public DateTimeOffset Date { get; set; }
         public string LfsOid { get; set; }
+        public string MetaError { get; set; }
     }
 
     public sealed class ReleaseInfo
@@ -74,6 +75,7 @@ namespace Frc6147.Pdm.Core.Portal
         public string Number { get; set; }
         public string Path { get; set; }
         public List<ShopFileInfo> ShopFiles { get; set; } = new List<ShopFileInfo>();
+        public List<string> DrawingPaths { get; set; } = new List<string>();
     }
 
     public sealed class ShopFileInfo
@@ -85,6 +87,7 @@ namespace Frc6147.Pdm.Core.Portal
     public sealed class DeletedFile
     {
         public string Path { get; set; }
+        public string DeletedInCommit { get; set; }
         public string RestoreFromCommit { get; set; }
     }
 
@@ -94,6 +97,7 @@ namespace Frc6147.Pdm.Core.Portal
         public VersionDto Latest { get; set; }
         public string RevisingBy { get; set; }
         public DateTimeOffset? RevisingSince { get; set; }
+        public List<string> Previews { get; set; } = new List<string>();
     }
 
     public sealed class MeDto

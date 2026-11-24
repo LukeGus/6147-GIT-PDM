@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -6,6 +7,7 @@ using System.Threading.Tasks;
 using Frc6147.Pdm.Core;
 using Frc6147.Pdm.Core.Auth;
 using Frc6147.Pdm.Core.Portal;
+using Frc6147.Pdm.Core.Vault;
 
 namespace Frc6147.Pdm.Tests
 {
@@ -14,8 +16,9 @@ namespace Frc6147.Pdm.Tests
         private sealed class Reply : HttpMessageHandler
         {
             public Func<HttpRequestMessage, HttpResponseMessage> Respond;
+            public Func<HttpRequestMessage, Task<HttpResponseMessage>> RespondAsync;
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-                Task.FromResult(Respond(request));
+                RespondAsync?.Invoke(request) ?? Task.FromResult(Respond(request));
         }
 
         private static PortalClient Client(HttpClient http)
@@ -55,6 +58,32 @@ namespace Frc6147.Pdm.Tests
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             }}))
                 Assert.Null(await Client(http).PreviewAsync(oid, default));
+        }
+
+        [Fact]
+        public async Task UploadingAPreviewKeepsPreviewsFromANewCheckIn()
+        {
+            var work = Path.Combine(Path.GetTempPath(), "pdm-preview-" + Guid.NewGuid().ToString("n"));
+            Directory.CreateDirectory(work);
+            try
+            {
+                var png = Path.Combine(work, "preview.png");
+                File.WriteAllText(png, "test image");
+                var queue = new PreviewQueue(work);
+                queue.Add(new string('a', 64), "First.SLDPRT", new Previews { Png = png });
+                var uploadBegan = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var finish = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (var http = new HttpClient(new Reply { RespondAsync = _ => { uploadBegan.SetResult(true); return finish.Task; } }))
+                {
+                    var uploading = queue.FlushAsync(Client(http), default);
+                    await uploadBegan.Task;
+                    new PreviewQueue(work).Add(new string('b', 64), "Second.SLDPRT", new Previews { Png = png });
+                    finish.SetResult(new HttpResponseMessage(HttpStatusCode.OK));
+                    Assert.Equal(1, await uploading);
+                }
+                Assert.Equal("Second.SLDPRT", Assert.Single(queue.Pending()).Path);
+            }
+            finally { Directory.Delete(work, true); }
         }
     }
 }

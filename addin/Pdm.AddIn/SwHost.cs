@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Windows.Threading;
 using Frc6147.Pdm.Core;
 using Frc6147.Pdm.Core.Vault;
@@ -18,6 +19,7 @@ namespace Frc6147.Pdm.AddIn
         private readonly List<string> _openedByUs = new List<string>();
         private readonly HashSet<string> _released = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public string TeamMaterialDatabase { get; set; }
+        public string VaultRoot { get; set; }
 
         public SwHost(SldWorks app, Dispatcher ui)
         {
@@ -51,6 +53,45 @@ namespace Frc6147.Pdm.AddIn
         }
 
         private static string Norm(string p) => Path.GetFullPath(p);
+
+        private T WithVaultSearch<T>(string fullPath, Func<T> operation)
+        {
+            var path = VaultRoot == null ? null : VaultPaths.ToVault(VaultRoot, fullPath);
+            if (path == null || VaultPaths.Kind(path) == "part") return operation();
+            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetDirectoryName(fullPath), VaultRoot };
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pending = new Queue<string>();
+            pending.Enqueue(path);
+            while (pending.Count > 0)
+            {
+                var next = pending.Dequeue();
+                if (!seen.Add(next) || !(MetaFile.Read(VaultRoot, next)?["references"] is JsonArray references)) continue;
+                foreach (var row in references.OfType<JsonObject>())
+                {
+                    var reference = (string)row["path"];
+                    if (!VaultPaths.IsCad(reference)) continue;
+                    var child = VaultPaths.ToFull(VaultRoot, reference);
+                    if (!string.Equals(VaultPaths.ToVault(VaultRoot, child), reference, StringComparison.OrdinalIgnoreCase)) continue;
+                    folders.Add(Path.GetDirectoryName(child));
+                    pending.Enqueue(reference);
+                }
+            }
+            var folderType = (int)swSearchFolderTypes_e.swDocumentType;
+            var toggle = (int)swUserPreferenceToggle_e.swUseFolderSearchRules;
+            var previous = _app.GetSearchFolders(folderType);
+            var search = _app.GetUserPreferenceToggle(toggle);
+            try
+            {
+                _app.SetSearchFolders(folderType, string.Join(";", folders.Where(Directory.Exists)));
+                _app.SetUserPreferenceToggle(toggle, true);
+                return operation();
+            }
+            finally
+            {
+                _app.SetSearchFolders(folderType, previous);
+                _app.SetUserPreferenceToggle(toggle, search);
+            }
+        }
 
         public IList<string> UnsavedAmong(IEnumerable<string> fullPaths) => On(() =>
         {
@@ -107,7 +148,7 @@ namespace Frc6147.Pdm.AddIn
             _app.DocumentVisible(false, (int)type);
             try
             {
-                d = _app.OpenDoc6(p, (int)type, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings);
+                d = WithVaultSearch(p, () => _app.OpenDoc6(p, (int)type, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings));
             }
             finally { _app.DocumentVisible(true, (int)type); }
             if (d != null) { _openedByUs.Add(p); Log.Info("Opened " + Path.GetFileName(p) + " to read it"); }
@@ -286,7 +327,7 @@ namespace Frc6147.Pdm.AddIn
 
         public List<string> DirectDependencies(string path)
         {
-            var deps = _app.GetDocumentDependencies2(path, false, true, false) as object[] ?? new object[0];
+            var deps = WithVaultSearch(path, () => _app.GetDocumentDependencies2(path, false, true, false)) as object[] ?? new object[0];
             return deps.Where((s, i) => i % 2 == 1).OfType<string>().Where(Path.IsPathRooted).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
@@ -357,12 +398,15 @@ namespace Frc6147.Pdm.AddIn
                 info.Mass = act?.Mass;
                 info.Material = act?.Material;
             }
+            var embedded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (doc is AssemblyDoc asm)
             {
+                foreach (var component in (asm.GetComponents(false) as object[] ?? new object[0]).OfType<Component2>().Where(c => c.IsVirtual))
+                    if (!string.IsNullOrEmpty(component.GetPathName())) embedded.Add(Norm(component.GetPathName()));
                 var comps = (asm.GetComponents(true) as object[] ?? new object[0]).OfType<Component2>()
-                    .Where(c => !c.IsSuppressed() && !c.ExcludeFromBOM)
+                    .Where(c => !c.IsSuppressed() && !c.ExcludeFromBOM && !c.IsVirtual)
                     .Select(c => new { Path = c.GetPathName(), Config = c.ReferencedConfiguration })
-                    .Where(c => !string.IsNullOrEmpty(c.Path) && !c.Path.Contains("^"));
+                    .Where(c => !string.IsNullOrEmpty(c.Path));
                 foreach (var g in comps.GroupBy(c => (Norm(c.Path), c.Config)))
                     info.References.Add(new CadReference { FullPath = g.Key.Item1, Configuration = g.Key.Config, Quantity = g.Count() });
             }
@@ -376,10 +420,10 @@ namespace Frc6147.Pdm.AddIn
                     info.References.Add(new CadReference { FullPath = Norm(model), Configuration = v.ReferencedConfiguration });
                 }
             }
-            var deps = _app.GetDocumentDependencies2(Norm(fullPath), true, false, false);
+            var deps = WithVaultSearch(fullPath, () => _app.GetDocumentDependencies2(Norm(fullPath), true, true, false));
             if (deps is object[] arr)
                 for (var i = 1; i < arr.Length; i += 2)
-                    if (arr[i] is string s && s.Length > 0) info.AllDependencies.Add(Norm(s));
+                    if (arr[i] is string s && s.Length > 0 && !embedded.Contains(Norm(s))) info.AllDependencies.Add(Norm(s));
             return info;
         });
 
@@ -540,7 +584,7 @@ namespace Frc6147.Pdm.AddIn
             int errors = 0, warnings = 0;
             var type = TypeOf(fullPath);
             if (type == swDocumentTypes_e.swDocNONE) { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(fullPath) { UseShellExecute = true }); return; }
-            var d = _app.OpenDoc6(fullPath, (int)type, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings);
+            var d = WithVaultSearch(fullPath, () => _app.OpenDoc6(fullPath, (int)type, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings));
             if (d == null) throw new PdmException("SOLIDWORKS could not open " + Path.GetFileName(fullPath) + " (error " + errors + ").");
             _app.ActivateDoc3(d.GetTitle(), true, (int)swRebuildOnActivation_e.swUserDecision, ref errors);
         });

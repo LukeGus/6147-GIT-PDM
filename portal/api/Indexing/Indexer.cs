@@ -183,22 +183,27 @@ public sealed class Indexer(
     private static async Task RelinkReleases(PortalDb db, string repo, CancellationToken ct)
     {
         var releases = await db.Releases.Where(r => r.Repo == repo).OrderBy(r => r.ReleasedAt).ToListAsync(ct);
-        foreach (var group in releases.GroupBy(r => r.Number))
+        foreach (var release in releases)
         {
-            var file = await db.Files.Where(f => f.Repo == repo && f.Number == group.Key && !f.Deleted)
-                .OrderByDescending(f => f.Id).FirstOrDefaultAsync(ct);
-            if (file == null) continue;
-            foreach (var r in group) r.FileId = file.Id;
-            var last = group.Last();
-            file.Revision = last.Revision;
-            if (last.RevisedAt == null) file.State = FileState.Released;
-            else
+            var paths = release.DrawingPaths.Append(release.Path).ToArray();
+            var seq = await db.Commits.Where(c => c.Repo == repo && c.Sha == release.CommitSha)
+                .Select(c => (int?)c.Seq).SingleOrDefaultAsync(ct);
+            var versions = await db.Versions.Where(v => v.Repo == repo && paths.Contains(v.Path) && v.Seq <= seq)
+                .OrderByDescending(v => v.Seq).Select(v => new { v.Path, v.FileId }).ToListAsync(ct);
+            foreach (var path in paths)
             {
-                var changedAfter = await db.Versions.AnyAsync(v => v.FileId == file.Id && v.Commit.Date > last.RevisedAt, ct);
-                file.State = changedAfter ? FileState.WorkInProgress : FileState.Revising;
-                file.RevisingBy = changedAfter ? null : last.RevisedBy;
-                file.RevisingSince = changedAfter ? null : last.RevisedAt;
-                file.RevisingReason = changedAfter ? null : last.RevisedReason;
+                var id = versions.FirstOrDefault(v => v.Path == path)?.FileId;
+                var file = await db.Files.Where(f => f.Repo == repo && !f.Deleted && f.Number == release.Number &&
+                    (id != null ? f.Id == id : f.Path == path)).FirstOrDefaultAsync(ct);
+                if (file == null) continue;
+                if (path == release.Path) release.FileId = file.Id;
+                var changedAfter = release.RevisedAt != null && await db.Versions.AnyAsync(v =>
+                    v.FileId == file.Id && v.Commit.Date > release.RevisedAt, ct);
+                file.Revision = release.Revision;
+                file.State = release.RevisedAt == null ? FileState.Released : changedAfter ? FileState.WorkInProgress : FileState.Revising;
+                file.RevisingBy = file.State == FileState.Revising ? release.RevisedBy : null;
+                file.RevisingSince = file.State == FileState.Revising ? release.RevisedAt : null;
+                file.RevisingReason = file.State == FileState.Revising ? release.RevisedReason : null;
             }
         }
         await db.SaveChangesAsync(ct);

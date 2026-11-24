@@ -577,6 +577,8 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
             Item("download", "Get latest", true, () => _ = _app.GetLatestAsync());
             Item("folder-open", n.IsFolder ? "Open folder" : "Show in folder", true, () => _app.OpenFolder(n.Path));
+            if (n.IsFolder && !string.IsNullOrEmpty(n.Path) && _app.Vault != null)
+                Item("trash-2", "Delete folder", true, () => _ = RunPaneAction(() => DeleteFolder(n)));
             if (!n.IsFolder && _app.Vault != null && PortalId(n) is long id && id > 0)
             {
                 Item("clock", "History", true, () => _ = RunPaneAction(() => History(n)));
@@ -643,6 +645,40 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private static long? PortalId(Node n) => n.Status?.PortalId;
 
+        internal async System.Threading.Tasks.Task DeleteFolder(Node node)
+        {
+            var vault = _app.Vault;
+            var status = await vault.StatusAsync(true, default);
+            var children = status.Files.Values.Where(f => f.Path.StartsWith(node.Path + "/", StringComparison.OrdinalIgnoreCase) &&
+                VaultPaths.IsCad(f.Path)).OrderBy(f => f.Path).ToList();
+            var paths = children.Where(f => f.Tracked).Select(f => f.Path).ToArray();
+            if (paths.Length == 0) throw new PdmException("There are no saved CAD files in this folder.");
+            var blocked = children.FirstOrDefault(f => f.New || f.Modified || f.OutOfDate || f.Queued || f.DeletedOnServer ||
+                f.PortalState == "Released" || f.PortalState == "Revising" || f.Lock != null && !f.LockMine);
+            if (!status.Online || blocked != null)
+                throw new PdmException(blocked == null ? "Connect to the server before deleting a folder." :
+                    "Check the status of " + blocked.Path + " before deleting this folder. " + blocked.Words);
+            var docs = paths.Select(vault.CheckedCadPath).ToList();
+            var parents = docs.SelectMany(_app.Host.OpenParents).Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(p => _app.Host.Dependencies(p).Count);
+            var close = parents.Concat(docs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (_app.Host.UnsavedAmong(close).Count > 0) throw new PdmException("Check in your open changes before deleting this folder.");
+            if (!Ask.Show("Delete " + VaultPaths.FileName(node.Path) + "?", "This removes " + Vault.Plural(paths.Length, "CAD file") +
+                ". Files that use them may lose their references. You can restore them from History.", "Delete folder", "Cancel", true)) return;
+            var checkout = await vault.CheckOutAsync(paths, null, default);
+            if (!checkout.Ok)
+            {
+                var newLocks = checkout.Done.Where(p => status.Get(p)?.LockMine != true).ToArray();
+                if (newLocks.Length > 0) await vault.UndoCheckOutAsync(newLocks, null, default);
+                throw new PdmException(string.Join("\n", checkout.Problems.Concat(checkout.OutOfDate)));
+            }
+            foreach (var doc in close) _app.Host.CloseClean(doc);
+            var result = await vault.DeleteAsync(paths, "Delete folder " + node.Path, default);
+            if (!result.Ok) throw new PdmException(string.Join("\n", result.Problems));
+            _app.Show(MessageKind.Info, result.Queued ? "The deletion is waiting to send." : "Folder CAD files deleted.");
+            _app.SoonRefresh(true);
+        }
+
         internal async System.Threading.Tasks.Task Delete(Node node, long id)
         {
             try
@@ -689,10 +725,17 @@ namespace Frc6147.Pdm.AddIn.Ui
                     if (files == null || files.Count == 0) { _app.Show(MessageKind.Info, "No deleted files."); return; }
                     var pick = new InputForm("Deleted files");
                     var row = pick.Choice("File to restore", files.Select(f => f.Path));
+                    var scope = pick.Choice("Restore", new[] { "This file", "All CAD files from the same deletion" });
                     if (!pick.Show("Restore")) return;
                     var selected = files[row.SelectedIndex];
-                    path = current = selected.Path;
-                    commit = selected.RestoreFromCommit;
+                    var paths = scope.SelectedIndex == 0 || string.IsNullOrEmpty(selected.DeletedInCommit) ? new[] { selected.Path } :
+                        files.Where(f => f.DeletedInCommit == selected.DeletedInCommit).Select(f => f.Path).ToArray();
+                    var result = await vault.RestoreDeletedAsync(paths, selected.RestoreFromCommit,
+                        "Restore " + Vault.Plural(paths.Length, "CAD file") + " from " + selected.RestoreFromCommit.Substring(0, 8), default);
+                    if (!result.Ok) throw new PdmException(string.Join("\n", result.Problems));
+                    _app.Show(MessageKind.Info, result.Queued ? "The restore is waiting to send." : "Restored " + Vault.Plural(paths.Length, "file") + ".");
+                    _app.SoonRefresh(true);
+                    return;
                 }
                 else
                 {
@@ -713,24 +756,20 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var copy = await vault.SnapshotAsync(commit, path, default);
                 if (open) { _app.Host.OpenHistorical(copy, path, vault.Root); return; }
                 if (_app.Host.UnsavedAmong(new[] { target }).Count > 0) throw new PdmException("Check in your open changes first.");
-                if (deleted && System.IO.File.Exists(target)) throw new PdmException("A file already uses this name.");
-                if (!deleted)
-                {
-                    var result = await vault.CheckOutAsync(new[] { current }, null, default);
-                    if (!result.Ok) throw new PdmException(string.Join("\n", result.Problems.Concat(result.OutOfDate)));
-                    if ((await vault.StatusAsync(false, default)).Get(current)?.Modified != false)
-                        throw new PdmException("Check in the changes to this file first.");
-                }
+                var checkout = await vault.CheckOutAsync(new[] { current }, null, default);
+                if (!checkout.Ok) throw new PdmException(string.Join("\n", checkout.Problems.Concat(checkout.OutOfDate)));
+                if ((await vault.StatusAsync(false, default)).Get(current)?.Modified != false)
+                    throw new PdmException("Check in the changes to this file first.");
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target));
                 _app.Host.BeforeFilesChange(new[] { target });
                 try
                 {
-                    System.IO.File.Copy(copy, target, !deleted);
+                    System.IO.File.Copy(copy, target, true);
                     new System.IO.FileInfo(target).IsReadOnly = false;
                 }
                 finally { _app.Host.AfterFilesChange(new[] { target }); }
                 await _app.CheckInAsync(new CheckInRequest { Files = new List<string> { current },
-                    Comment = (deleted ? "Restore " : "Roll back ") + VaultPaths.FileName(current) + " from " + commit.Substring(0, 8) });
+                    Comment = "Roll back " + VaultPaths.FileName(current) + " from " + commit.Substring(0, 8) });
             }
             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
         }

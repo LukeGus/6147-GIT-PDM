@@ -14,20 +14,29 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
 {
     private readonly PortalOptions _o = options.Value;
 
+    private IQueryable<PdmFile> Drawings(PdmFile model) => db.Files.Where(f => f.Repo == model.Repo &&
+        f.Number == model.Number && f.Kind == "drawing" && !f.Deleted &&
+        db.References.Any(r => r.VersionId == f.LatestVersionId && r.ChildPath.ToLower() == model.Path.ToLower()));
+
+    public async Task<string[]> ReleaseDrawings(long fileId, CancellationToken ct)
+    {
+        var file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
+        return file.Kind == "drawing" ? [] : await Drawings(file).OrderBy(f => f.Path).Select(f => f.Path).ToArrayAsync(ct);
+    }
+
     public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct, string? expectedRevision = null)
     {
         if (string.IsNullOrWhiteSpace(comment)) throw new PortalProblem(400, "Add a comment that says what this release is for.");
         var file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
+        await indexer.Run(file.Repo, false, ct);
+        db.ChangeTracker.Clear();
+        file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
         if (file.Deleted) throw new PortalProblem(409, "That file was deleted. Restore it first.");
         if (string.IsNullOrEmpty(file.Number)) throw new PortalProblem(409, "This file has no part number, so it cannot be released.");
         if (file.State == FileState.Released)
             throw new PortalProblem(409, $"{file.Number} is already released at revision {file.Revision}. Revise it first.");
         if (file.State == FileState.Revising)
             throw new PortalProblem(409, $"{file.Number} is being revised by {file.RevisingBy}. Check in the changes first.");
-
-        await indexer.Run(file.Repo, false, ct);
-        db.ChangeTracker.Clear();
-        file = (await db.Files.FindAsync([fileId], ct))!;
 
         IndexedCommit? commit;
         if (string.IsNullOrWhiteSpace(commitSha))
@@ -54,6 +63,22 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         var rules = await db.Settings.AsNoTracking().Where(s => s.Repo == file.Repo)
             .OrderByDescending(s => s.Seq).Select(s => s.Json).FirstOrDefaultAsync(ct);
         ReleaseCard.Check(rules, version, file.Kind, rev);
+        if (file.Kind == "drawing" && await db.References.AnyAsync(r => r.VersionId == version.Id &&
+            db.Files.Any(f => f.Repo == file.Repo && !f.Deleted && f.Kind != "drawing" && f.Number == file.Number &&
+                f.Path.ToLower() == r.ChildPath.ToLower()), ct))
+            throw new PortalProblem(409, "Release the model to release its drawing.");
+        List<PdmFile> drawings = file.Kind == "drawing" ? [] : await Drawings(file).ToListAsync(ct);
+        foreach (var drawing in drawings)
+        {
+            var saved = await db.Versions.FindAsync([drawing.LatestVersionId!.Value], ct);
+            if (drawing.State != FileState.WorkInProgress || saved == null || saved.Seq > commit.Seq || saved.Meta == null ||
+                !saved.Meta.RootElement.TryGetProperty("properties", out var props) || props.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                !props.TryGetProperty("Revision", out var revision) || revision.ValueKind != System.Text.Json.JsonValueKind.String || revision.GetString() != rev)
+                throw new PortalProblem(409, $"Release from the 6147 tab to save {drawing.Name} at revision {rev}.");
+            ReleaseCard.Check(rules, saved, drawing.Kind, rev);
+        }
+        if (drawings.Count > 0 && version.Id != file.LatestVersionId)
+            throw new PortalProblem(409, "Get latest before releasing the model and its drawing.");
         var tag = $"release/{file.Number}/{rev}";
         if (await gitea.TagExists(file.Repo, tag, ct))
             throw new PortalProblem(409, $"The tag {tag} already exists. Ask an admin to look at it.");
@@ -64,10 +89,16 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
             FileId = file.Id, Repo = file.Repo, Number = file.Number!, Revision = rev, Comment = comment.Trim(),
             ReleasedBy = user, ReleasedAt = DateTimeOffset.UtcNow, CommitSha = commit.Sha, Path = version.Path,
             LfsOid = version.LfsOid, MetaBlob = version.MetaBlob, TagName = tag,
+            DrawingPaths = drawings.Select(d => d.Path).Order().ToArray(),
         };
         db.Releases.Add(release);
         file.State = FileState.Released;
         file.Revision = rev;
+        foreach (var drawing in drawings)
+        {
+            drawing.State = FileState.Released;
+            drawing.Revision = rev;
+        }
         ActivityLog.Add(db, "release", user, file.Repo, $"{user} released {file.Number} revision {rev}: {comment.Trim()}",
             file.Id, file.Number, version.Path, commit.Sha);
         await db.SaveChangesAsync(ct);
@@ -84,12 +115,19 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
             throw new PortalProblem(409, file.State == FileState.Revising
                 ? $"{file.Number} is already being revised by {file.RevisingBy}."
                 : $"{file.Number ?? file.Name} is not released, so you can just check it out and change it.");
-        file.State = FileState.Revising;
-        file.RevisingBy = user;
-        file.RevisingSince = DateTimeOffset.UtcNow;
-        file.RevisingReason = reason.Trim();
-        var rel = await db.Releases.Where(r => r.FileId == fileId).OrderByDescending(r => r.ReleasedAt).FirstOrDefaultAsync(ct);
-        if (rel != null) { rel.RevisedBy = user; rel.RevisedAt = file.RevisingSince; rel.RevisedReason = file.RevisingReason; }
+        var rel = await db.Releases.Where(r => r.Repo == file.Repo && (r.FileId == fileId || r.DrawingPaths.Contains(file.Path)))
+            .OrderByDescending(r => r.ReleasedAt).FirstOrDefaultAsync(ct);
+        var members = rel == null ? [file] : await db.Files.Where(f => f.Repo == file.Repo && !f.Deleted &&
+            (f.Id == rel.FileId || rel.DrawingPaths.Contains(f.Path))).ToListAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var member in members)
+        {
+            member.State = FileState.Revising;
+            member.RevisingBy = user;
+            member.RevisingSince = now;
+            member.RevisingReason = reason.Trim();
+        }
+        if (rel != null) { rel.RevisedBy = user; rel.RevisedAt = now; rel.RevisedReason = reason.Trim(); }
         ActivityLog.Add(db, "revise", user, file.Repo, $"{user} started a revise of {file.Number}: {reason.Trim()}",
             file.Id, file.Number, file.Path);
         await db.SaveChangesAsync(ct);
@@ -135,6 +173,17 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
             {
                 problems.Add($"{name} is being revised. Check it in from SOLIDWORKS with the 6147 tab so the revise is sent along.");
             }
+        }
+        var revising = files.Where(f => f.State == FileState.Revising &&
+            string.Equals(f.RevisingBy, pusher, StringComparison.OrdinalIgnoreCase) &&
+            f.Number != null && revise.Contains(f.Number)).Select(f => f.Number!).Distinct().ToArray();
+        if (revising.Length > 0)
+        {
+            var releases = await db.Releases.AsNoTracking().Where(r => r.Repo == repo && revising.Contains(r.Number))
+                .OrderByDescending(r => r.ReleasedAt).ToListAsync(ct);
+            foreach (var release in releases.DistinctBy(r => r.Number).Where(r => r.DrawingPaths.Length > 0))
+                if (release.DrawingPaths.Append(release.Path).Any(p => !cad.Contains(p.ToLowerInvariant())))
+                    problems.Add($"Check in {release.Number} and its drawing together from the 6147 tab.");
         }
         return new HookCheckResult(problems.Count == 0, problems);
     }

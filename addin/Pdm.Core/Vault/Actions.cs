@@ -86,6 +86,8 @@ namespace Frc6147.Pdm.Core.Vault
                 var sent = await SendAsync(progress, ct).ConfigureAwait(false);
                 res.Problems.AddRange(sent.Problems);
                 res.Notes.AddRange(sent.Notes);
+                res.Unsaved.AddRange(sent.Unsaved);
+                res.Message = sent.Message;
                 if (!sent.Ok) return res;
             }
             var incoming = await IncomingAsync(ct).ConfigureAwait(false);
@@ -258,8 +260,20 @@ namespace Frc6147.Pdm.Core.Vault
             if (Online) await FetchAsync(ct).ConfigureAwait(false);
             var st = await StatusAsync(false, ct).ConfigureAwait(false);
             var set = new List<string>();
-            void AddFile(string p) { if (!set.Contains(p, StringComparer.OrdinalIgnoreCase)) set.Add(p); }
+            string CanonicalPath(string p) => st.Get(p)?.Path ?? p;
+            void AddFile(string p) { if (!set.Contains(p, StringComparer.OrdinalIgnoreCase)) set.Add(CanonicalPath(p)); }
             foreach (var f in req.Files) AddFile(f);
+            if (Online && Portal != null)
+            {
+                foreach (var file in set.Select(st.Get).Where(f => f?.PortalState == "Revising" && f.PortalId.HasValue).ToList())
+                {
+                    var releases = await Portal.GetAsync<List<ReleaseInfo>>("/files/" + file.PortalId.Value + "/releases", ct).ConfigureAwait(false);
+                    var release = releases?.FirstOrDefault();
+                    if (release == null || release.DrawingPaths.Count == 0) continue;
+                    AddFile(release.Path);
+                    foreach (var drawing in release.DrawingPaths) AddFile(drawing);
+                }
+            }
 
             // 1. References: add new files they need, refuse files outside the vault.
             var infos = new Dictionary<string, CadInfo>(StringComparer.OrdinalIgnoreCase);
@@ -363,7 +377,7 @@ namespace Frc6147.Pdm.Core.Vault
                 var number = info != null && info.Properties.TryGetValue("Number", out var n) && !string.IsNullOrWhiteSpace(n)
                     ? n : rules.NumberFromName(VaultPaths.FileName(p));
                 var sw = info != null && info.SwVersion > 0 ? info.SwVersion : rules.SwVersion;
-                var problem = MetaFile.Write(Root, p, MetaFile.Build(p, number, sw, info, Root));
+                var problem = MetaFile.Write(Root, p, MetaFile.Build(p, number, sw, info, Root, CanonicalPath));
                 if (problem != null) res.Problems.Add(problem);
                 else metas.Add(VaultPaths.MetaFor(p));
             }
@@ -417,6 +431,7 @@ namespace Frc6147.Pdm.Core.Vault
             // 7. Send it, then release the check outs.
             var sent = await SendAsync(progress, ct).ConfigureAwait(false);
             res.Problems.AddRange(sent.Problems);
+            res.Unsaved.AddRange(sent.Unsaved);
             res.Notes.AddRange(sent.Notes);
             res.Queued = sent.Queued;
             res.Done.AddRange(set);
@@ -462,12 +477,34 @@ namespace Frc6147.Pdm.Core.Vault
                 {
                     if (Portal != null && await Portal.CheckAddinVersionAsync(ct).ConfigureAwait(false) is string update)
                     { res.Problems.Add(update); return res; }
-                    var rb = await G(ct, "rebase", "--autostash", Origin).ConfigureAwait(false);
-                    if (!rb.Ok)
+                    if (!(await G(ct, "merge-base", "--is-ancestor", Origin, "HEAD").ConfigureAwait(false)).Ok)
                     {
-                        await G(ct, "rebase", "--abort").ConfigureAwait(false);
-                        res.Problems.Add("Your check in clashes with a change on the server. Tell an admin. Your files are safe on this PC.");
-                        return res;
+                        var fork = (await GCheck(ct, "merge-base", "HEAD", Origin).ConfigureAwait(false)).Out.Trim();
+                        var changes = await Task.WhenAll(GCheck(ct, "diff", "--name-only", "-z", "--no-renames", fork, "HEAD"),
+                            GCheck(ct, "diff", "--name-only", "-z", "--no-renames", fork, Origin)).ConfigureAwait(false);
+                        var touched = changes.SelectMany(diff => diff.Out.Split('\0')).Where(p => p.Length > 0 && VaultPaths.IsCad(p))
+                            .Select(Full).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                        res.Unsaved.AddRange(Host.UnsavedAmong(touched));
+                        if (res.Unsaved.Count > 0)
+                        {
+                            res.Message = "Save or close these files before sending your check in: " + string.Join(", ", res.Unsaved) + ".";
+                            return res;
+                        }
+                        Host.BeforeFilesChange(touched);
+                        try
+                        {
+                            var rebase = await G(ct, "rebase", "--autostash", Origin).ConfigureAwait(false);
+                            if (!rebase.Ok)
+                            {
+                                var abort = await G(ct, "rebase", "--abort").ConfigureAwait(false);
+                                res.Problems.Add(abort.Ok || !Directory.Exists(Path.Combine(Root, ".git", "rebase-merge")) &&
+                                    !Directory.Exists(Path.Combine(Root, ".git", "rebase-apply"))
+                                    ? "Your check in clashes with a change on the server. Tell an admin. Your files are safe on this PC."
+                                    : "Git could not finish or undo the check in. Leave the vault open and tell an admin.");
+                                return res;
+                            }
+                        }
+                        finally { Host.AfterFilesChange(touched.Where(File.Exists)); }
                     }
                     progress?.Report(new OpProgress("Sending to the server"));
                     var push = await LfsPushWithProgress(progress, queue, ct).ConfigureAwait(false);

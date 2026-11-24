@@ -131,6 +131,38 @@ namespace Frc6147.Pdm.Tests
         }
 
         [Fact]
+        public async Task FolderRestorePreservesAllFilesAndCardsAndRefusesACollision()
+        {
+            Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);
+            var author = A();
+            await author.Setup();
+            var suffix = Guid.NewGuid().ToString("n").Substring(0, 8);
+            var first = Folder + "Folder test " + suffix + "/6147-27-DT-3811 Side pLate.sLDPRT";
+            var second = Folder + "Folder test " + suffix + "/6147-27-DT-3812 End Plate.SLDPRT";
+            var files = new[] { first, second };
+            author.Write(first, "the side");
+            author.Write(second, "the end");
+            Ok(await author.V.CheckInAsync(new CheckInRequest { Files = files.ToList(), Comment = "Add a folder" }, null, Ct));
+            var parent = (await author.Git("rev-parse", "HEAD")).Trim();
+            var meta = files.Select(VaultPaths.MetaFor).ToDictionary(p => p, p => author.Read(p));
+            Ok(await author.V.CheckOutAsync(files, null, Ct));
+            Ok(await author.V.DeleteAsync(files, "Delete a folder", Ct));
+            var reader = B();
+            await reader.Setup();
+            Assert.All(files, p => Assert.False(File.Exists(reader.V.Full(p))));
+            reader.Write(second, "keep me");
+            await Assert.ThrowsAsync<PdmException>(() => reader.V.RestoreDeletedAsync(files, parent, "Restore a folder", Ct));
+            Assert.False(File.Exists(reader.V.Full(first)));
+            Assert.Equal("keep me", reader.Read(second));
+            File.Delete(reader.V.Full(second));
+            Ok(await reader.V.RestoreDeletedAsync(files, parent, "Restore a folder", Ct));
+            Assert.Equal("the side", reader.Read(first));
+            Assert.Equal("the end", reader.Read(second));
+            Assert.All(meta, pair => Assert.Equal(pair.Value, reader.Read(pair.Key)));
+            Assert.All(files, p => Assert.True(reader.ReadOnly(p)));
+        }
+
+        [Fact]
         public async Task SetupMakesLockableFilesReadOnlyAndUsesOurHelper()
         {
             Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);

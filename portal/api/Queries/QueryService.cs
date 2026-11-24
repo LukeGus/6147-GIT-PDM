@@ -18,7 +18,7 @@ public sealed record LockDto(string Id, string Repo, string Path, string Owner, 
 
 public sealed record ReleaseDto(long Id, string Number, string Revision, string Comment, string ReleasedBy, DateTimeOffset ReleasedAt,
     string Commit, string Path, string? LfsOid, string Tag, string? RevisedBy, DateTimeOffset? RevisedAt, string? RevisedReason,
-    List<ShopFileDto> ShopFiles);
+    List<ShopFileDto> ShopFiles, string[] DrawingPaths);
 
 public sealed record ShopFileDto(string Name, long Size, string Sha256, string UploadedBy, DateTimeOffset UploadedAt);
 
@@ -86,13 +86,17 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
             f.RevisingBy, f.RevisingSince, f.RevisingReason, previews, await Releases(f.Id, ct));
     }
 
+    private IQueryable<Release> ReleasesFor(long fileId) => db.Releases.Where(r => r.FileId == fileId ||
+        db.Files.Any(f => f.Id == fileId && f.Repo == r.Repo && f.Kind == "drawing" &&
+            (r.DrawingPaths.Contains(f.Path) || db.Versions.Any(v => v.FileId == f.Id && r.DrawingPaths.Contains(v.Path)))));
+
     public async Task<List<ReleaseDto>> Releases(long fileId, CancellationToken ct) =>
-        (await db.Releases.AsNoTracking().Include(r => r.ShopFiles).Where(r => r.FileId == fileId)
+        (await ReleasesFor(fileId).AsNoTracking().Include(r => r.ShopFiles)
             .OrderByDescending(r => r.ReleasedAt).ToListAsync(ct)).Select(ToDto).ToList();
 
     public static ReleaseDto ToDto(Release r) => new(r.Id, r.Number, r.Revision, r.Comment, r.ReleasedBy, r.ReleasedAt, r.CommitSha,
         r.Path, r.LfsOid, r.TagName, r.RevisedBy, r.RevisedAt, r.RevisedReason,
-        r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList());
+        r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(), r.DrawingPaths);
 
     public async Task<List<VersionDto>> History(long id, CancellationToken ct)
     {
@@ -102,7 +106,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
 
     private async Task<List<VersionDto>> Versions(IQueryable<FileVersion> q, long fileId, CancellationToken ct)
     {
-        var rels = await db.Releases.Where(r => r.FileId == fileId).Select(r => new { r.CommitSha, r.Revision }).ToListAsync(ct);
+        var rels = await ReleasesFor(fileId).Select(r => new { r.CommitSha, r.Revision }).ToListAsync(ct);
         var rows = await q.AsNoTracking().OrderByDescending(v => v.Seq)
             .Select(v => new { v, v.Commit.Sha, v.Commit.Author, v.Commit.Message, v.Commit.Date }).ToListAsync(ct);
         return rows.Select(r => new VersionDto(r.v.Id, r.Sha, r.v.Seq, r.v.Path, r.v.Change, r.v.LfsOid, r.v.LfsSize, r.Author,

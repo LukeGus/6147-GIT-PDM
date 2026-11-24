@@ -99,6 +99,8 @@ public static class Api
         api.MapGet("/files/{id:long}/where-used", (long id, string? commit, QueryService qs, CancellationToken ct) =>
             qs.WhereUsed(id, commit, ct)).WithTags("Files");
         api.MapGet("/files/{id:long}/releases", (long id, QueryService qs, CancellationToken ct) => qs.Releases(id, ct)).WithTags("Workflow");
+        api.MapGet("/files/{id:long}/release-drawings", (long id, WorkflowService wf, CancellationToken ct) =>
+            wf.ReleaseDrawings(id, ct)).WithTags("Workflow");
 
         api.MapPost("/files/{id:long}/release", async (long id, ReleaseRequest req, ClaimsPrincipal user, WorkflowService wf,
             CancellationToken ct) => QueryService.ToDto(await wf.Release(user.User(), id, req.Commit, req.Comment, ct, req.ExpectedRevision)))

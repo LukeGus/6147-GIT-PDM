@@ -599,6 +599,11 @@ namespace Pdm.Portal.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("commit_sha");
 
+                    b.PrimitiveCollection<string[]>("DrawingPaths")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("drawing_paths");
+
                     b.Property<long?>("FileId")
                         .HasColumnType("bigint")
                         .HasColumnName("file_id");

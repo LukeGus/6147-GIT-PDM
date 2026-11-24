@@ -271,6 +271,54 @@ public class PortalTests(PortalFixture f)
     }
 
     [Fact]
+    public async Task Model_and_drawing_share_revisions_and_hook_protection()
+    {
+        Need();
+        using var a = await Clone.Make(f.UserA, PassA);
+        const string number = "6147-27-IN-0421";
+        var model = $"{Folder}/Release Pair/{number} Side Plate.SLDPRT";
+        var drawing = $"{Folder}/Release Pair/{number} Side Plate.sLDDRW";
+        void Save(string modelRev, string drawingRev)
+        {
+            a.Cad(model, number, revision: modelRev);
+            a.Cad(drawing, number, refs: [new { path = model }], revision: drawingRev);
+        }
+        Save("A", "B");
+        await a.CommitPush("Save model and drawing with different letters");
+        await f.Index();
+        var modelId = await FileId(model);
+        var drawingId = await FileId(drawing);
+        Assert.Equal(drawing, (await Json.Read(await f.A.GetAsync($"/api/files/{modelId}/release-drawings")))[0].GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await f.A.PostAsync($"/api/files/{modelId}/release", Json.Body(new { comment = "First release" }))).StatusCode);
+        Save("A", "A");
+        var commitA = await a.CommitPush("Set both revisions to A");
+        var releaseA = await Json.Read(await f.A.PostAsync($"/api/files/{modelId}/release", Json.Body(new { commit = commitA, comment = "First release" })));
+        Assert.Equal(drawing, releaseA.GetProperty("drawingPaths")[0].GetString());
+        Assert.Equal(releaseA.GetProperty("id").GetInt64(), (await Json.Read(await f.B.GetAsync($"/api/files/{drawingId}/releases")))[0].GetProperty("id").GetInt64());
+        foreach (var path in new[] { model, drawing, VaultPaths.CadToMeta(drawing) })
+            Assert.False((await Check(new { repo = f.Repo, pusher = f.UserA, paths = new[] { path } })).GetProperty("ok").GetBoolean());
+        await Json.Read(await f.A.PostAsync($"/api/files/{drawingId}/revise", Json.Body(new { reason = "Fit it to the frame" })));
+        var opt = new[] { "pdm-revise=" + number };
+        Assert.False((await Check(new { repo = f.Repo, pusher = f.UserA, options = opt, paths = new[] { model } })).GetProperty("ok").GetBoolean());
+        Assert.False((await Check(new { repo = f.Repo, pusher = f.UserB, options = opt, paths = new[] { model, drawing } })).GetProperty("ok").GetBoolean());
+        Assert.True((await Check(new { repo = f.Repo, pusher = f.UserA, options = opt, paths = new[] { model, drawing } })).GetProperty("ok").GetBoolean());
+        Save("B", "B");
+        var commitB = await a.CommitPush("Set both revisions to B", opt);
+        var releaseB = await Json.Read(await f.B.PostAsync($"/api/files/{modelId}/release", Json.Body(new { commit = commitB, comment = "Second release" })));
+        Assert.Equal("B", releaseB.GetProperty("revision").GetString());
+        var tags = await a.Run("ls-remote", "--tags", "origin");
+        Assert.Contains($"{commitA}\trefs/tags/release/{number}/A^{{}}", tags);
+        Assert.Contains($"{commitB}\trefs/tags/release/{number}/B^{{}}", tags);
+        await f.App.Services.GetRequiredService<Indexer>().Run(f.Repo, true, CancellationToken.None);
+        foreach (var path in new[] { model, drawing })
+        {
+            var file = await Json.Read(await f.A.GetAsync($"/api/files/{await FileId(path)}"));
+            Assert.Equal("Released", file.GetProperty("file").GetProperty("state").GetString());
+            Assert.Equal("B", file.GetProperty("file").GetProperty("revision").GetString());
+        }
+    }
+
+    [Fact]
     public async Task Release_revise_and_the_hook_check()
     {
         Need();
