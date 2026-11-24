@@ -53,7 +53,7 @@ With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `p
 
 ## Materials and Shop
 
-- Use **Materials** in the portal to add a shared material. For a printed sample, copy the model volume in cm3 from its SOLIDWORKS data card, weigh the finished print in grams, and enter both values along with the filament and printer settings. The portal calculates the effective density. Keep separate profiles for settings that produce different densities.
+- Use **Materials** in the portal to add a shared material. For a printed sample, copy the model volume in cm3 from its SOLIDWORKS data card, weigh the finished print in pounds, and enter both values along with the filament and printer settings. The portal calculates the effective density. Keep separate profiles for settings that produce different densities.
 - Use **Archive completed** on **Shop** to move made jobs into **Shop history**. Use **Reopen** when another run of that revision is needed. The activity log records the earlier completion.
 - Admins can break a check out in the SOLIDWORKS file menu or on **Who has what**. Local edits stay on the first PC. If that user had a waiting check-in, preserve the local vault and coordinate recovery before asking them to try again.
 - To clean up an older vault, run `bash vault-seed/organize-vault.sh`. It checks the old folders and removes README-only duplicates. It keeps paths to tracked CAD. Publish the matching seed and template tag using the scripts below.

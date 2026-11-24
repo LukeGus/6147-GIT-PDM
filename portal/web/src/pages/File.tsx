@@ -1,4 +1,5 @@
 import { Box, ChevronRight, Download, FileDown, Image, Layers, ListTree, Network } from "lucide-react";
+import { formatWeight } from "../lib/weight";
 import { Fragment, lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useBom, useFile, useHistory, useMe, useWhereUsed } from "../api/hooks";
@@ -125,8 +126,8 @@ function DataCard({ d }: { d: FileDetail }) {
         )}
         {d.file.kind !== "drawing" && (
           <>
-            <dt>Mass</dt>
-            <dd>{d.meta?.mass == null ? "Unavailable" : `${d.meta.mass.toLocaleString()} kg`}</dd>
+            <dt>Weight</dt>
+            <dd>{formatWeight(d.meta?.mass)}</dd>
           </>
         )}
         {d.latest?.lfsSize != null && (
@@ -150,7 +151,7 @@ function DataCard({ d }: { d: FileDetail }) {
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Mass</th>
+                  <th>Weight</th>
                   {configKeys.map((k) => (
                     <th key={k}>{k}</th>
                   ))}
@@ -160,7 +161,7 @@ function DataCard({ d }: { d: FileDetail }) {
                 {configs.map((c) => (
                   <tr key={c.name}>
                     <td>{c.name}</td>
-                    <td>{c.mass == null ? "Unavailable" : `${c.mass.toLocaleString()} kg`}</td>
+                    <td>{formatWeight(c.mass)}</td>
                     {configKeys.map((k) => (
                       <td key={k}>{c.properties?.[k] ?? ""}</td>
                     ))}

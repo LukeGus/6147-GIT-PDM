@@ -403,6 +403,13 @@
 }
 
 /* Shop */
+.shop-history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
 .shop-files {
   display: flex;
   flex-wrap: wrap;

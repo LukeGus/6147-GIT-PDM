@@ -892,11 +892,16 @@ namespace Frc6147.Pdm.AddIn.Ui
             var showVaultActions = _app.Screen == Screen.Main ? Visibility.Visible : Visibility.Collapsed;
             _folders.Visibility = _getLatest.Visibility = _deletedFiles.Visibility = showVaultActions;
             _folders.IsEnabled = _getLatest.IsEnabled = _deletedFiles.IsEnabled = !_app.Busy && !ShowingPaneDialog;
-            var host = _app.Settings.GiteaHost;
-            if (!signedIn) { _statusText.Text = "Not signed in, " + host; _dot.SetResourceReference(Shape.FillProperty, "Muted"); return; }
+            if (!signedIn)
+            {
+                _statusText.Text = "Not signed in";
+                _statusText.ToolTip = null;
+                _dot.SetResourceReference(Shape.FillProperty, "Muted");
+                return;
+            }
             var online = _app.Screen != Screen.Main || _app.Online;
             var queued = _app.Status?.QueuedCheckIns ?? 0;
-            _statusText.Text = (online ? "Online" : "Offline") + ", " + host + ", " + _app.Me +
+            _statusText.Text = (online ? "Online" : "Offline") + ", " + _app.Me +
                                (queued > 0 ? ", " + Vault.Plural(queued, "check in") + " waiting" : "");
             _statusText.ToolTip = online
                 ? (_app.LiveConnected ? "Connected. The list updates by itself." : "Connected. Live updates are paused. Use Get latest to see changes.")

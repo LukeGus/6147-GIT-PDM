@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, withRepo } from "../api/client";
 import { useMe } from "../api/hooks";
+import { gramsPerPound } from "../lib/weight";
 import { PageHead } from "../layout/Shell";
 import { Button, Card, Dialog, Input, LoadError, Notice, Select, Skeleton, TextArea, errorText } from "../ui";
 
@@ -30,6 +31,7 @@ export function MaterialsPage() {
   const endpoint = withRepo("/materials");
   const query = useQuery({ queryKey: ["materials", endpoint], queryFn: () => api<Catalog>(endpoint) });
   const [draft, setDraft] = useState<Profile | null>(null);
+  const [samplePounds, setSamplePounds] = useState<string | null>(null);
   const [existingName, setExistingName] = useState<string>();
   const [sha, setSha] = useState<string | null>(null);
   const save = useMutation({
@@ -42,12 +44,13 @@ export function MaterialsPage() {
     setExistingName(profile?.name);
     setSha(query.data?.sha ?? null);
     setDraft({ ...(profile ?? empty) });
+    setSamplePounds(null);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!draft || !query.data) return;
-    const profile = { ...draft, name: draft.name.trim() };
+    const profile = { ...draft, name: draft.name.trim(), sampleGrams };
     if (profile.kind === "stock") {
       profile.filament = profile.printSettings = undefined;
       profile.sampleGrams = profile.sampleCm3 = undefined;
@@ -55,8 +58,12 @@ export function MaterialsPage() {
     save.mutate([...query.data.profiles.filter(p => p.name !== existingName), profile]);
   }
 
-  const calculated = draft?.kind === "print" && (draft.sampleGrams ?? 0) > 0 && (draft.sampleCm3 ?? 0) > 0
-    ? draft.sampleGrams! * 1000 / draft.sampleCm3! : undefined;
+  const sampleGrams = samplePounds == null ? draft?.sampleGrams :
+    samplePounds === "" ? undefined : Number(samplePounds) * gramsPerPound;
+  const displayedPounds = samplePounds ??
+    (draft?.sampleGrams == null ? "" : Number((draft.sampleGrams / gramsPerPound).toPrecision(10)));
+  const calculated = draft?.kind === "print" && sampleGrams && sampleGrams > 0 && draft.sampleCm3 && draft.sampleCm3 > 0
+    ? sampleGrams * 1000 / draft.sampleCm3 : undefined;
   return (
     <>
       <PageHead title="Materials" sub="Shared materials and 3D print profiles for SOLIDWORKS."
@@ -97,8 +104,8 @@ export function MaterialsPage() {
             <Input label="Filament" value={draft.filament ?? ""} required onChange={e => setDraft({ ...draft, filament: e.target.value })} />
             <TextArea label="Printer and slicer settings" value={draft.printSettings ?? ""} required
               onChange={e => setDraft({ ...draft, printSettings: e.target.value })} />
-            <Input label="Sample mass (g)" type="number" step="any" min="0.000001" value={draft.sampleGrams ?? ""}
-              onChange={e => setDraft({ ...draft, sampleGrams: number(e.target.value) })} />
+            <Input label="Sample weight (lbs)" type="number" step="any" min="0.000000001" value={displayedPounds}
+              onChange={e => setSamplePounds(e.target.value)} />
             <Input label={"Sample model volume (cm\u00b3)"} type="number" step="any" min="0.000001" value={draft.sampleCm3 ?? ""}
               help="Copy the model volume from the SOLIDWORKS data card."
               onChange={e => setDraft({ ...draft, sampleCm3: number(e.target.value) })} />

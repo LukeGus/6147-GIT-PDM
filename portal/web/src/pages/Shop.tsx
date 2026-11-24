@@ -131,9 +131,14 @@ export function ShopPage() {
                       {items.map((i) => (
                         <tr key={i.releaseId} className={i.made ? "made-row" : undefined}>
                           <td>
-                            {archived ? <span title={i.madeAt ?? undefined}>Made by {i.madeBy}
-                              {admin && i.canReopen && <Button disabled={archive.isPending} onClick={() => changeArchive(i.releaseId)}>Reopen</Button>}
-                            </span> : <MadeBox item={i} />}
+                            {archived ? (
+                              <div className="shop-history-controls">
+                                <span title={i.madeAt ?? undefined}>Made by {i.madeBy}</span>
+                                {admin && i.canReopen && (
+                                  <Button disabled={archive.isPending} onClick={() => changeArchive(i.releaseId)}>Reopen</Button>
+                                )}
+                              </div>
+                            ) : <MadeBox item={i} />}
                           </td>
                           <td>
                             <PartNumber value={i.number} />
