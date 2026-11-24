@@ -214,7 +214,7 @@ Push options reach the hook (confirmed in G3 with `pdm-archive`). Annotated tags
 
 ## 12. Later (not in G0 to G14)
 
-1. Team access: Tailscale node sharing (free, private), Cloudflare Tunnel with Access, or a reverse proxy on the services VM with TLS. Every URL comes from config, so the add-in only needs a new server address.
-2. Backups: nightly Gitea dump and pg_dump, Proxmox vzdump of CT 104, restic to another tailnet machine, and one restore test.
+1. Private team access over Tailscale. Luke chooses the first users and how their devices get access.
+2. Backup decision. If approved, choose where copies go, how often to make them, and how to test a restore.
 3. Old VM: once there are surely no PDM licenses, delete VM 6147 (`qm destroy 6147`) and run `pct resize 104 rootfs 300G`. Needs Luke's OK.
 4. Season rollover: a script starts the next season folder (Field, Robot, Offseason) and its number counters. Old seasons stay where they are.

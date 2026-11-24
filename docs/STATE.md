@@ -2,6 +2,21 @@
 
 Last updated: 2026-11-24.
 
+## Final review (G14)
+
+The server checks passed. Mark **Ready for team access** once the separate Windows login rehearsal and the remaining SOLIDWORKS checks pass.
+
+- See [the gate review and test results](test-report.md#g14-evidence-by-gate) for the checks against the plan and design.
+- CT 104 runs portal API `20261124-115210-6fb253233a` and web build `20261124-115329-6fb253233a`. Gitea 28.4.0, PostgreSQL 17.12 and Caddy 2.11.9 are on their configured ports. Caddy retries startup if the private IP is late. The portal waits for Gitea before indexing.
+- The portal requires a team sign-in for its API data and spec. The health and add-in version checks and the sign-in routes work before login. The Gitea webhook and release check use loopback and their own secrets. The admin setup token now has four specific scopes. The old full-access token was removed.
+- The add-in feed now serves 0.9.5 at `https://10.10.10.11:8443/updates/`. The downloaded installer matched the feed's SHA256. SOLIDWORKS 2026 SP4.1 loaded 0.9.5 and kept its vault and reference search settings.
+- The full portal API suite passed all 74 tests in 8 minutes 27 seconds on the refreshed code. The old four minute runbook estimate was too low on this connection. The add-in suite passed all 60 tests, and the web unit suite passed all 20 tests. SOLIDWORKS opened the library check assembly with all three references from the second Gitea user's fresh clone.
+- `scripts/test-server.sh` passed on CT 104, including both sign-ins, the hook and release checks, vault index, and the 50 MB Git LFS checksum. A live firewall check also passed from inside and outside the private subnet.
+- Playwright passed 24 desktop, phone, and screenshot tests. The separate G12 Shop scenario needs a rehearsal release number. The seven timed pages were ready in 355 to 373 ms.
+- Two fresh builds of CT 105 at `10.10.10.12` came up after reboot and passed `scripts/test-server.sh`, including the 50 MB Git LFS round trip. CT 105 was removed after each pass. The live vault data stayed on CT 104.
+- Gitleaks 8.30.1 found zero leaks in the project and vault histories or the staged changes.
+- The separate Windows login rehearsal and the hands-on drag and warning checks are still open. Windows did not approve the administrator prompt to create the temporary standard account. Team access is still limited to Luke.
+
 ## Guides and roster setup (G13)
 
 - [Team guide](guide/TEAM-GUIDE.md), [cheat sheet](guide/CHEAT-SHEET.md), [admin guide](guide/ADMIN-GUIDE.md) and [runbook](RUNBOOK.md) cover student setup, daily CAD work, accounts, recovery and updates. The team guide and cheat sheet are together on a [ChatGPT Page](https://chatgpt.com/space/page_106781fb0ee481918dbb051aeb7d3e69) with three screenshots.
@@ -228,7 +243,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 | SSH to the container | 10.10.10.11:22 |
 | Gitea (through Caddy), live | http://10.10.10.11:3000/ (log in as `pdm-admin`) |
 | Gitea itself, live | 127.0.0.1:3001 in the container |
-| Portal API (through Caddy), live | http://10.10.10.11/api (spec /api/openapi.json, health /api/health) |
+| Portal API (through Caddy), live | http://10.10.10.11/api (team sign-in for /api/openapi.json, health /api/health) |
 | Portal web app, live | http://10.10.10.11/ |
 | Portal API itself, live | 127.0.0.1:5080 in the container |
 | Add-in update feed and download page | https://10.10.10.11:8443/updates/ |
@@ -257,7 +272,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G11 Parts library: COTS, hardware, field and KoP importer ready for kickoff
 - [x] G12 Two-person test and fix what breaks
 - [x] G13 Guides, roster setup and the admin runbook
-- [ ] G14 Final review
+- [ ] G14 Final review (separate Windows login and hands-on checks pending)
 
 ## Notes for the next prompts
 - Webhooks may only go to 127.0.0.1:5080; change `WEBHOOK_ALLOWED_HOSTS` if the portal port changes. The LFS locks list is only on the LFS endpoint (`/<owner>/<repo>.git/info/lfs/locks`), not in `/api/v1`.
@@ -270,10 +285,9 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - G8 supports ordinary deletion and restoration from the 6147 tab.
 - G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
 - To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile.
-- G14: investigate why the full portal API suite did not finish in G13. Record a complete run as part of the final review.
-
 ## Later
-- [ ] Decide and roll out private team access
-- [ ] Backups (Gitea dump, pg_dump, vzdump of CT 104, restic offsite, a restore test)
+- [ ] Decide on the private team pilot and create its roster
+- [ ] Decide whether to start backups and where to keep them. Include a restore test if approved.
+- [ ] Add official 2027 Field and Kit of Parts CAD after kickoff
 - [ ] Delete VM 6147, then grow CT 104 to 300 GB
 - [ ] Season rollover script

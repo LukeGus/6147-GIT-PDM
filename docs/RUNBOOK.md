@@ -207,7 +207,7 @@ All scripts run from your PC in Git Bash and are safe to run again. On a new ser
    ```
    bash portal/run-deploy.sh
    ```
-   Publishes a self-contained Linux build, sends it to `/opt/pdm-portal/releases/<time>-<commit>`, writes `/etc/pdm-portal/portal.env` and `pdm-portal.service`, updates the database, switches `current`, restarts and waits for `/api/health`. Keeps the newest 3 releases. To go back, point `/opt/pdm-portal/current` at an older release and `systemctl restart pdm-portal` (only safe if no database change came in between).
+   Publishes a self-contained Linux build, sends it to `/opt/pdm-portal/releases/<time>-<commit>`, writes `/etc/pdm-portal/portal.env` and `pdm-portal.service`, updates the database and switches `current`. On startup the service waits for Gitea to answer before indexing. The script waits for the portal health check and keeps the newest 3 releases. To go back, point `/opt/pdm-portal/current` at an older release and run `systemctl restart pdm-portal`. Check migration compatibility first.
 3. Run `bash scripts/test-server.sh`. It checks private access and hook settings, signs in like the browser and the add-in, and does a live check-in on `pdm-portal-test`. The API spec requires a team sign-in. Caddy keeps the signed Gitea webhook and the release check on loopback.
 
 Data lives in `/var/lib/pdm-portal` (mirror repos, previews, shop files, sign in keys) and the `portal` database.
@@ -217,7 +217,7 @@ Data lives in `/var/lib/pdm-portal` (mirror repos, previews, shop files, sign in
 bash portal/api.Tests/run-tests.sh          allow at least 10 minutes over Tailscale
 bash portal/api.Tests/run-tests.sh --unit   unit tests only, no server needed
 ```
-The integration tests remake `frc6147/pdm-portal-test` and the teams `PortalTestTeam` (pdm-test-a) and `PortalTestAdmins` (pdm-test-b), make short lived `read:user` tokens for the test users, open an SSH tunnel to PostgreSQL and use the `portal_test` database. They never touch the vault or the `portal` database.
+The integration tests remake `frc6147/pdm-portal-test`, set up `PortalTestTeam` and `PortalTestAdmins`, replace the test users' `read:user` tokens, and reach the separate `portal_test` database through SSH. Keep this suite separate from other tests that use the same test repo or database.
 
 ### Rebuild and secret history checks
 

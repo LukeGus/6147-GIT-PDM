@@ -43,3 +43,29 @@ The final runs passed all 60 add-in tests, 74 portal API tests, 20 web unit test
 | G11 | [CAD sources](notes/library-sources.md), `Update-Library.ps1`, and `Test-Library.ps1` cover the catalog, starter hardware, approved CAD sources, cleanup and the fresh assembly round trip. The official season files are due at kickoff. |
 | G12 | The table above records each completed workflow and its timing. The separate Windows login rehearsal remains open. |
 | G13 | [Team guide](guide/TEAM-GUIDE.md), [cheat sheet](guide/CHEAT-SHEET.md), [admin guide](guide/ADMIN-GUIDE.md), and [runbook](RUNBOOK.md) cover student setup and admin tasks. [State](STATE.md#guides-and-roster-setup-g13) records the published guide and the roster deferral. |
+
+## G14 test results
+
+| Check | Result |
+|---|---|
+| Bash and PowerShell config checks | Both passed. The spare setup also used the shared config loader with an alternate address and separate secrets. |
+| Vault seed | Passed the schemas, template bytes, folder layout, and Git LFS rules for all 25 types in mixed case. |
+| Portal API | 74 passed, zero skipped. The full refreshed run took 8 minutes 27 seconds and used a disposable test repo. The integration suite also proved the API spec rejects anonymous users and users outside the team. |
+| Add-in | 60 passed, zero skipped. The real CAD host check also passed in SOLIDWORKS 2026 SP4.1. |
+| Web | Type check passed. All 20 unit tests passed. |
+| Playwright | 24 passed. The separate G12 Shop scenario needs a rehearsal release number and was skipped. The seven timed pages were ready in 355 to 373 ms. The speed check now picks the exact legacy Library folder because the vault also has 01 Library. |
+| Library | A second Gitea user cloned the assembly. SOLIDWORKS resolved all three references from that clone. |
+| Add-in download | The installer from the private HTTPS 0.9.5 feed matched the published SHA256. The installed version loaded and kept all four vault file locations and the reference search settings. |
+| Live container firewall | Passed key-only SSH, service checks, and the firewall check. Connections from outside the private subnet were dropped and the drop counter went up. |
+| Live `scripts/test-server.sh` | **All checks passed.** The services answered, both OAuth sign-ins worked, the firewall and signed hook checks passed, and the vault index had no error. The test check-in appeared in the portal in 2 seconds. The hook denied edits to a released file and all ten lock and Archive checks passed. The 50 MB LFS upload took 59.7 seconds. The download took 5.7 seconds and matched SHA256. |
+| CT 105 rebuild | Both builds used the pinned template, their own config and secrets, and the repo scripts. After reboot, both passed the container and server checks, including the index and a 50 MB LFS upload and download with matching SHA256. Uploads took 59.2 and 66.4 seconds. Downloads took 5.6 and 5.3 seconds. The script removed CT 105 after each pass. |
+| Minimum add-in version | The hook refused missing, old and malformed versions and an unauthorized maintenance push. It accepted 0.9.5. |
+| Token scopes | The hook token can read repos. The portal token can do the repo, team, account, and OAuth setup work it needs. The setup token now uses `write:admin`, `write:organization`, `write:repository`, and `read:user`. Gitea lists one setup token with those scopes. |
+| Secret history | Gitleaks 8.30.1 found zero leaks across all available project and vault refs and the staged changes. The review also checked secret file permissions on Windows and in CT 104. |
+| Separate Windows login | Pending. Windows canceled the administrator prompt for creating the temporary standard account. The disposable rehearsal repo and portal records were removed. |
+
+### Startup fixes from the rebuild
+
+- Proxmox printed disk setup messages on the same stream as the container host key. The create script now keeps those messages separate and checks the key before saving it.
+- Caddy could start before the private address was assigned. Its service now retries if startup fails.
+- The portal could try to index before Gitea was listening. Its service now waits for a successful Gitea health check.
