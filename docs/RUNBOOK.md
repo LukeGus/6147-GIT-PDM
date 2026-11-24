@@ -1,6 +1,6 @@
 # Runbook
 
-Admin steps for the 6147 PDM. Later prompts add to this file.
+Admin steps for the 6147 PDM. For daily tasks, see the [Admin Guide](guide/ADMIN-GUIDE.md).
 
 ## Config
 - Every value scripts need is in `config/hera.env`. Change it there, never in a script.
@@ -94,7 +94,26 @@ Log in: `ssh pdmadmin@10.10.10.11`.
 
 If you get locked out of SSH, go through hera: `ssh root@100.114.44.76`, then `pct enter 104`. To lift a fail2ban ban: `fail2ban-client unban <ip>`.
 
-Start over from nothing (deletes everything in the CT, ask first): on hera `pct stop 104 && pct destroy 104`, then steps 1 to 3.
+### Rebuild an empty container
+
+1. Check whether the current CT or its disk can still be recovered. A fresh CT from this repo gets the services, templates and starter vault. Live CAD history, user accounts, releases and shop downloads need the old data. Confirm any destructive CT work with the team lead first.
+2. On the admin PC, open the checked-out repo and connect to Tailscale. Verify the target and paths in `config/hera.env`. Have Git Bash, Git LFS, jq, Node.js and the pinned .NET SDK ready. See [Add-in build tools](#add-in-build-tools-windows-no-admin) for the SDK. Keep the secrets file in its configured location. If it is missing, run `powershell -File scripts/Initialize-Secrets.ps1` before setup.
+3. Run these in Git Bash, in order:
+   ```bash
+   bash scripts/check-config.sh
+   bash infra/hera/create-ct.sh
+   bash infra/container/run-base.sh
+   bash infra/container/check.sh
+   bash server/gitea/run-setup.sh
+   bash server/gitea/admin-setup.sh
+   bash portal/run-deploy.sh
+   bash portal/web/run-deploy.sh
+   bash vault-seed/push-seed.sh
+   bash vault-seed/release-templates.sh
+   bash scripts/test-server.sh
+   ```
+4. Follow [Add-in downloads and releases](#add-in-downloads-and-releases) to publish the student and machine installers and trust the CT's update certificate. Install from that page on a pilot PC. Open SOLIDWORKS, sign in, get the vault folders and open a template.
+5. Add the roster again if starting with a new database. Use [Update the parts library](#update-the-parts-library) to rebuild the catalog if needed. Copy any new admin, service or database secrets to your password manager.
 
 ## Git server (Gitea, PostgreSQL, Caddy)
 All scripts run from your PC in Git Bash, read `config/hera.env`, and are safe to run again. Run them in this order on a new container (after the three container steps above).
@@ -133,7 +152,7 @@ Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` in the container. C
 - Never change `GITEA_SECRET_KEY` once Gitea has data. Gitea uses it to encrypt things like 2FA secrets.
 
 ### Upgrades
-- Gitea: read the release notes, then set `GITEA_VERSION` and `GITEA_SHA256` (from `https://dl.gitea.com/gitea/<version>/gitea-<version>-linux-amd64.xz.sha256`) in both config files. Run `run-setup.sh`, then `test-server.sh`. The old binary stays as `/usr/local/bin/gitea-<old version>`; to go back, put the old values back and run `run-setup.sh`. Gitea may change its database on upgrade, so going back is only safe right after.
+- Gitea: read the release notes and [upgrade guide](https://docs.gitea.com/installation/upgrade-from-gitea/). Pick an exact version and set `GITEA_VERSION` and `GITEA_SHA256` (from `https://dl.gitea.com/gitea/<version>/gitea-<version>-linux-amd64.xz.sha256`) in both config files. Check the signature key pin against the release. Run `bash server/gitea/run-setup.sh`, then `bash scripts/test-server.sh`. Confirm sign-in, Git LFS and the portal checks pass. Gitea can migrate its database on first start. Only use the old binary if the release notes or a checked migration status confirm the old version can read that database.
 - Caddy: set `CADDY_VERSION`, run `run-setup.sh`. It is held so automatic updates never change it.
 - PostgreSQL: gets Debian security updates by itself. A new major version is a bigger job; ask first.
 
@@ -229,17 +248,25 @@ bash portal/web/e2e/run.sh --no-seed    skip the seed
 The seed (`portal/web/e2e/seed.sh`) remakes `frc6147/pdm-portal-test` with sample parts and clears what the portal knows about that repo. It never touches the vault. Tests sign in through the real Gitea page as `pdm-e2e` (a Team member) and `pdm-admin`. Screenshots go to `docs/screenshots/g6`. One test gets a real part number (it goes back after 7 days if unused).
 
 ### People (Admin page)
-- Add a person: Admin, People, Add a person. Type their name and a user name (lower case, like `cayden-w`). You get a temporary password like `blue-gear-42` once. Give it to them. Gitea makes them pick their own at first sign in. New people are in the Team group; tick Admin for the Admins group.
-- Forgot password: Reset password. Same kind of temporary password.
-- Someone leaves: Turn off. They cannot sign in to the portal, Gitea or Git any more. Files and history stay. Turn on brings them back.
+- Add one person in **Admin > People > Add a person**. Enter their display name and a lower case user name. Tick **Admin** only for members of Admins. Everyone gets Team access.
+- For a roster, run `bash scripts/add-member.sh <user-name> "<display name>" Team` from Git Bash for each person after Gitea setup. Use `Admins` for an approved admin. The script saves the password under `MEMBER_TEMP_<USER_NAME>` in the local secrets file. Dashes in the user name become underscores in the key. While that key is present, repeating the same command can finish adding team access and keeps the account's password. Use the portal for other existing accounts. If a stopped script leaves a `secrets.env.add-member` directory, confirm no roster script is running and remove that empty directory before retrying.
+- Choose **Reset password** if a member forgets theirs. The portal shows each new temporary password once. Give it only to that person. Ask them to sign in through the browser and choose their own password before using the add-in. Remove any saved temporary password entry after handoff and a confirmed password change. Keep the server admin, service and database passwords strong.
+- When someone leaves, ask them to check in, look for any remaining locks in **Who has what**, then choose **Turn off** in **People**. The account history and files stay. Use **Turn on** to restore access.
 - Accounts that start with `pdm-` (`PORTAL_SYSTEM_USER_PREFIX`) are setup and test accounts. The Admin page lists them apart and will not change them.
+
+### Restore CAD files
+
+1. Get latest in SOLIDWORKS. To bring back a deleted file, choose **History > Deleted files > Restore** in the 6147 tab. To restore a folder deletion, choose **All CAD files from the same deletion**.
+2. For a file still in the vault, select its version in **History**. Use **Open read-only** to check it. Then use **Roll back as a new version**. For a released file, use **Revise** first and release the corrected version after the check-in.
+3. Confirm the restore was sent and open any assembly or drawing that uses the file. For release mistakes, confirm the revision and shop downloads too.
 
 ### Season and subsystems (Admin page)
 - Admin, Season and subsystems. Add, rename or remove a subsystem, or change the season. The save button says what will change.
 - Saving checks in `.pdm/settings.json` to the vault with your name, plus a `README.txt` for each new folder (`<season>/Robot/<code> <name>`). Everyone gets it with Get latest.
 - A subsystem that has part numbers or files cannot be removed.
 - Changing the season moves the subsystem folders in the settings to the new year and makes the new year's Field and Offseason folders. Old season folders stay. Part numbers use the new year from then on.
-- Also change `vault-seed/content/.pdm/settings.json` if a rebuilt server should start with the same list.
+- After the season change, keep the seed in step. Set `SEASON` in both config files. Update the subsystem defaults in `vault-seed/content/.pdm/settings.json`, keep `@SEASON@` in season paths, and add matching seed folder placeholders. Run `bash vault-seed/test-seed.sh`. Use Get latest on a pilot PC and check the new folder list and year shown when asking for a number.
+- Add the new season's Field and KoP files when they are ready. See [Update the parts library](#update-the-parts-library).
 
 ### Test data in the browser
 Admin, Storage and test data, Show data from: pick `pdm-portal-test` to see the sample parts. It is saved in that browser only, and a yellow note shows on every page while it is on. Pick the vault to go back.
@@ -326,3 +353,9 @@ Build with `addin\Build-Addin.ps1`, close SOLIDWORKS, then run `addin\Install-De
 If a shop upload stops after check in, reconnect and choose **Release** again on that file. The add-in reads the pending package from the account's local data folder and uses the saved commit. Keep that folder until the upload finishes. Confirm the revision and downloads on the portal.
 
 If the add-in says the package does not match the file on the server, check History and the portal's Releases tab before changing anything. The pending record is in `%LOCALAPPDATA%\6147 PDM\data\default\shop\<file id>.json`. It records the commit and package folder. If the check-in was rejected and no release exists for that commit, rename the pending record to keep it for inspection. Correct the file, check in and choose Release again. If the portal has already tagged the version, keep its pending record and finish uploading that package.
+
+## Later
+
+- Team access needs a separate rollout decision. Keep the server private and share connection steps when the team lead turns access on.
+- Backups and a restore test are deferred until the team lead asks.
+- VM 6147 stays stopped. Removing it needs approval. Grow CT 104 to 300 GB only after the team lead approves the change and the space is available.

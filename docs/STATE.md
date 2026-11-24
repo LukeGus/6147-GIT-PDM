@@ -2,6 +2,13 @@
 
 Last updated: 2026-11-24.
 
+## Guides and roster setup (G13)
+
+- [Team guide](guide/TEAM-GUIDE.md), [cheat sheet](guide/CHEAT-SHEET.md), [admin guide](guide/ADMIN-GUIDE.md) and [runbook](RUNBOOK.md) cover student setup, daily CAD work, accounts, recovery and updates. The team guide and cheat sheet are together on a [ChatGPT Page](https://chatgpt.com/space/page_106781fb0ee481918dbb051aeb7d3e69) with three screenshots.
+- `scripts/add-member.sh` creates a local Gitea account and adds it to Team or Team and Admins. It saves the temporary password by name in the admin PC's secrets file. The portal can add, reset and turn off accounts. New and reset passwords use two short words and two digits. A disposable account on Gitea 28.4.0 reached the required password-change screen on first sign-in. A retry kept the password and both test team memberships. The disposable account was removed.
+- Portal API `20261124-104949-64f72caf3f` is live at `http://10.10.10.11/api`. The G12 add-in and download feed versions below still apply. The roster awaits Luke's decision. Team access is a later step.
+- Both config checks, the seed checks, the portal account test and `scripts/test-server.sh` passed. The server check included a test check-in and release, lock enforcement and a 50 MB Git LFS round trip with a matching checksum.
+
 ## Two-person test (G12)
 
 - Portal API `20261124-103239-cb25bc7db1` runs at `http://10.10.10.11/api`, and Gitea uses `http://10.10.10.11:3000/`. Add-in 0.9.5 is installed and was opened successfully on Luke's PC. The private update feed serves 0.9.4.
@@ -248,7 +255,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G10 Templates, properties and subsystems
 - [x] G11 Parts library: COTS, hardware, field and KoP importer ready for kickoff
 - [x] G12 Two-person test and fix what breaks
-- [ ] G13 Guides, roster and the admin runbook
+- [x] G13 Guides, roster setup and the admin runbook
 - [ ] G14 Final review
 
 ## Notes for the next prompts
@@ -264,7 +271,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile.
 
 ## Later
-- [ ] Team access from the internet (Tailscale sharing, Cloudflare Tunnel with Access, or a reverse proxy with TLS)
+- [ ] Decide and roll out private team access
 - [ ] Backups (Gitea dump, pg_dump, vzdump of CT 104, restic offsite, a restore test)
 - [ ] Delete VM 6147, then grow CT 104 to 300 GB
 - [ ] Season rollover script
