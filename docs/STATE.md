@@ -8,6 +8,7 @@ Last updated: 2026-11-24.
 - `scripts/add-member.sh` creates a local Gitea account and adds it to Team or Team and Admins. It saves the temporary password by name in the admin PC's secrets file. The portal can add, reset and turn off accounts. New and reset passwords use two short words and two digits. A disposable account on Gitea 28.4.0 reached the required password-change screen on first sign-in. A retry kept the password and both test team memberships. The disposable account was removed.
 - Portal API `20261124-104949-64f72caf3f` is live at `http://10.10.10.11/api`. The G12 add-in and download feed versions below still apply. The roster awaits Luke's decision. Team access is a later step.
 - Both config checks, the seed checks, the portal account test and `scripts/test-server.sh` passed. The server check included a test check-in and release, lock enforcement and a 50 MB Git LFS round trip with a matching checksum.
+- The full portal API suite did not finish during the G13 runs. The first run was stopped after 72 passes and the retry hit its time limit after 68 passes. Both reported zero failed assertions. All 56 unit tests passed separately, as did the account, live-event and part-number tests.
 
 ## Two-person test (G12)
 
