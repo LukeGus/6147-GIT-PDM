@@ -182,7 +182,7 @@ public sealed partial class AdminService(
         var arr = new JsonArray();
         foreach (var s in subs) arr.Add(new JsonObject { ["code"] = s.Code, ["name"] = s.Name, ["folder"] = s.Folder });
         root["subsystems"] = arr;
-        var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+        var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }) + "\n";
 
         var schemaText = await gitea.ReadText(repo, ".pdm/schema/settings.schema.json", ct);
         if (schemaText != null)

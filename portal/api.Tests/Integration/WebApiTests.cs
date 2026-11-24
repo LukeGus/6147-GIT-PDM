@@ -225,6 +225,9 @@ public class WebApiTests(PortalFixture f)
         Assert.Contains(subsApi.EnumerateArray(), x => x.GetProperty("code").GetString() == "ZZ");
         var gitea = f.App.Services.GetRequiredService<Pdm.Portal.Gitea.GiteaClient>();
         Assert.NotNull(await gitea.ReadText(f.Repo, $"{season}/Robot/ZZ Test Bay/README.txt", CancellationToken.None));
+        var settingsFile = await gitea.ReadText(f.Repo, ".pdm/settings.json", CancellationToken.None);
+        Assert.NotNull(settingsFile);
+        Assert.DoesNotContain("\r", settingsFile.Value.Text);
         var tree = await Json.Read(await f.A.GetAsync($"/api/tree?path={season}/Robot"));
         Assert.Contains(tree.GetProperty("folders").EnumerateArray(), x => x.GetProperty("name").GetString() == "ZZ Test Bay");
 
