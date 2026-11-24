@@ -171,6 +171,11 @@ apw="$(pdm_secret GITEA_TEST_A_PASSWORD)"
     cd "$work/live" || exit 1
     git init -q -b "$VAULT_BRANCH"
     git lfs install --local >/dev/null
+    admin_token="$(pdm_secret GITEA_ADMIN_TOKEN)"
+    git add .pdm/materials.json &&
+        gitea_git "$GITEA_ADMIN_USER" "$admin_token" commit -qm "Seed the shared material catalog" &&
+        gitea_git "$GITEA_ADMIN_USER" "$admin_token" push -q -o pdm-maintenance "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH" ||
+        exit 1
     head -c 8192 /dev/urandom > "$part"
     mkdir -p ".pdm/meta/$folder"
     jq -n --arg p "$part" --arg n "$num" --arg s "$subsystem" --argjson sw "$SW_YEAR" '{schemaVersion: 1, path: $p, number: $n, kind: "part", swVersion: $sw,

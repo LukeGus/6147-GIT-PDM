@@ -7,6 +7,9 @@ Last updated: 2026-11-24.
 - The SOLIDWORKS pane has search, one-step creation, a direct data card action, automatic downloads with exclusions, and a Shop view. The tree shows seasons and short labels. Library previews load after the component rows.
 - The portal has Downloads and Materials pages, waits for sign-in before loading protected pages, and archives completed Shop jobs per release. The vault keeps existing CAD paths. The current season owns its Field and Kit of Parts folders.
 - SOLIDWORKS mass and measured overrides are tracked per configuration. Shared print profiles support calibration from a weighed sample and CAD volume. The revised ANSI A template gives linked titles more room.
+- The private feed serves add-in 0.9.6. The pilot downloaded it under 0.9.5, installed it after a normal SOLIDWORKS exit, and kept its vault and reference settings. On first activation at 150% DPI, the pane filled its space without a resize. Searching by number and pressing Enter opened a real vault part read-only.
+- CT 104 runs API `20261124-155752-2d0928277f` and web `20261124-160353-c44b5a40d9`. Vault head `7510534` contains the new material catalog and verified `release/templates/B`. The vault migration removed README-only legacy folders.
+- Real SOLIDWORKS tests checked the long-title ANSI A PDF, drawing view extents, and a 0.40 kg measured part in an assembly. The portal API tests passed, including Shop archival and recalibration. The checked-out file tests confirmed an offline queued edit stays on its original PC after the checkout is released.
 
 ## Final review (G14)
 
