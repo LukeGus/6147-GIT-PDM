@@ -8,8 +8,11 @@ Last updated: 2026-11-23, during G9.
 - The unsigned student EXE is built with Inno Setup 7.1.1. The unsigned x64 machine registration MSI is built with WiX 7.0.1. The EXE installs per user under `%LOCALAPPDATA%\6147 PDM`. The MSI adds the SOLIDWORKS discovery key once per PC.
 - The dev build was removed from Luke's PC. The 0.9.0 installer was downloaded over HTTPS, its hash matched, and SOLIDWORKS 2026 SP4.1 loaded the add-in. The 0.9.1 update downloaded at SOLIDWORKS startup and applied after closing it normally. The separate real CAD host test also passed.
 - The current download is 0.9.2. It updated automatically from 0.9.1, loaded on the next SOLIDWORKS launch, and kept all four vault file locations and the reference search settings. The web build is `20261123-222130-f9d9ed0a3b-dirty`.
-- The portal API release `20261123-224919-f9d9ed0a3b-dirty` enforces minimum 0.9.2. A live test repo push refused missing, old, malformed and unauthorized maintenance declarations, then accepted 0.9.2.
+- The portal API release `20261123-230853-f8f2f46308-dirty` enforces minimum 0.9.2. A live test repo push refused missing, old, malformed and unauthorized maintenance declarations, then accepted 0.9.2.
 - 58 add-in checks, 73 portal API checks and 20 web checks passed. The add-in and API suites used dedicated Gitea test repositories.
+- The real SOLIDWORKS test checked in a part, assembly and drawing under the version gate. The portal indexed them and verified released PDF, STEP and STL downloads. The settings writer uses LF line endings so the settings file can be checked in from Windows.
+- A missing SOLIDWORKS prerequisite stopped setup with a plain message. A queued check-in stopped silent uninstall. Normal uninstall restored the old file locations, removed the app and shortcut, and kept the vault intact. The reinstall from the private portal loaded in SOLIDWORKS. Luke can sign in again from the 6147 tab.
+- Still to verify: install and load the add-in from a standard Windows account.
 
 ## Add-in features (G8)
 
