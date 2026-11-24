@@ -19,6 +19,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         {
             public string Path { get; set; }
             public string Label { get; set; }
+            public override string ToString() => Label;
         }
 
         private void WireSearch()
@@ -29,6 +30,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             {
                 if (list.SelectedItem is SearchResult row) _ = RunPaneAction(() => OpenSearchFile(row.Path));
             }
+            list.SelectionChanged += (sender, args) => RenderDetails();
             input.TextChanged += (sender, args) => _ = SearchFiles();
             input.PreviewKeyDown += (sender, args) =>
             {
@@ -55,12 +57,13 @@ namespace Frc6147.Pdm.AddIn.Ui
             var query = Find<TextBox>("FileSearch").Text.Trim();
             var panel = Find<DockPanel>("SearchPanel");
             var vault = _app.Vault;
-            if (query.Length == 0 || vault == null)
+            if (!ViewingFiles || query.Length == 0 || vault == null)
             {
                 panel.Visibility = Visibility.Collapsed;
+                RenderDetails();
                 return;
             }
-            Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Collapsed;
+            if (Find<DockPanel>("ReferencesPanel").Visibility == Visibility.Visible) return;
             panel.Visibility = Visibility.Visible;
             using (var cancellation = new CancellationTokenSource())
             {
@@ -163,14 +166,6 @@ namespace Frc6147.Pdm.AddIn.Ui
             _app.OpenFile(path);
         }
 
-        private void CardButton(string path)
-        {
-            var button = new Button { Content = "Data card", HorizontalAlignment = HorizontalAlignment.Left };
-            button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
-            button.Click += (sender, args) => _ = RunPaneAction(() => OpenCard(path));
-            _details.Children.Add(button);
-        }
-
         private void ShowMaterials(string root)
         {
             _libraryRequest++;
@@ -216,7 +211,13 @@ namespace Frc6147.Pdm.AddIn.Ui
             Find<TextBlock>("ReferencesTitle").Text = "Shop";
             var loading = new TextBlock { Text = "Loading jobs..." };
             rows.Children.Add(loading);
-            var groups = await vault.Portal.ShopAsync(default);
+            List<Core.Portal.ShopGroup> groups;
+            try { groups = await vault.Portal.ShopAsync(default); }
+            catch (Exception ex)
+            {
+                if (request == _libraryRequest && vault == _app.Vault) loading.Text = ex.Message;
+                return;
+            }
             if (request != _libraryRequest || vault != _app.Vault) return;
             rows.Children.Clear();
             foreach (var group in groups ?? Enumerable.Empty<Core.Portal.ShopGroup>())

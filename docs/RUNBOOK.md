@@ -272,7 +272,7 @@ The seed (`portal/web/e2e/seed.sh`) remakes `frc6147/pdm-portal-test` with sampl
 
 ### Restore CAD files
 
-1. Get latest in SOLIDWORKS. To bring back a deleted file, choose **History > Deleted files > Restore** in the 6147 tab. To restore a folder deletion, choose **All CAD files from the same deletion**.
+1. Get latest in SOLIDWORKS. To bring back a deleted file, choose **Deleted files** at the bottom of the 6147 tab and select **Restore**. To restore a folder deletion, choose **All CAD files from the same deletion**.
 2. For a file still in the vault, select its version in **History**. Use **Open read-only** to check it. Then use **Roll back as a new version**. For a released file, use **Revise** first and release the corrected version after the check-in.
 3. Confirm the restore was sent and open any assembly or drawing that uses the file. For release mistakes, confirm the revision and shop downloads too.
 

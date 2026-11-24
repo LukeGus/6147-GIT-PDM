@@ -217,6 +217,7 @@ namespace Frc6147.Pdm.AddIn
         private int OnActiveDocChange()
         {
             _app.Watch(_sw.ActiveDoc as ModelDoc2);
+            _app.Post(_pane.ActiveDocumentChanged);
             return 0;
         }
 

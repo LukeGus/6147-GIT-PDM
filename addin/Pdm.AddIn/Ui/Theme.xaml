@@ -131,6 +131,38 @@
     </Setter>
   </Style>
 
+  <Style x:Key="PaneTab" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="Tab" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="{DynamicResource Border}"
+                  Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Raised}" />
+              <Setter Property="Foreground" Value="{DynamicResource Text}" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              <Setter Property="Foreground" Value="{DynamicResource Text}" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Tab" Property="Opacity" Value="0.55" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Inputs -->
   <Style TargetType="ComboBox">
     <Setter Property="MinHeight" Value="28"/>

@@ -13,7 +13,7 @@ export function DeletedPage() {
       <PageHead title="Deleted" sub="Deleted files are never really gone. Each one is kept in history and can come back." />
       <Notice title="How to get a file back">
         <p>1. Ask an admin, or open SOLIDWORKS with the 6147 tab.</p>
-        <p>2. In the 6147 tab, open History, pick Deleted files, find the file and choose Restore.</p>
+        <p>2. At the bottom of the 6147 tab, choose Deleted files, find the file and choose Restore.</p>
         <p>3. Check it in. It is back for everyone with its old history.</p>
       </Notice>
       <Card>

@@ -2,6 +2,11 @@
 
 Last updated: 2026-11-24.
 
+## Pane navigation (0.9.7)
+
+- Files, Library, and Shop have their own tabs. New file and Check in sit with Search files. Check out, Data card, and History appear with file details. Get latest and Deleted files are direct actions at the bottom of the pane.
+- The packaged pane passed navigation and selected-file action checks at widths of 235 and 350 DIPs. All 46 add-in unit checks and 20 portal web unit checks passed.
+
 ## Usability release (0.9.6)
 
 - The SOLIDWORKS pane has search, one-step creation, a direct data card action, automatic downloads with exclusions, and a Shop view. The tree shows seasons and short labels. Library previews load after the component rows.

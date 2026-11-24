@@ -38,13 +38,14 @@ namespace Frc6147.Pdm.AddIn.Ui
             _confirmTitle, _confirmText, _setupTitle, _setupIntro;
         private readonly ProgressBar _progressBar, _setupProgressBar;
         private readonly StackPanel _folderList, _checkInFiles, _details;
-        private readonly WrapPanel _toolbar;
+        private readonly FrameworkElement _navigation, _fileHeader;
+        private readonly RadioButton _filesTab, _libraryTab, _shopTab;
         private readonly TreeView _tree;
         private readonly ContentControl _messageIcon;
         private readonly TextBox _comment;
         private readonly CheckBox _keep, _confirmChoice;
         private readonly System.Windows.Shapes.Ellipse _dot;
-        private Button _more, _checkOut, _checkInBtn;
+        private readonly Button _newFile, _checkInBtn, _getLatest, _deletedFiles, _referencesBack;
 
         public PdmPane(PdmApp app, bool dark)
         {
@@ -102,7 +103,16 @@ namespace Frc6147.Pdm.AddIn.Ui
             _folderList = Find<StackPanel>("FolderList");
             _checkInFiles = Find<StackPanel>("CheckInFiles");
             _details = Find<StackPanel>("Details");
-            _toolbar = Find<WrapPanel>("Toolbar");
+            _navigation = Find<FrameworkElement>("PaneNavigation");
+            _fileHeader = Find<FrameworkElement>("FilesHeader");
+            _filesTab = Find<RadioButton>("FilesTab");
+            _libraryTab = Find<RadioButton>("LibraryTab");
+            _shopTab = Find<RadioButton>("ShopTab");
+            _newFile = Find<Button>("NewFileButton");
+            _checkInBtn = Find<Button>("CheckInButton");
+            _getLatest = Find<Button>("GetLatestButton");
+            _deletedFiles = Find<Button>("DeletedFilesButton");
+            _referencesBack = Find<Button>("ReferencesBack");
             _tree = Find<TreeView>("Tree");
             _messageIcon = Find<ContentControl>("MessageIcon");
             _comment = Find<TextBox>("CheckInComment");
@@ -113,7 +123,6 @@ namespace Frc6147.Pdm.AddIn.Ui
             _tree.ItemTemplate = (DataTemplate)_styles["NodeTemplate"];
             _messageClose.Content = Theme.Icon("x", "Muted", 14);
             AutomationProperties.SetName(_messageClose, "Close");
-            BuildToolbar();
             Wire();
             _app.Changed += Render;
             Render();
@@ -127,55 +136,28 @@ namespace Frc6147.Pdm.AddIn.Ui
             Render();
         }
 
-        // ---------------- Toolbar and wiring ----------------
+        private bool ViewingFiles => _filesTab.IsChecked == true;
 
-        private Button ToolButton(string icon, string label, string tip, Action click)
+        private void ShowFiles()
         {
-            var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-            var ic = Theme.Icon(icon, "Text");
-            ic.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(ic);
-            content.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 });
-            var b = new Button { Content = content, ToolTip = tip, MinWidth = 44, Margin = new Thickness(0), Padding = new Thickness(6, 6, 6, 4) };
-            b.SetResourceReference(FrameworkElement.StyleProperty, "BtnGhost");
-            AutomationProperties.SetName(b, label);
-            b.Click += (s, e) => Safe(click);
-            _toolbar.Children.Add(b);
-            return b;
+            _libraryRequest++;
+            Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Collapsed;
+            RenderToolbar();
+            if (!string.IsNullOrWhiteSpace(Find<TextBox>("FileSearch").Text)) _ = SearchFiles();
+            RenderDetails();
         }
 
-        private void BuildToolbar()
+        private void ShowSection()
         {
-            ToolButton("file-plus", "New file", "Make a part, assembly, or drawing", () => _ = RunPaneAction(NewFile));
-            ToolButton("folder-open", "Library", "Insert a library component", () =>
-            {
-                var vault = _app.Vault;
-                if (vault != null) _ = Library(LibraryRoot(vault));
-            });
-            ToolButton("file", "Shop", "Open released jobs", () => _ = RunPaneAction(OpenShop));
-            _checkOut = ToolButton("pencil", "Check out", "Check out the selected file so you can change it", CheckOutSelected);
-            _checkInBtn = ToolButton("upload", "Check in", "Send your changes to the server", OpenCheckIn);
-            ToolButton("file", "Data card", "View or edit the selected or open file", () => _ = RunPaneAction(() =>
-                OpenCard(SelectedNode is Node node && !node.IsFolder ? node.Path : _app.Vault?.ToVault(_app.Host.ActivePath))));
-            _more = ToolButton("info", "More", "More actions", ShowMore);
-        }
-
-        private void ShowMore()
-        {
-            var menu = new ContextMenu { PlacementTarget = _more };
-            void Add(string title, Action action, bool enabled = true)
-            {
-                var item = new MenuItem { Header = title, IsEnabled = enabled };
-                item.Click += (sender, args) => Safe(action);
-                menu.Items.Add(item);
-            }
-            Add("Get latest", () => _ = _app.GetLatestAsync());
-            Add("Refresh", () => _ = _app.RefreshAsync(true));
-            Add("History", () => _ = RunPaneAction(() => History(SelectedNode)));
-            var file = SelectedNode?.Status;
-            Add("Undo check out", UndoSelected, file?.Tracked == true && (file.LockMine || file.Modified));
-            _more.ContextMenu = menu;
-            menu.IsOpen = true;
+            _search?.Cancel();
+            Find<DockPanel>("SearchPanel").Visibility = Visibility.Collapsed;
+            _referencesBack.Visibility = Visibility.Collapsed;
+            RenderToolbar();
+            RenderDetails();
+            var vault = _app.Vault;
+            if (vault == null) return;
+            if (_libraryTab.IsChecked == true) _ = Library(LibraryRoot(vault));
+            else _ = OpenShop();
         }
 
         private int _libraryRequest;
@@ -427,11 +409,20 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private void Wire()
         {
-            Find<Button>("ReferencesBack").Click += (sender, args) =>
+            _filesTab.Checked += (s, e) => Safe(ShowFiles);
+            _libraryTab.Checked += (s, e) => Safe(ShowSection);
+            _shopTab.Checked += (s, e) => Safe(ShowSection);
+            _referencesBack.Click += (s, e) => Safe(ShowFiles);
+            _newFile.Click += (s, e) => _ = RunPaneAction(NewFile);
+            _checkInBtn.Click += (s, e) => Safe(() =>
             {
-                _libraryRequest++;
-                Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Collapsed;
-            };
+                _selected = DetailsNode()?.Path ?? _selected;
+                OpenCheckIn();
+            });
+            _getLatest.Click += (s, e) => _ = RunPaneAction(_app.GetLatestAsync);
+            _deletedFiles.Click += (s, e) => _ = RunPaneAction(() => History(null));
+            _checkInView.IsVisibleChanged += (s, e) => { RenderToolbar(); RenderDetails(); };
+            _confirmView.IsVisibleChanged += (s, e) => { RenderToolbar(); RenderDetails(); };
             _signIn.Click += (s, e) => Safe(() => _ = _app.SignInAsync());
             _setupBtn.Click += (s, e) => Safe(() =>
             {
@@ -696,8 +687,11 @@ namespace Frc6147.Pdm.AddIn.Ui
             var panel = Find<DockPanel>("ReferencesPanel");
             var rows = Find<StackPanel>("ReferenceRows");
             rows.Children.Clear();
+            _referencesBack.Visibility = Visibility.Visible;
             Find<TextBlock>("ReferencesTitle").Text = (bom ? "Bill of materials" : "Where used") + "\n" + VaultPaths.FileName(node.Path);
             panel.Visibility = Visibility.Visible;
+            RenderToolbar();
+            RenderDetails();
             var loading = new TextBlock { Text = "Loading files..." };
             rows.Children.Add(loading);
             try
@@ -807,11 +801,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             try
             {
                 var vault = _app.Vault;
-                var form = new InputForm("History");
-                var choices = node?.Status?.PortalId != null ? new[] { "File versions", "Deleted files" } : new[] { "Deleted files" };
-                var section = form.Choice("Show", choices);
-                if (!form.Show("Show history")) return;
-                var deleted = (string)section.SelectedItem == "Deleted files";
+                var deleted = node == null;
                 string commit, path, current;
                 bool open = false;
                 if (deleted)
@@ -899,8 +889,9 @@ namespace Frc6147.Pdm.AddIn.Ui
         {
             var signedIn = _app.Session.Auth.SignedIn;
             _signOut.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
-            _folders.Visibility = _app.Screen == Screen.Main ? Visibility.Visible : Visibility.Collapsed;
-            _folders.IsEnabled = !_app.Busy;
+            var showVaultActions = _app.Screen == Screen.Main ? Visibility.Visible : Visibility.Collapsed;
+            _folders.Visibility = _getLatest.Visibility = _deletedFiles.Visibility = showVaultActions;
+            _folders.IsEnabled = _getLatest.IsEnabled = _deletedFiles.IsEnabled = !_app.Busy && !ShowingPaneDialog;
             var host = _app.Settings.GiteaHost;
             if (!signedIn) { _statusText.Text = "Not signed in, " + host; _dot.SetResourceReference(Shape.FillProperty, "Muted"); return; }
             var online = _app.Screen != Screen.Main || _app.Online;
@@ -908,7 +899,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             _statusText.Text = (online ? "Online" : "Offline") + ", " + host + ", " + _app.Me +
                                (queued > 0 ? ", " + Vault.Plural(queued, "check in") + " waiting" : "");
             _statusText.ToolTip = online
-                ? (_app.LiveConnected ? "Connected. The list updates by itself." : "Connected. Live updates are paused, so press Refresh to see changes.")
+                ? (_app.LiveConnected ? "Connected. The list updates by itself." : "Connected. Live updates are paused. Use Get latest to see changes.")
                 : "Could not reach the server. Check that Tailscale is on. You can keep working on files you have checked out.";
             _dot.SetResourceReference(Shape.FillProperty, !online ? "Warning" : _app.LiveConnected ? "Success" : "Muted");
         }
@@ -1040,7 +1031,8 @@ namespace Frc6147.Pdm.AddIn.Ui
                 _expanded.Add(rules.Season + "/Robot");
             }
             _nodes = TreeBuilder.Build(st, st.Folders, _expanded, rules);
-            if (!string.IsNullOrWhiteSpace(Find<TextBox>("FileSearch").Text)) _ = SearchFiles();
+            if (ViewingFiles && Find<DockPanel>("ReferencesPanel").Visibility != Visibility.Visible &&
+                !string.IsNullOrWhiteSpace(Find<TextBox>("FileSearch").Text)) _ = SearchFiles();
             foreach (var n in _nodes.SelectMany(x => x.All()).Where(x => x.IsFolder))
                 n.PropertyChanged += (s, e) =>
                 {
@@ -1061,23 +1053,49 @@ namespace Frc6147.Pdm.AddIn.Ui
             RenderDetails();
         }
 
+        private bool ShowingPaneDialog => _checkInView.Visibility == Visibility.Visible || _confirmView.Visibility == Visibility.Visible;
+
         private void RenderToolbar()
         {
-            var busy = _app.Busy;
-            var s = SelectedNode?.Status;
-            _more.IsEnabled = !busy;
-            _checkOut.IsEnabled = !busy && CanCheckOut(s);
-            _checkInBtn.IsEnabled = !busy && _app.CheckInCandidates().Count > 0;
+            var ready = !_app.Busy && !ShowingPaneDialog;
+            _navigation.IsEnabled = ready;
+            _fileHeader.Visibility = ViewingFiles && Find<DockPanel>("ReferencesPanel").Visibility != Visibility.Visible
+                ? Visibility.Visible : Visibility.Collapsed;
+            _fileHeader.IsEnabled = ready;
+            _checkInBtn.IsEnabled = ready && _app.CheckInCandidates().Count > 0;
+            _detailsPanel.IsEnabled = ready;
+            _folders.IsEnabled = _getLatest.IsEnabled = _deletedFiles.IsEnabled = ready;
         }
 
         private int _detailsVersion;
 
+        internal void ActiveDocumentChanged()
+        {
+            if (_app.Screen == Screen.Main) RenderDetails();
+        }
+
+        private Node DetailsNode()
+        {
+            if (Find<DockPanel>("SearchPanel").Visibility == Visibility.Visible)
+                return NodeForPath((Find<ListBox>("SearchResults").SelectedItem as SearchResult)?.Path);
+            return SelectedNode ?? NodeForPath(_app.Vault?.ToVault(_app.Host.ActivePath));
+        }
+
+        private Node NodeForPath(string path)
+        {
+            if (!VaultPaths.IsCad(path)) return null;
+            var status = _app.Status?.Get(path);
+            return new Node { Path = path, Status = status, Name = TreeBuilder.FileLabel(path, status?.Description, _app.Rules) };
+        }
+
         private void RenderDetails()
         {
-            var n = SelectedNode;
+            var version = ++_detailsVersion;
             _details.Children.Clear();
-            if (n == null) { _detailsPanel.Visibility = Visibility.Collapsed; return; }
-            _detailsPanel.Visibility = Visibility.Visible;
+            var n = ViewingFiles && !ShowingPaneDialog && Find<DockPanel>("ReferencesPanel").Visibility != Visibility.Visible
+                ? DetailsNode() : null;
+            _detailsPanel.Visibility = n == null ? Visibility.Collapsed : Visibility.Visible;
+            if (n == null) return;
             TextBlock Line(string text, string style, Thickness? margin = null)
             {
                 var t = new TextBlock { Text = text, Margin = margin ?? new Thickness(0) };
@@ -1094,26 +1112,38 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
             var s = n.Status;
             var number = s?.Number ?? _app.Rules?.NumberFromName(VaultPaths.FileName(n.Path));
-            if (number != null) Line(number, "TextPartNumber");
-            Line(n.Name, "TextBody", new Thickness(0, number != null ? 2 : 0, 0, 0));
-            if (VaultPaths.IsCad(n.Path)) CardButton(n.Path);
+            Line(n.Name, "TextTitle");
+            if (number != null) Line(number, "TextMuted", new Thickness(0, 2, 0, 0));
             if (s != null)
             {
                 var (icon, token) = Theme.ForStatus(s.Kind);
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+                var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
                 var ic = Theme.Icon(icon, token);
                 ic.Margin = new Thickness(0, 0, 6, 0);
                 row.Children.Add(ic);
                 var words = s.Words + (s.Lock != null ? " " + TimeWords.Since(s.Lock.LockedAt) : "");
-                var t = new TextBlock { Text = words, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-                row.Children.Add(t);
+                row.Children.Add(new TextBlock { Text = words, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
                 _details.Children.Add(row);
             }
-            var last = Line("", "TextMuted", new Thickness(0, 8, 0, 0));
-            last.Visibility = Visibility.Collapsed;
-            var version = ++_detailsVersion;
+            if (VaultPaths.IsCad(n.Path))
+            {
+                var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+                void Add(string label, Action click)
+                {
+                    var button = new Button { Content = label, Margin = new Thickness(0, 0, 4, 4) };
+                    button.SetResourceReference(FrameworkElement.StyleProperty, "BtnSecondary");
+                    button.Click += (sender, args) => Safe(click);
+                    actions.Children.Add(button);
+                }
+                if (CanCheckOut(s)) Add("Check out", () => CheckOutPath(n.Path));
+                Add("Data card", () => _ = RunPaneAction(() => OpenCard(n.Path)));
+                if (s?.PortalId != null) Add("History", () => _ = RunPaneAction(() => History(n)));
+                _details.Children.Add(actions);
+            }
             var vault = _app.Vault;
             if (vault == null || s == null || !s.Tracked) return;
+            var last = Line("", "TextMuted", new Thickness(0, 4, 0, 0));
+            last.Visibility = Visibility.Collapsed;
             _ = LoadLast();
             async System.Threading.Tasks.Task LoadLast()
             {

@@ -11,7 +11,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 
 ## Work on a file
 
-1. Expand your season or use **Search files** in the 6147 tab. Search for any part by name or number. Safe team updates arrive automatically. Use **More > Get latest** when you need to retry.
+1. Expand your season or use **Search files** in the 6147 tab. Search for any part by name or number. Safe team updates arrive automatically. Use **Get latest** at the bottom of the pane when you need to retry.
 2. Select the file in the tab and click **Check out**. Double-click the file to open it if it is closed. Check out each file you actually need to change.
 3. Edit and save in SOLIDWORKS. Save keeps the changes on this PC.
 4. Click **Check in**. Pick the files you changed, including any new parts the assembly uses. Write a short comment like “Moved the motor holes 5 mm to clear the frame.” Confirm the check-in and wait for it to finish.
@@ -23,7 +23,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 
 1. Click **New file**, select the type and subsystem, and enter a name. For a drawing, choose its model. The selected or open model is picked for you when possible.
 2. Click **Create**. The add-in chooses the team template, assigns the number, and saves the file in your subsystem. A drawing uses its model's number and folder.
-3. Use **Data card** in the toolbar whenever you need to edit the file's details. Pick a material for each part configuration. Enter a measured mass only when you have weighed the real part. Leave that field blank to use the SOLIDWORKS mass. The assembly uses the resulting mass.
+3. Select or open the file and use **Data card** in its file details whenever you need to edit the file's details. Pick a material for each part configuration. Enter a measured mass only when you have weighed the real part. Leave that field blank to use the SOLIDWORKS mass. The assembly uses the resulting mass.
 
 ## Use a library part
 
@@ -54,4 +54,4 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 - **Missing references.** Cancel the browse prompt before picking a copy from another folder. In the 6147 tab, run **Get latest** and download the missing parts or their folders. Reopen the assembly or drawing. Ask the team lead if the warning stays.
 - **Cannot connect.** Check the team connection and open the portal in your browser. Keep working only on files you already have checked out. Save on this PC. Check-ins that show **waiting to send** go through after you reconnect. Check that they finish before switching PCs.
 - **Saved outside the vault.** Keep the file where it is and ask the team lead how to bring it in. If an assembly uses it, keep the assembly too. The team lead can help keep the links between files intact.
-- **Lost my work.** For a checked-in version, open **History** in the 6147 tab and try **Open read-only**. For a deleted file, open **History**, then **Deleted files**, and choose **Restore**. If you only saved on this PC, keep that vault and ask the team lead for help before using **Undo** or reinstalling.
+- **Lost my work.** For a checked-in version, open **History** in the 6147 tab and try **Open read-only**. For a deleted file, choose **Deleted files** at the bottom of the pane and select **Restore**. If you only saved on this PC, keep that vault and ask the team lead for help before using **Undo** or reinstalling.

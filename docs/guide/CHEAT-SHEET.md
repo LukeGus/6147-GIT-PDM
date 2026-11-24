@@ -22,7 +22,7 @@
 
 - **Red lock** means someone else has it. Ask them to check in.
 - **Push refused** means the server stopped the check-in. Read the message and keep your edits.
-- **Missing parts** usually means a folder or file needs to be downloaded. Try **Get latest**, then **Folders** or **Download**.
+- **Missing parts** usually means a folder or file needs to be downloaded. Use **Get latest**, then **Downloads** or the file?s **Download** action.
 - **Offline** means save on this PC. Reconnect and check that any waiting check-ins finish.
 
 Use **New file**, move files in the 6147 tab, check in daily with a comment, edit inside the vault and make only released designs.

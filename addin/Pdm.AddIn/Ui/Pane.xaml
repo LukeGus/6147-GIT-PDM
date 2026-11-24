@@ -59,11 +59,24 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <Border Grid.Row="0" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="4">
+      <Border Grid.Row="0" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="8,0,8,4">
         <StackPanel>
-          <WrapPanel x:Name="Toolbar" />
-          <TextBlock Style="{DynamicResource TextLabel}" Text="Search files" Margin="4,4,4,0" />
-          <TextBox x:Name="FileSearch" Margin="4,0,4,4" AutomationProperties.Name="Search files" />
+          <UniformGrid x:Name="PaneNavigation" Rows="1" Columns="3" KeyboardNavigation.DirectionalNavigation="Cycle">
+            <RadioButton x:Name="FilesTab" GroupName="VaultViews" Content="Files" Style="{DynamicResource PaneTab}" IsChecked="True" />
+            <RadioButton x:Name="LibraryTab" GroupName="VaultViews" Content="Library" Style="{DynamicResource PaneTab}" />
+            <RadioButton x:Name="ShopTab" GroupName="VaultViews" Content="Shop" Style="{DynamicResource PaneTab}" />
+          </UniformGrid>
+          <StackPanel x:Name="FilesHeader" Margin="0,8,0,4">
+            <WrapPanel x:Name="FileCommands" Margin="0,0,0,8">
+              <Button x:Name="NewFileButton" Content="New file" Style="{DynamicResource BtnPrimary}" Margin="0,0,8,0"
+                      ToolTip="Make a part, assembly, or drawing" />
+              <Button x:Name="CheckInButton" Content="Check in" Style="{DynamicResource BtnSecondary}"
+                      ToolTip="Review the files ready to share" />
+            </WrapPanel>
+            <Label x:Name="FileSearchLabel" Padding="0" Margin="0,0,0,4" Content="Search files"
+                   Target="{Binding ElementName=FileSearch}" Foreground="{DynamicResource Muted}" />
+            <TextBox x:Name="FileSearch" AutomationProperties.Name="Search files" />
+          </StackPanel>
           <ScrollViewer MaxHeight="84" VerticalScrollBarVisibility="Auto">
             <TextBlock x:Name="Notices" Style="{DynamicResource TextBody}" TextWrapping="Wrap" Visibility="Collapsed"/>
           </ScrollViewer>
@@ -103,7 +116,7 @@
         </DockPanel>
 
         <DockPanel x:Name="ReferencesPanel" Background="{DynamicResource Surface}" Visibility="Collapsed" Margin="0">
-          <Button x:Name="ReferencesBack" Style="{DynamicResource BtnSecondary}" Content="Back to files" DockPanel.Dock="Bottom" Margin="12"/>
+          <Button x:Name="ReferencesBack" Style="{DynamicResource BtnSecondary}" Content="Back to files" DockPanel.Dock="Top" Margin="12,8,12,0" HorizontalAlignment="Left" Visibility="Collapsed"/>
           <TextBlock x:Name="ReferencesTitle" Style="{DynamicResource TextTitle}" DockPanel.Dock="Top" Margin="12"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ReferenceRows" Margin="12,0"/></ScrollViewer>
         </DockPanel>
@@ -153,17 +166,22 @@
       </Border>
     </Grid>
 
-    <!-- Status line -->
-    <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="12,4">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button x:Name="FoldersLink" Style="{DynamicResource BtnLink}" Content="Downloads" Margin="12,0,0,0" Visibility="Collapsed"
+    <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="8,4">
+      <StackPanel>
+        <DockPanel>
+          <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{DynamicResource Muted}" />
+          <TextBlock x:Name="StatusText" Style="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <WrapPanel x:Name="VaultCommands" Margin="-4,0,0,0">
+          <Button x:Name="GetLatestButton" Style="{DynamicResource BtnGhost}" Content="Get latest" Visibility="Collapsed"
+                  ToolTip="Check for team changes and download them" />
+          <Button x:Name="FoldersLink" Style="{DynamicResource BtnGhost}" Content="Downloads" Visibility="Collapsed"
                   ToolTip="Pick which folders download to this PC" />
-          <Button x:Name="SignOutLink" Style="{DynamicResource BtnLink}" Content="Sign out" Margin="12,0,0,0" Visibility="Collapsed" />
-        </StackPanel>
-        <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{DynamicResource Muted}" />
-        <TextBlock x:Name="StatusText" Style="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
-      </DockPanel>
+          <Button x:Name="DeletedFilesButton" Style="{DynamicResource BtnGhost}" Content="Deleted files" Visibility="Collapsed"
+                  ToolTip="Find and restore a deleted file" />
+          <Button x:Name="SignOutLink" Style="{DynamicResource BtnGhost}" Content="Sign out" Visibility="Collapsed" />
+        </WrapPanel>
+      </StackPanel>
     </Border>
   </Grid>
 </UserControl>

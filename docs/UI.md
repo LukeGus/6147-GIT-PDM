@@ -133,7 +133,7 @@ Section 4 applies. The add-in also shows:
 | Not downloaded (folder not picked) | `cloud` | `--muted` | "Not downloaded" |
 | Deleted on the server | `trash-2` | `--muted` | "Deleted on the server" |
 
-Search files stays at the top of the pane. The file tree shows seasons, short subsystem labels, and names. Parts keep their numbers in Details.
+Files, Library and Shop use a tab row. The Files tab has New file, Check in and search. Selected file actions sit with file details. Get latest, Downloads, Deleted files and Sign out sit with connection status. The file tree shows seasons, short subsystem labels, and names. Parts keep their numbers in Details.
 
 Folders show a plain folder icon, or the icon of the most important status inside them (checked out by you, waiting, new, changed, newer version), with a tooltip that counts the files to look at.
 
