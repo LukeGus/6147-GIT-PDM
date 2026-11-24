@@ -152,7 +152,7 @@ if GIT_LFS_SKIP_SMUDGE=1 as_admin clone -q "${GITEA_URL}$GITEA_ORG/$VAULT_REPO.g
         [[ -n "${have[${rel,,}]:-}" ]] || missing+=" '$rel'"
     done < <(find "$work/seed" -type f -print0)
     if [[ -z "$missing" ]]; then ok "the vault has every seed file"; else fail "the vault is missing:$missing"; fi
-    old="$(as_admin -C vault ls-files | grep -E "^(00 Templates|01 Library|02 Field and KoP|$SEASON Robot|Prototypes|Offseason|Library/COTS|$SEASON/KoP)/" | head -3)"
+    old="$(as_admin -C vault ls-files | grep -E "^($SEASON Robot|Prototypes|Offseason|Library/COTS|$SEASON/KoP)/" | head -3)"
     if [[ -z "$old" ]]; then ok "no folders from the old layout are left"; else fail "old layout files left: $old"; fi
     bad=""
     for e in sldprt SLDPRT sldasm SLDASM slddrw SLDDRW step STEP stl pdf; do

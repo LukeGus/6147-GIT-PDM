@@ -1,0 +1,158 @@
+param(
+    [ValidateSet('Library', 'Field', 'KoP')][string]$Content = 'Library',
+    [string[]]$PartNumber
+)
+. (Join-Path $PSScriptRoot 'Vault-Maintenance.ps1')
+
+$catalog = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'vault-seed/library.json') | ConvertFrom-Json
+$library = Get-PdmConfig LIBRARY_FOLDER
+$season = Get-PdmConfig SEASON
+$subsystem = Get-PdmConfig LIBRARY_SUBSYSTEM
+$sourceLimit = 1MB * [int](Get-PdmConfig LIBRARY_MAX_DOWNLOAD_MB)
+$partLimit = 1MB * [int](Get-PdmConfig LIBRARY_MAX_PART_MB)
+$entries = if ($Content -eq 'Library') {
+    @($catalog.hardware) + @($catalog.vendor)
+} else {
+    $subsystem = Get-PdmConfig FIELD_KOP_SUBSYSTEM
+    $fieldFolder = Get-PdmConfig FIELD_KOP_FOLDER
+    $partLimit = $sourceLimit = 1MB * [int](Get-PdmConfig LIBRARY_MAX_FIELD_MB)
+    @($catalog.seasons.$season.$Content) | Where-Object { $_ }
+}
+if ($PartNumber) { $entries = @($entries | Where-Object { $_.pn -in $PartNumber }) }
+if (!$entries) {
+    if ($PartNumber) { throw 'No matching part number in the catalog.' }
+    Write-Output "No approved $Content downloads for $season yet."
+    return
+}
+
+. (Join-Path $PSScriptRoot 'Load-LibraryCad.ps1')
+Open-MaintenanceVault
+$stage = Join-Path $work 'staging'
+[IO.Directory]::CreateDirectory($stage) | Out-Null
+$log = Join-Path $work 'library-update.log'
+function Write-LibraryLog([string]$message) {
+    $line = "$(Get-Date -Format s) $message"
+    Add-Content -LiteralPath $log -Value $line -Encoding UTF8
+    Write-Host $line
+}
+
+function Get-StepFile($entry, $folder) {
+    if (!$entry.license -or !$entry.licenseUrl -or !$entry.source -or $entry.sha256 -notmatch '^[0-9A-Fa-f]{64}$') {
+        throw 'Source, permission and SHA256 must be recorded.'
+    }
+    $uri = [uri]$entry.url
+    if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo) { throw 'Use a public HTTPS download.' }
+    $file = Join-Path $folder 'source.step'
+    $download = $file
+    if ($entry.zipEntry) { $download = Join-Path $folder 'source.zip' }
+    if (!(Test-Path -LiteralPath $download) -or (Get-FileHash -LiteralPath $download).Hash -ne $entry.sha256) {
+        Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $download -TimeoutSec 300
+    }
+    if ((Get-Item -LiteralPath $download).Length -gt $sourceLimit -or (Get-FileHash -LiteralPath $download).Hash -ne $entry.sha256) {
+        throw 'Download exceeds the size limit or its SHA256 changed.'
+    }
+    if ($entry.zipEntry) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($download)
+        try {
+            $match = @($zip.Entries | Where-Object { $_.FullName -ceq $entry.zipEntry })
+            if ($match.Count -ne 1 -or $match[0].Length -gt $sourceLimit -or $entry.zipEntry -notmatch '\.st(e)?p$') {
+                throw 'The selected STEP file is missing, repeated or too large.'
+            }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($match[0], $file, $true)
+        } finally { $zip.Dispose() }
+    }
+    if ((Get-Content -LiteralPath $file -TotalCount 1).Trim() -ne 'ISO-10303-21;') { throw 'Download is not STEP CAD.' }
+    $file
+}
+
+$settings = Get-Content -Raw -LiteralPath (Join-Path $vault '.pdm/settings.json') | ConvertFrom-Json
+$sub = @($settings.subsystems | Where-Object code -eq $subsystem)
+if ($sub.Count -ne 1 -or $sub[0].folder -ne $(if ($Content -eq 'Library') { $library } else { $fieldFolder })) {
+    throw 'Publish the library and field settings from vault-seed first.'
+}
+$base = $sub[0].folder
+$template = Join-Path $vault ((Get-PdmConfig ADDIN_TEMPLATES_DIR) + '/' + (Get-PdmConfig TEAM_NUMBER) + ' Part.prtdot')
+$revision = $settings.revisions.first
+$existing = @(Invoke-VaultGit ls-files '--' ".pdm/meta/$base" | Where-Object { $_ -match '\.sldprt\.json$' } |
+    ForEach-Object { Get-Content -Raw -LiteralPath (Join-Path $vault $_) | ConvertFrom-Json })
+$cad = $null
+$failed = 0
+try {
+    foreach ($entry in $entries) {
+        $isVendor = [bool]$entry.url
+        $vendor = if ($entry.vendor) { $entry.vendor } else { 'Other' }
+        $area = if ($Content -ne 'Library') { "$base/$season/$Content" } elseif ($isVendor) { "$base/COTS" } else { "$base/Hardware" }
+        try {
+            if ($entry.pn -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$' -or $entry.name -notmatch '^[A-Za-z0-9][A-Za-z0-9 .#-]*$' -or
+                $vendor -notin $settings.lists.Vendor) { throw 'Check the catalog name, vendor and part number.' }
+            $notes = if ($isVendor) {
+                "Source: $($entry.source). License: $($entry.license) ($($entry.licenseUrl)). Converted to a standalone SOLIDWORKS part. STEP SHA256: $($entry.sha256)."
+            } else { 'Team 6147 fit model. Check sizes against the actual hardware.' }
+            $matches = @($existing | Where-Object {
+                $_.path.StartsWith("$area/") -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
+            })
+            if ($matches.Count -gt 1) { throw 'More than one saved part has this vendor number.' }
+            if ($matches.Count -eq 1) {
+                $path = $matches[0].path
+                if ($matches[0].properties.Notes -ne $notes) { throw 'The catalog changed. Revise the saved part before replacing it.' }
+            } else {
+                $job = Join-Path $stage ([guid]::NewGuid().ToString('N'))
+                [IO.Directory]::CreateDirectory($job) | Out-Null
+                $step = if ($isVendor) { Get-StepFile $entry $job } else { '' }
+                $destination = Join-Path $job 'Part.SLDPRT'
+                $number = (Invoke-Pdm number $subsystem part $entry.name | Select-Object -Last 1).Trim()
+                $name = if ($isVendor) { "$vendor $($entry.pn) $($entry.name)" } else { $entry.name }
+                $path = "$area/$number $name.SLDPRT"
+                $card = [ordered]@{
+                    Number = $number
+                    Description = $entry.name
+                    Designer = (Get-PdmConfig GITEA_ADMIN_USER)
+                    Subsystem = $sub[0].name
+                    Vendor = $vendor
+                    'Vendor PN' = $entry.pn
+                    Process = 'COTS'
+                    Material = $(if ($entry.material) { $entry.material } else { 'Steel' })
+                    Revision = $revision
+                    Notes = $notes
+                }
+                if (!$cad) { $cad = New-LibraryCad }
+                $configs = $cad.Make($step, $destination, $template, [string]$entry.shape, [double[]]@($entry.mm | Where-Object { $_ }),
+                    [string[]]@($card.Keys), [string[]]@($card.Values))
+                if ((Get-Item -LiteralPath $destination).Length -gt $partLimit) { throw 'The saved part is too large for this folder.' }
+                $target = Join-Path $vault $path
+                $meta = Join-Path $vault ".pdm/meta/$path.json"
+                $data = [ordered]@{
+                    schemaVersion = 1; path = $path; number = $number; kind = 'part'; swVersion = [int](Get-PdmConfig SW_YEAR)
+                    properties = $card
+                    configurations = @($configs | ForEach-Object { @{ name = $_; properties = @{} } })
+                    references = @()
+                }
+                foreach ($file in $target, $meta) {
+                    if (Test-Path -LiteralPath $file) { throw "The reserved file already exists: $path" }
+                    [IO.Directory]::CreateDirectory((Split-Path -Parent $file)) | Out-Null
+                }
+                Copy-Item -LiteralPath $destination -Destination $target
+                $json = ($data | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n"
+                [IO.File]::WriteAllText($meta, $json, (New-Object Text.UTF8Encoding $false))
+                Invoke-Pdm checkin -m 'Add a curated library part' $path | Out-Host
+            }
+            $index = Invoke-Portal "index/run?repo=$repo" Post
+            if ($index.error) { throw 'The portal could not index the new part.' }
+            $detail = Invoke-Portal ("files/by-path?repo=$repo&path=" + [uri]::EscapeDataString($path))
+            if ($detail.file.state -eq 'Released') {
+                Write-LibraryLog "Skipped $path (already released)."
+                continue
+            }
+            Invoke-Portal "files/$($detail.file.id)/release" Post @{
+                commit = $detail.latest.commit; comment = 'Approved model for team fit checks'; expectedRevision = $revision
+            } | Out-Null
+            Write-LibraryLog "Released $path."
+        } catch {
+            $failed++
+            Write-LibraryLog "Skipped $($entry.pn). $($_.Exception.Message)"
+            if (Invoke-VaultGit status --porcelain) { throw 'Review the interrupted check-in before restarting.' }
+        }
+    }
+} finally { if ($cad) { $cad.Dispose() } }
+if ($failed) { throw "$failed catalog entries could not be imported. See $log." }

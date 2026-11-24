@@ -35,7 +35,9 @@ namespace Frc6147.Pdm.Tests
             var pdm = Path.Combine(dir, ".pdm", "schema");
             Directory.CreateDirectory(pdm);
             var seed = Path.Combine(Root, "vault-seed", "content", ".pdm");
-            var settings = File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027");
+            var settings = File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027")
+                .Replace("@LIBRARY_SUBSYSTEM@", "LB").Replace("@LIBRARY_FOLDER@", "01 Library")
+                .Replace("@FIELD_KOP_SUBSYSTEM@", "FK").Replace("@FIELD_KOP_FOLDER@", "02 Field and KoP");
             File.WriteAllText(Path.Combine(dir, ".pdm", "settings.json"), settings);
             foreach (var f in Directory.GetFiles(Path.Combine(seed, "schema"))) File.Copy(f, Path.Combine(pdm, Path.GetFileName(f)));
             foreach (var subsystem in JsonNode.Parse(settings)["subsystems"].AsArray())

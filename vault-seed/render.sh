@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/lib.sh"
 pdm_load_config
-pdm_require TEAM_NUMBER SEASON PART_NUMBER_FORMAT ADDIN_TEMPLATES_DIR
+pdm_require TEAM_NUMBER SEASON PART_NUMBER_FORMAT ADDIN_TEMPLATES_DIR LIBRARY_SUBSYSTEM LIBRARY_FOLDER FIELD_KOP_SUBSYSTEM FIELD_KOP_FOLDER
 
 out="${1:-}"
 [[ -n "$out" ]] || pdm_die "Usage: render.sh OUT_DIR"
@@ -17,6 +17,8 @@ src="$here/content"
 while IFS= read -r -d '' f; do
     rel="${f#"$src"/}"
     rendered="${rel//@SEASON@/$SEASON}"
+    rendered="${rendered//@LIBRARY_FOLDER@/$LIBRARY_FOLDER}"
+    rendered="${rendered//@FIELD_KOP_FOLDER@/$FIELD_KOP_FOLDER}"
     [[ "$rel" != "00 Templates/"* ]] || rendered="$ADDIN_TEMPLATES_DIR/${rel#*/}"
     dest="$out/$rendered"
     mkdir -p "$(dirname "$dest")"
@@ -32,4 +34,9 @@ sed -i -E -e "s|^(  \"team\": )[0-9]+,|\1$TEAM_NUMBER,|" -e "s|^(  \"season\": )
 jq -e --argjson team "$TEAM_NUMBER" --argjson season "$SEASON" --arg fmt "$PART_NUMBER_FORMAT" \
     '.team == $team and .season == $season and .numbering.format == $fmt' "$s" >/dev/null ||
     pdm_die "Could not fill team, season and number format into settings.json"
+jq --arg lb "$LIBRARY_SUBSYSTEM" --arg lf "$LIBRARY_FOLDER" --arg fk "$FIELD_KOP_SUBSYSTEM" --arg ff "$FIELD_KOP_FOLDER" '
+    .subsystems |= map(if .code == "@LIBRARY_SUBSYSTEM@" then .code = $lb | .folder = $lf
+    elif .code == "@FIELD_KOP_SUBSYSTEM@" then .code = $fk | .folder = $ff else . end)
+' "$s" > "$s.tmp"
+mv "$s.tmp" "$s"
 if grep -rlq --include='*.json' --include='*.txt' '@SEASON@' "$out"; then pdm_die "A @SEASON@ token was left in $out"; fi

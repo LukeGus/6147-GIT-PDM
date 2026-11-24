@@ -62,6 +62,7 @@ $settings = [ordered]@{
     installDir             = Get-PdmConfig ADDIN_INSTALL_DIR
     templatesDir           = Get-PdmConfig ADDIN_TEMPLATES_DIR
     templatesRelease       = Get-PdmConfig ADDIN_TEMPLATES_RELEASE
+    libraryDir             = Get-PdmConfig LIBRARY_FOLDER
     solidWorksYear         = [int](Get-PdmConfig SW_YEAR)
     org                    = Get-PdmConfig GITEA_ORG
     repo                   = Get-PdmConfig VAULT_REPO

@@ -145,7 +145,11 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void BuildToolbar()
         {
             ToolButton("file-plus", "New file", "Make a part, assembly, or drawing", () => _ = RunPaneAction(NewFile));
-            ToolButton("folder-open", "Library", "Insert a library component", () => _ = Library("Library"));
+            ToolButton("folder-open", "Library", "Insert a library component", () =>
+            {
+                var vault = _app.Vault;
+                if (vault != null) _ = Library(LibraryRoot(vault));
+            });
             ToolButton("clock", "History", "Versions and deleted files", () => _ = RunPaneAction(() => History(SelectedNode)));
             _getLatest = ToolButton("download", "Get latest", "Get the newest version of every file from the server", () => _ = _app.GetLatestAsync());
             _checkOut = ToolButton("pencil", "Check out", "Check out the selected file so you can change it", CheckOutSelected);
@@ -164,6 +168,9 @@ namespace Frc6147.Pdm.AddIn.Ui
             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
             finally { View.IsEnabled = true; }
         }
+
+        private static string LibraryRoot(Vault vault) =>
+            System.IO.Directory.Exists(vault.Full(vault.Settings.LibraryDir)) ? vault.Settings.LibraryDir : "Library";
 
         internal async System.Threading.Tasks.Task Library(string folder)
         {
@@ -186,7 +193,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     button.Click += (s, e) => _ = Library(path);
                     rows.Children.Add(button);
                 }
-                if (folder != "Library") FolderButton("Up one folder", VaultPaths.Folder(folder));
+                if (folder != LibraryRoot(vault) && folder != "Library") FolderButton("Up one folder", VaultPaths.Folder(folder));
                 foreach (var child in tree.Folders) FolderButton(child.Name, child.Path);
                 var files = tree.Files.Where(f => f.File.Kind == "part" || f.File.Kind == "assembly").ToList();
                 if (files.Count == 0 && tree.Folders.Count == 0) rows.Children.Add(new TextBlock { Text = "No components in this folder." });

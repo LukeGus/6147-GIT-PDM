@@ -50,7 +50,11 @@ After that the files stay read-only through `git lfs pull`, Get latest, lock and
 ## Folders
 
 ```
-Library\
+Library\                   older paths
+01 Library\
+  COTS\
+  Hardware\
+02 Field and KoP\
   Hardware\  Electronics\
 2027\
   Field\
@@ -59,7 +63,7 @@ Library\
   Offseason\
 ```
 
-One shared `Library` for parts every season uses, and one folder per season. The season folder name comes from `SEASON` in config. Subsystem folders are placeholders until G10. No Templates, Prototypes, Archive, COTS or KoP folder for now. G10 adds Templates and G11 can add COTS and KoP. The server hook still treats `Archive/` as read-only if it is ever added.
+The shared library holds vendor CAD and common hardware. Field and Kit of Parts CAD go under the year in `02 Field and KoP`. The season and shared folder names come from config. The server hook treats `Archive/` as read-only if it is ever added.
 
 The first G4 push used an older layout (`00 Templates`, `01 Library`, `02 Field and KoP`, `2027 Robot`, `Prototypes`, `Offseason`, `Archive`). `vault-seed/migrate-per-year.sh` moved the vault to this one. It only removes the old README.txt files and stops if anything else is in those folders.
 

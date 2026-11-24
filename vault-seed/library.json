@@ -1,0 +1,265 @@
+{
+  "vendor": [
+    {
+      "name": "NEO V1.1 Motor",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-1650",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-1650/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-1650-V1.1.STEP",
+      "sha256": "50FB9445AE07465FBD10605E48009649316D376E8194451B7FC97959D17003A9"
+    },
+    {
+      "name": "NEO 550 Motor",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-1651",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-1651/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-1651.STEP",
+      "sha256": "4FDCDD973FECF09FC8D1851EBCC51220C34C7DEF9F30E82C21A57C5B72A7625C"
+    },
+    {
+      "name": "3in MAXSwerve Module",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-3005",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-3005/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-3005.STEP",
+      "sha256": "11F8381810846A2E52A23DBBE07F8271B314967624EEE53F56E59A3ECE05C75E"
+    },
+    {
+      "name": "MAXPlanetary 4 to 1 Cartridge",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-2102",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/maxplanetary-system-kit/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-2102.STEP",
+      "sha256": "635ED5DC3450114EEFF6AC6FC9788F5643C3F5F6BD4821C33980C009C3E1F617"
+    },
+    {
+      "name": "MAXPlanetary Hex Output",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-2104",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/maxplanetary-system-kit/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-2104.STEP",
+      "sha256": "76A03D917157758F6C736AADC233BB01749795F2F45B632236159DE0654A84F6"
+    }
+  ],
+  "hardware": [
+    {
+      "name": "10-32 Socket Head Screw 0.375in",
+      "pn": "HW-SHCS-10-32-0.375",
+      "shape": "screw",
+      "mm": [
+        4.83,
+        9.525,
+        7.92,
+        4.83
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 0.5in",
+      "pn": "HW-SHCS-10-32-0.5",
+      "shape": "screw",
+      "mm": [
+        4.83,
+        12.7,
+        7.92,
+        4.83
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 0.75in",
+      "pn": "HW-SHCS-10-32-0.75",
+      "shape": "screw",
+      "mm": [
+        4.83,
+        19.05,
+        7.92,
+        4.83
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 1in",
+      "pn": "HW-SHCS-10-32-1",
+      "shape": "screw",
+      "mm": [
+        4.83,
+        25.4,
+        7.92,
+        4.83
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 1.5in",
+      "pn": "HW-SHCS-10-32-1.5",
+      "shape": "screw",
+      "mm": [
+        4.83,
+        38.1,
+        7.92,
+        4.83
+      ]
+    },
+    {
+      "name": "10-32 Hex Nut",
+      "pn": "HW-NUT-10-32",
+      "shape": "nut",
+      "mm": [
+        9.53,
+        4.83,
+        3.12
+      ]
+    },
+    {
+      "name": "10-32 Flat Washer",
+      "pn": "HW-WASHER-10-32",
+      "shape": "ring",
+      "mm": [
+        12.7,
+        5.16,
+        1
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 0.5in",
+      "pn": "HW-SHCS-1-4-20-0.5",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        12.7,
+        9.53,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 0.75in",
+      "pn": "HW-SHCS-1-4-20-0.75",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        19.05,
+        9.53,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 1in",
+      "pn": "HW-SHCS-1-4-20-1",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        25.4,
+        9.53,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 1.5in",
+      "pn": "HW-SHCS-1-4-20-1.5",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        38.1,
+        9.53,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Hex Nut",
+      "pn": "HW-NUT-1-4-20",
+      "shape": "nut",
+      "mm": [
+        11.11,
+        6.35,
+        5.56
+      ]
+    },
+    {
+      "name": "1-4-20 Flat Washer",
+      "pn": "HW-WASHER-1-4-20",
+      "shape": "ring",
+      "mm": [
+        15.88,
+        7.14,
+        1.65
+      ]
+    },
+    {
+      "name": "1-8in Blind Rivet x 1-4in",
+      "pn": "HW-RIVET-125-250",
+      "shape": "rivet",
+      "mm": [
+        3.175,
+        6.35,
+        6.35,
+        1
+      ],
+      "material": "Aluminum"
+    },
+    {
+      "name": "3-16in Blind Rivet x 3-8in",
+      "pn": "HW-RIVET-187-375",
+      "shape": "rivet",
+      "mm": [
+        4.7625,
+        9.525,
+        9.525,
+        1.5
+      ],
+      "material": "Aluminum"
+    },
+    {
+      "name": "608 Bearing 8x22x7mm",
+      "pn": "608",
+      "shape": "ring",
+      "mm": [
+        22,
+        8,
+        7
+      ]
+    },
+    {
+      "name": "R8 Bearing 0.5in Bore",
+      "pn": "R8",
+      "shape": "ring",
+      "mm": [
+        28.575,
+        12.7,
+        7.938
+      ]
+    },
+    {
+      "name": "1-4in Round Shaft Collar",
+      "pn": "HW-COLLAR-250",
+      "shape": "ring",
+      "mm": [
+        15.875,
+        6.35,
+        7.938
+      ]
+    },
+    {
+      "name": "1-2in Round Shaft Collar",
+      "pn": "HW-COLLAR-500",
+      "shape": "ring",
+      "mm": [
+        25.4,
+        12.7,
+        11.113
+      ]
+    }
+  ],
+  "seasons": {}
+}

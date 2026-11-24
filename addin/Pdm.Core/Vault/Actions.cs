@@ -353,7 +353,13 @@ namespace Frc6147.Pdm.Core.Vault
             {
                 if (!File.Exists(Full(p))) continue;
                 infos.TryGetValue(p, out var info);
-                if (info == null && MetaFile.Read(Root, p) != null) continue;
+                if (info == null && MetaFile.Read(Root, p) is System.Text.Json.Nodes.JsonObject saved)
+                {
+                    var savedProblem = MetaFile.Check(Root, p, saved);
+                    if (savedProblem != null) res.Problems.Add(savedProblem);
+                    else metas.Add(VaultPaths.MetaFor(p));
+                    continue;
+                }
                 var number = info != null && info.Properties.TryGetValue("Number", out var n) && !string.IsNullOrWhiteSpace(n)
                     ? n : rules.NumberFromName(VaultPaths.FileName(p));
                 var sw = info != null && info.SwVersion > 0 ? info.SwVersion : rules.SwVersion;

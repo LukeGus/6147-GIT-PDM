@@ -51,9 +51,10 @@ C:\6147 Vault                 (repo frc6147/vault)
     schema\                   JSON Schemas for settings and meta files
     meta\                     one small JSON per CAD file, same folder tree as the vault
   00 Templates\               approved SOLIDWORKS templates and materials
-  Library\                    parts every season can use
+  01 Library\                 parts every season can use
     Hardware\                 screws, nuts, bearings, rivets
-    Electronics\              motors, controllers, PDH, roboRIO, radio
+    COTS\                     vendor parts such as motors and gearboxes
+  02 Field and KoP\            field and Kit of Parts models by season
   2027\                       one folder per season
     Field\                    the game field and field elements
     Robot\
@@ -64,7 +65,7 @@ C:\6147 Vault                 (repo frc6147/vault)
     Offseason\                offseason projects after that season
 ```
 
-The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. Archive, COTS and KoP folders are left out for now (Luke's choice, G4). The server hook still treats `Archive/` as read-only if it is ever added.
+The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. Existing paths under `Library/` still work. New shared parts go in `01 Library/`. The server hook treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 
@@ -124,7 +125,7 @@ Format `6147-27-DT-0104`: team, last two digits of the season, subsystem code, f
 - Assemblies get the next free number ending in 00 (0100, 0200, ...). Parts fill in after it.
 - A number is reserved to the person who asked. If no file uses it after 7 days, it goes back.
 - File name is `NUMBER Description`, for example `6147-27-DT-0104 Bracket.SLDPRT`. Drawings take the model's number.
-- Library parts get numbers from a library series set up in G10 and G11.
+- Library parts use the LB series. Field and Kit of Parts models use the FK series.
 
 Why: a number on every part is what the shop, the BOM and the build team talk in.
 
@@ -146,7 +147,7 @@ Why the hook: the Git LFS lock spec leaves enforcement to the server. G3 tested 
 | Release and revise (with a comment) | yes | yes |
 | Delete a file (it stays in history) | yes | yes |
 | Break someone else's lock | no | yes |
-| Permanently delete (purge from the server) | no | yes |
+| Remove a Deleted record from the portal | no | yes |
 | Add and disable people, change settings | no | yes |
 
 Admins are Luke and one mentor.
@@ -171,11 +172,13 @@ No backups for now (Luke's choice). Clones on PCs only hold recent versions, so 
 | One vault path on every PC (`C:\6147 Vault`, profile folder fallback) | SOLIDWORKS saves full reference paths. |
 | Rename and move only through the add-in | It renames through the SOLIDWORKS API so parents update, then moves the file in Git. |
 | Warn on newer SOLIDWORKS versions | Files saved in a newer major version cannot open in an older one. |
-| No Toolbox | Toolbox makes files on the fly and breaks shared vaults. Hardware comes from `Library`. |
+| No Toolbox | Use the shared parts in `01 Library/Hardware`. |
 | No Document Manager key | Properties, references and previews come from the add-in at check-in. |
 | GLB previews | SOLIDWORKS saves glTF and GLB (Extended Reality export), so the portal shows real 3D in the browser. |
 | Portal activity feed only | No Discord, fewer moving parts. |
 | Add-in installs per user | School PCs may not give admin rights. G1 showed files, the COM class and the startup switch can all be per user. SOLIDWORKS only reads its add-in list from `HKLM\SOFTWARE\SolidWorks\Addins`, so that one key (no path in it, never changes) is a one time admin step per PC. See `docs/notes/spike-results.md`. |
+
+We build a few common fasteners as simple SOLIDWORKS parts. Each has one name and one vault number, so every PC opens the same file. SOLIDWORKS Toolbox can create fastener files or configurations on each PC, which makes references depend on that PC's Toolbox setup. Our models use the outside sizes and simple holes. Check the real fastener before you design a tight fit.
 
 ## 11. Git mapping
 

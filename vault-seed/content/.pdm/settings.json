@@ -13,7 +13,9 @@
     { "code": "AR", "name": "Arm", "folder": "@SEASON@/Robot/AR Arm" },
     { "code": "CL", "name": "Climber", "folder": "@SEASON@/Robot/CL Climber" },
     { "code": "EE", "name": "Electrical", "folder": "@SEASON@/Robot/EE Electrical" },
-    { "code": "FR", "name": "Frame", "folder": "@SEASON@/Robot/FR Frame" }
+    { "code": "FR", "name": "Frame", "folder": "@SEASON@/Robot/FR Frame" },
+    { "code": "@LIBRARY_SUBSYSTEM@", "name": "Library", "folder": "@LIBRARY_FOLDER@" },
+    { "code": "@FIELD_KOP_SUBSYSTEM@", "name": "Field and KoP", "folder": "@FIELD_KOP_FOLDER@" }
   ],
   "numbering": {
     "format": "{team}-{yy}-{sub}-{seq4}",
@@ -37,7 +39,7 @@
   ],
   "lists": {
     "Process": ["CNC router", "3D print", "Lathe", "Mill", "Laser", "Hand made", "COTS"],
-    "Material": ["6061-T6", "7075-T6", "Polycarbonate", "HDPE", "PLA", "PETG", "Nylon"],
+    "Material": ["6061-T6", "7075-T6", "Polycarbonate", "HDPE", "PLA", "PETG", "Nylon", "Steel", "Aluminum", "Mixed"],
     "Vendor": ["REV Robotics", "WCP", "AndyMark", "CTRE", "The Thrifty Bot", "Swyft Robotics", "VEXpro", "McMaster-Carr", "Other"]
   },
   "revisions": {

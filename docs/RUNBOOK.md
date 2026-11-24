@@ -14,6 +14,19 @@ powershell -File scripts\Test-Config.ps1
 ```
 Both print OK or FAIL for each check and end with "All checks passed".
 
+## Update the parts library
+
+1. On the admin PC run `powershell -File addin/Build-Addin.ps1 -OutDir out/g11`. On a new vault publish the seed and approved templates first.
+2. Review `vault-seed/library.json` against the parts the team uses. For downloads, record the vendor page, the permission to share inside the team, the HTTPS download link and the SHA256. Use the exact vendor part number and variant. See [CAD sources](notes/library-sources.md).
+3. Run `powershell -STA -File scripts/Update-Library.ps1`. It opens a separate SOLIDWORKS session, checks in and releases the parts. The log is under `%LOCALAPPDATA%\6147 PDM\library-work`. One part can be retried by passing `-PartNumber` and its catalog number.
+4. After kickoff, open the official field page and SOLIDWORKS Kit of Parts page. Add the season under `seasons` in the catalog with separate `Field` and `KoP` arrays. Use the same fields as a vendor item. For a ZIP, add `zipEntry` with the exact path to the STEP file inside it, and hash the ZIP. Use small models for items the team needs. Run the update once with `-Content Field` and once with `-Content KoP`.
+
+Imported parts are fixed models for fit checks. The release gives the model a revision and locks it. Students pick `01 Library` in the vault folder list and use **Get latest** before inserting.
+
+## Remove test files from the live vault
+
+Run `scripts/Remove-TestFiles.ps1` without arguments to review its list. Run it with `-Apply -ApprovedPath` and the exact reviewed vault paths to delete those files. The script uses its own admin clone. It purges matching records from Deleted and removes pending shop records and the named TEMP folders on this PC. Git history, LFS objects, used numbers and any published release or package are kept. Keep tests in the test repos.
+
 ## Secrets
 - File: `C:\Users\Luke\.6147-pdm\secrets.env`, one `NAME=value` per line. Never commit, paste or log it.
 - The names scripts need are in `config/secret-names.txt`. To add any that are missing (empty, existing lines untouched):
