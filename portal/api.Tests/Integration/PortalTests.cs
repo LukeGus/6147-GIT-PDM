@@ -56,7 +56,9 @@ public class PortalTests(PortalFixture f)
     public async Task OpenApi_document_lists_the_endpoints()
     {
         Need();
-        var doc = await Json.Read(await f.Anon.GetAsync("/api/openapi.json"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.Anon.GetAsync("/api/openapi.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.Outsider.GetAsync("/api/openapi.json")).StatusCode);
+        var doc = await Json.Read(await f.A.GetAsync("/api/openapi.json"));
         var paths = doc.GetProperty("paths");
         foreach (var p in new[] { "/api/numbers", "/api/search", "/api/hooks/check", "/api/events", "/api/files/{id}/bom" })
             Assert.True(paths.TryGetProperty(p, out _), p);

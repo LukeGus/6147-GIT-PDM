@@ -43,19 +43,19 @@ public static class Api
     public static void Map(WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization(PdmAuth.TeamPolicy);
-        var open = app.MapGroup("/api").AllowAnonymous();
+        var open = app.MapGroup("/api");
 
         open.MapGet("/health", async (PortalDb db, CancellationToken ct) =>
             await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.Problem("Database is down", statusCode: 503))
-            .WithTags("System");
+            .AllowAnonymous().WithTags("System");
 
-        MapAuth(app, open, api);
+        MapAuth(open, api);
         MapHooks(open);
         open.MapGet("/addin", (IOptions<PortalOptions> o) => Results.Ok(new
         {
             minimumVersion = o.Value.AddinMinVersion,
             downloadUrl = o.Value.AddinDownloadUrl
-        }));
+        })).AllowAnonymous();
 
         api.MapGet("/subsystems", async (PortalDb db, IOptions<PortalOptions> o, CancellationToken ct) =>
         {
@@ -187,14 +187,14 @@ public static class Api
         }
     }
 
-    private static void MapAuth(WebApplication app, RouteGroupBuilder open, RouteGroupBuilder api)
+    private static void MapAuth(RouteGroupBuilder open, RouteGroupBuilder api)
     {
         open.MapGet("/auth/config", (IOptions<PortalOptions> o) =>
         {
             var g = o.Value.GiteaPublicUrl.TrimEnd('/') + "/";
             return new AuthConfigDto(g, g + "login/oauth/authorize", g + "login/oauth/access_token", o.Value.AddinClientId,
                 o.Value.AddinRedirect, AddinScopes);
-        }).WithTags("Auth").WithSummary("What the add-in needs for its sign in (loopback redirect, PKCE)");
+        }).AllowAnonymous().WithTags("Auth").WithSummary("What the add-in needs for its sign in (loopback redirect, PKCE)");
 
         open.MapGet("/auth/login", (string? returnUrl, HttpContext ctx, IDataProtectionProvider dp, IOptions<PortalOptions> o) =>
         {
@@ -211,7 +211,7 @@ public static class Api
                 $"&state={state}&code_challenge={Pkce.Challenge(verifier)}&code_challenge_method=S256" +
                 $"&scope={Uri.EscapeDataString("read:user")}";
             return Results.Redirect(url);
-        }).WithTags("Auth");
+        }).AllowAnonymous().WithTags("Auth");
 
         open.MapGet("/auth/callback", async (string? code, string? state, string? error, HttpContext ctx, IDataProtectionProvider dp,
             GiteaClient gitea, Membership membership, IOptions<PortalOptions> o, CancellationToken ct) =>
@@ -244,7 +244,7 @@ public static class Api
             }, PdmAuth.Cookie);
             await ctx.SignInAsync(PdmAuth.Cookie, new ClaimsPrincipal(id));
             return Results.Redirect(parts[2]);
-        }).WithTags("Auth");
+        }).AllowAnonymous().WithTags("Auth");
 
         api.MapPost("/auth/logout", async (HttpContext ctx) =>
         {
@@ -280,21 +280,21 @@ public static class Api
             var gitRef = root.TryGetProperty("ref", out var r) ? r.GetString() : null;
             if (o.Value.IsWatched(repo) && gitRef == $"refs/heads/{o.Value.Branch}") queue.Enqueue(o.Value.CanonicalRepo(repo));
             return Results.Accepted();
-        }).WithTags("Hooks").WithSummary("Gitea push webhook (signed with the webhook secret)");
+        }).AllowAnonymous().WithTags("Hooks").WithSummary("Gitea push webhook (signed with the webhook secret)");
 
         open.MapGet("/hooks/check", async ([FromQuery] string repo, [FromQuery] string pusher, [FromQuery(Name = "option")] string[]? option,
             [FromQuery(Name = "path")] string[]? path, HttpContext ctx, WorkflowService wf, IOptions<PortalOptions> o, CancellationToken ct) =>
         {
             if (!ValidHookSecret(o.Value, ctx)) return Results.Problem(detail: "Bad hook secret.", statusCode: 401);
             return Results.Ok(await wf.HookCheck(repo, pusher, option ?? [], path ?? [], ct));
-        }).WithTags("Hooks").WithSummary("Release check for the pre-receive hook");
+        }).AllowAnonymous().WithTags("Hooks").WithSummary("Release check for the pre-receive hook");
 
         open.MapPost("/hooks/check", async (HookCheckRequest req, HttpContext ctx, WorkflowService wf, IOptions<PortalOptions> o,
             CancellationToken ct) =>
         {
             if (!ValidHookSecret(o.Value, ctx)) return Results.Problem(detail: "Bad hook secret.", statusCode: 401);
             return Results.Ok(await wf.HookCheck(req.Repo, req.Pusher, req.Options ?? [], req.Paths ?? [], ct));
-        }).WithTags("Hooks").WithSummary("Same as GET, for long path lists");
+        }).AllowAnonymous().WithTags("Hooks").WithSummary("Same as GET, for long path lists");
     }
 
     public static bool ValidSignature(string secret, byte[] body, string signature)

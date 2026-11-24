@@ -4,7 +4,7 @@
 set -uo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 pdm_load_config
-pdm_require CT_ID CT_IP CT_ADMIN_USER CT_SUBNET SSH_PORT PVE_HOST
+pdm_require CT_ID CT_IP CT_ADMIN_USER CT_SUBNET CT_ONBOOT SSH_PORT PVE_HOST
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -22,9 +22,8 @@ fi
 # SSH
 if ct true; then ok "SSH as $CT_ADMIN_USER with the key"; else fail "SSH as $CT_ADMIN_USER"; fi
 if PDM_CT_USER=root pdm_ssh_ct true 2>/dev/null; then fail "root can log in"; else ok "root login refused"; fi
-out="$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o PubkeyAuthentication=no \
-    -o PreferredAuthentications=password,keyboard-interactive "$CT_ADMIN_USER@$CT_IP" true 2>&1)"
-if [[ "$out" == *"Permission denied (publickey)"* ]]; then ok "server only offers key login"; else fail "password login: $out"; fi
+out="$(ct 'sudo sshd -T' | awk '/^(passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) / {print}' | sort)"
+if [[ "$out" == $'kbdinteractiveauthentication no\npasswordauthentication no\npubkeyauthentication yes' ]]; then ok "server only offers key login"; else fail "password login settings"; fi
 
 # Internet and apt
 if ct "sudo apt-get update -q >/dev/null"; then ok "apt-get update works"; else fail "apt-get update"; fi
@@ -41,7 +40,7 @@ for p in git git-lfs jq curl nftables locales; do
     if [[ "$v" == "install ok installed "* ]]; then ok "$p ${v##* }"; else fail "$p missing"; fi
 done
 onboot="$(pdm_ssh_hera "pct config $CT_ID" | awk '/^onboot:/ {print $2}')"
-if [[ "$onboot" == "1" ]]; then ok "CT starts when hera boots"; else fail "onboot is not set"; fi
+if [[ "$onboot" == "$CT_ONBOOT" ]]; then ok "CT onboot matches config"; else fail "CT onboot differs from config"; fi
 
 # Firewall
 rules="$(ct "sudo nft list chain inet filter input")"

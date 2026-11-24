@@ -7,7 +7,10 @@ function need(name: string) {
 
 export const env = {
   get portal() {
-    return process.env.PORTAL_URL ?? "http://10.10.10.11/";
+    return need("PORTAL_URL");
+  },
+  get screenshots() {
+    return process.env.PDM_E2E_SCREEN_DIR || "../../docs/screenshots/g6";
   },
   get gitea() {
     return need("GITEA_URL");

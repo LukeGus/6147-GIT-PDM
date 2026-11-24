@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
+import { env } from "./e2e/env";
 
 // Runs against the deployed portal. Use: bash portal/web/e2e/run.sh (seeds the test repo and passes the passwords).
-const baseURL = process.env.PORTAL_URL ?? "http://10.10.10.11/";
+const baseURL = env.portal;
 
 export default defineConfig({
   testDir: "e2e",
@@ -19,7 +20,7 @@ export default defineConfig({
     colorScheme: "dark",
   },
   projects: [
-    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    { name: "setup", testMatch: /auth\.setup\.ts/, use: { trace: "off", screenshot: "off" } },
     {
       name: "desktop",
       // Files are numbered so the student checks run before the admin breaks a check out.

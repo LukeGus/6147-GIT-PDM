@@ -109,8 +109,11 @@ public static class PortalApp
             });
         builder.Services.AddSingleton<IAuthorizationHandler, AccessHandler>();
         builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, PlainAuthResults>();
+        var teamPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser().AddRequirements(new AccessRequirement(false)).Build();
         builder.Services.AddAuthorizationBuilder()
-            .AddPolicy(PdmAuth.TeamPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new AccessRequirement(false)))
+            .SetFallbackPolicy(teamPolicy)
+            .AddPolicy(PdmAuth.TeamPolicy, teamPolicy)
             .AddPolicy(PdmAuth.AdminPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new AccessRequirement(true)));
 
         builder.Services.AddProblemDetails();
@@ -141,7 +144,7 @@ public static class PortalApp
         app.UseMiddleware<CsrfMiddleware>();
         app.UseMiddleware<ClientSeenMiddleware>();
         app.UseAuthorization();
-        app.MapOpenApi("/api/openapi.json").AllowAnonymous();
+        app.MapOpenApi("/api/openapi.json").RequireAuthorization(PdmAuth.TeamPolicy);
         Api.Map(app);
         return app;
     }

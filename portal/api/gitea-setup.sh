@@ -9,11 +9,10 @@ source "$here/../../scripts/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
 pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_USER GITEA_DATA_DIR GITEA_CONFIG_DIR GITEA_ORG VAULT_REPO VAULT_BRANCH \
-    PORTAL_GITEA_USER PORTAL_URL ADDIN_OAUTH_REDIRECT PORTAL_INTERNAL_PORT PORTAL_TEST_REPO
+    PORTAL_GITEA_USER PORTAL_URL ADDIN_OAUTH_REDIRECT PORTAL_INTERNAL_PORT PORTAL_TEST_REPO \
+    PORTAL_OAUTH_APP_NAME ADDIN_OAUTH_APP_NAME
 trap gitea_auth_clear EXIT
 
-PORTAL_APP="6147 Portal"
-ADDIN_APP="6147 PDM add-in"
 SCOPES="write:admin,write:organization,write:repository,write:user"
 WEBHOOK_URL="http://127.0.0.1:$PORTAL_INTERNAL_PORT/api/hooks/gitea"
 
@@ -78,8 +77,8 @@ ensure_app() {
     fi
     jq -r .client_id <<< "$API_BODY"
 }
-portal_id="$(ensure_app "$PORTAL_APP" true "${PORTAL_URL}api/auth/callback" PORTAL_OAUTH_CLIENT_SECRET)"
-addin_id="$(ensure_app "$ADDIN_APP" false "$ADDIN_OAUTH_REDIRECT")"
+portal_id="$(ensure_app "$PORTAL_OAUTH_APP_NAME" true "${PORTAL_URL}api/auth/callback" PORTAL_OAUTH_CLIENT_SECRET)"
+addin_id="$(ensure_app "$ADDIN_OAUTH_APP_NAME" false "$ADDIN_OAUTH_REDIRECT")"
 pdm_log "OAuth2 client ids: portal $portal_id, add-in $addin_id"
 
 # Push webhooks to the portal on the vault and (if it exists) the portal test repo.

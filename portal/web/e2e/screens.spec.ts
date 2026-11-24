@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { num, STATE } from "./env";
+import { env, num, STATE } from "./env";
 
 // Screenshots for docs/STATE.md. Saved to docs/screenshots/g6, dark and light. Phone shots are in phone.spec.ts.
-const OUT = "../../docs/screenshots/g6";
+const OUT = env.screenshots;
 
 async function fileId(page: Page, n: string, name: RegExp) {
   await page.goto("/");

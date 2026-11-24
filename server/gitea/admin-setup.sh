@@ -10,7 +10,24 @@ pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_USER GITEA_DATA_DIR GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_ADMIN_EMAIL \
     GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_BOT_USER GITEA_TEST_USER_A GITEA_TEST_USER_B \
     PORTAL_E2E_USER
-trap gitea_auth_clear EXIT
+rotate_admin=false
+if [[ "${1:-}" == --rotate-admin-token && $# == 1 ]]; then
+    rotate_admin=true
+elif (($#)); then
+    pdm_die "Usage: admin-setup.sh [--rotate-admin-token]"
+fi
+admin_token_previous=""
+restore_admin_token=false
+cleanup() {
+    local status=$?
+    if [[ "$restore_admin_token" == true && -n "$admin_token_previous" ]]; then
+        pdm_set_secret GITEA_ADMIN_TOKEN "$admin_token_previous"
+        pdm_log "Kept the previous admin token because setup did not finish."
+    fi
+    gitea_auth_clear
+    return "$status"
+}
+trap cleanup EXIT
 
 pdm_ensure_secret GITEA_ADMIN_PASSWORD
 pdm_ensure_secret GITEA_TEST_A_PASSWORD
@@ -43,14 +60,20 @@ token_ok() {
 }
 admin_token=""
 if pdm_secret_defined GITEA_ADMIN_TOKEN && admin_token="$(pdm_secret GITEA_ADMIN_TOKEN 2>/dev/null)" && token_ok "$admin_token"; then
+    if [[ "$rotate_admin" == true ]]; then admin_token_previous="$admin_token"; admin_token=""; fi
+else
+    admin_token=""
+fi
+if [[ -n "$admin_token" ]]; then
     pdm_log "Saved admin token works"
 else
     pdm_log "Making a new admin API token"
     admin_token="$(gitea_cli admin user generate-access-token --username "$GITEA_ADMIN_USER" \
-        --token-name "pdm-setup-$(date +%Y%m%d-%H%M%S)" --scopes all --raw | tr -d '\r\n')"
+        --token-name "pdm-setup-$(date +%Y%m%d-%H%M%S)" \
+        --scopes write:admin,write:organization,write:repository,read:user --raw | tr -d '\r\n')"
     [[ -n "$admin_token" ]] && token_ok "$admin_token" || pdm_die "The new admin token does not work"
     pdm_set_secret GITEA_ADMIN_TOKEN "$admin_token"
-    pdm_log "Saved GITEA_ADMIN_TOKEN. Copy it to your password manager."
+    restore_admin_token=true
 fi
 gitea_auth_token "$admin_token"
 
@@ -72,17 +95,6 @@ set_user "$PORTAL_E2E_USER" "$(pdm_secret PORTAL_E2E_PASSWORD)" false false
 gitea_api_ok PATCH "/admin/users/$PORTAL_E2E_USER" "$(jq -n --arg n "$PORTAL_E2E_USER" \
     '{login_name: $n, source_id: 0, full_name: "Test Student"}')"
 pdm_log "Users and passwords set"
-
-# Remove old setup tokens (listing tokens needs the password, not a token).
-gitea_auth_basic "$GITEA_ADMIN_USER" "$(pdm_secret GITEA_ADMIN_PASSWORD)"
-gitea_api_ok GET "/users/$GITEA_ADMIN_USER/tokens?limit=50"
-last8="${admin_token: -8}"
-while IFS=$'\t' read -r id name tail; do
-    [[ "$name" == pdm-setup-* && "$tail" != "$last8" ]] || continue
-    gitea_api_ok DELETE "/users/$GITEA_ADMIN_USER/tokens/$id"
-    pdm_log "Deleted old token $name"
-done < <(jq -r '.[] | [.id, .name, .token_last_eight] | @tsv' <<< "$API_BODY" | tr -d '\r')
-gitea_auth_token "$admin_token"
 
 # Organization
 gitea_api GET "/orgs/$GITEA_ORG"
@@ -165,5 +177,20 @@ fi
 
 # Portal service account, OAuth apps, webhooks and the server hook (it needs the portal's hook secret).
 bash "$PDM_ROOT/portal/api/gitea-setup.sh"
+
+if [[ "$restore_admin_token" == true ]]; then
+    restore_admin_token=false
+    pdm_log "Saved GITEA_ADMIN_TOKEN. Copy it to your password manager."
+fi
+
+# List tokens with the password after setup has proved the saved token works.
+gitea_auth_basic "$GITEA_ADMIN_USER" "$(pdm_secret GITEA_ADMIN_PASSWORD)"
+gitea_api_ok GET "/users/$GITEA_ADMIN_USER/tokens?limit=50"
+last8="${admin_token: -8}"
+while IFS=$'\t' read -r id name tail; do
+    [[ "$name" == pdm-setup-* && "$tail" != "$last8" ]] || continue
+    gitea_api_ok DELETE "/users/$GITEA_ADMIN_USER/tokens/$id"
+    pdm_log "Deleted old token $name"
+done < <(jq -r '.[] | [.id, .name, .token_last_eight] | @tsv' <<< "$API_BODY" | tr -d '\r')
 
 pdm_log "Done. Gitea: $GITEA_URL  Admin user: $GITEA_ADMIN_USER (password: GITEA_ADMIN_PASSWORD in the secrets file)"

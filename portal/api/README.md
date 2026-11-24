@@ -28,7 +28,7 @@ The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs in t
 | Shop (G6) | `GET /api/shop` (released parts by Process, with shop files and made marks), `PUT /api/shop/{releaseId}/made {made}` |
 | Download a version (G6) | `GET /api/files/{id}/versions/{versionId}/download` (streamed from Gitea, old versions get the short commit in the name) |
 | Admin (G6, admins) | `GET /api/repos`, `GET` and `POST /api/admin/users`, `POST /api/admin/users/{login}/disable`, `/enable`, `/reset-password`, `GET` and `PUT /api/admin/settings`, `GET /api/admin/storage`, `GET /api/admin/clients` |
-| For Gitea and the hook | `POST /api/hooks/gitea` (webhook, signed), `GET` or `POST /api/hooks/check` (hook secret) |
+| For Gitea and the hook | Loopback only. `POST /api/hooks/gitea` (signed webhook), `GET` or `POST /api/hooks/check` (hook secret) |
 
 Most list endpoints take `?repo=`; the default is the vault.
 

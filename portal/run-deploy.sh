@@ -21,7 +21,7 @@ KEYS=(PORTAL_USER PORTAL_DIR PORTAL_DATA_DIR PORTAL_CONFIG_DIR PORTAL_INTERNAL_P
     GITEA_TEAM_ALL GITEA_TEAM_ADMINS PORTAL_GITEA_USER ADDIN_OAUTH_REDIRECT PORTAL_LOCK_POLL_SECONDS
     PORTAL_MAX_PREVIEW_MB PORTAL_MAX_SHOP_FILE_MB PORTAL_SYSTEM_USER_PREFIX USER_EMAIL_DOMAIN
     ADDIN_MIN_VERSION ADDIN_UPDATE_URL GITEA_ADMIN_USER)
-pdm_require CT_ID CT_IP CT_ADMIN_USER DOTNET_SDK_VERSION "${KEYS[@]}"
+pdm_require CT_ID CT_IP CT_ADMIN_USER DOTNET_SDK_VERSION PORTAL_OAUTH_APP_NAME ADDIN_OAUTH_APP_NAME "${KEYS[@]}"
 trap 'gitea_auth_clear; rm -rf "${work:-}"' EXIT
 
 for s in PORTAL_DB_PASSWORD PORTAL_GITEA_TOKEN PORTAL_OAUTH_CLIENT_SECRET WEBHOOK_SECRET HOOK_SHARED_SECRET; do
@@ -31,8 +31,8 @@ done
 # Client ids are not secret. Read them from Gitea so nothing has to be copied by hand.
 gitea_auth_token "$PORTAL_GITEA_TOKEN"
 gitea_api_ok GET "/user/applications/oauth2?limit=50"
-PORTAL_OAUTH_CLIENT_ID="$(jq -r '.[] | select(.name == "6147 Portal") | .client_id' <<< "$API_BODY")"
-ADDIN_OAUTH_CLIENT_ID="$(jq -r '.[] | select(.name == "6147 PDM add-in") | .client_id' <<< "$API_BODY")"
+PORTAL_OAUTH_CLIENT_ID="$(jq -r --arg name "$PORTAL_OAUTH_APP_NAME" '.[] | select(.name == $name) | .client_id' <<< "$API_BODY")"
+ADDIN_OAUTH_CLIENT_ID="$(jq -r --arg name "$ADDIN_OAUTH_APP_NAME" '.[] | select(.name == $name) | .client_id' <<< "$API_BODY")"
 [[ -n "$PORTAL_OAUTH_CLIENT_ID" && -n "$ADDIN_OAUTH_CLIENT_ID" ]] || pdm_die "OAuth apps missing. Run: bash portal/api/gitea-setup.sh"
 
 pdm_dotnet

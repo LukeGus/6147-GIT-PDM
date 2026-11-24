@@ -159,7 +159,17 @@ public sealed class Clone : IDisposable
         using var p = Process.Start(psi)!;
         var o = p.StandardOutput.ReadToEndAsync();
         var e = p.StandardError.ReadToEndAsync();
-        await p.WaitForExitAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try
+        {
+            await p.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        {
+            if (!p.HasExited) p.Kill(entireProcessTree: true);
+            await p.WaitForExitAsync();
+            throw new TimeoutException($"git {args[0]} did not finish within two minutes.");
+        }
         if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {await e}");
         return await o;
     }

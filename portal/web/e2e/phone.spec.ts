@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { num, STATE } from "./env";
+import { env, num, STATE } from "./env";
 
 // A phone in the shop: menu button, big tap targets, no sideways scrolling.
 test.use({ storageState: STATE.student });
@@ -41,7 +41,7 @@ test("a part opens with its 3D view on a phone", async ({ page }) => {
 });
 
 test("phone screenshots for the docs", async ({ page }) => {
-  const out = "../../docs/screenshots/g6";
+  const out = env.screenshots;
   await page.goto("/");
   await expect(page.getByText("Rev A", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: `${out}/phone-home-dark.png`, fullPage: true });

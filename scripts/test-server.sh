@@ -8,7 +8,8 @@ pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_VERSION CADDY_VERSION GITEA_INTERNAL_PORT POSTGRES_PORT \
     PORTAL_PUBLIC_PORT GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_DATA_DIR \
     GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER GITEA_TEST_USER_A LOCK_TEST_REPO LFS_TEST_SIZE_MB \
-    PORTAL_URL PORTAL_INTERNAL_PORT PORTAL_TEST_REPO GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_BOT_USER ADDIN_VERSION
+    PORTAL_URL PORTAL_INTERNAL_PORT PORTAL_TEST_REPO GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_BOT_USER ADDIN_VERSION \
+    CT_SUBNET SSH_PORT CADDY_ADMIN_PORT ADDIN_UPDATE_PORT TEAM_NUMBER SEASON SW_YEAR
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -22,11 +23,18 @@ echo "== Services in the container"
 for s in postgresql gitea caddy pdm-portal; do
     check "$s is running" ct "systemctl is-active --quiet $s"
 done
+((fails == 0)) || exit "$fails"
 listen="$(ct "sudo ss -ltnH")"
-only_local() { ! awk '{print $4}' <<< "$listen" | grep -E ":$1\$" | grep -vqE "^(127\.0\.0\.1|\[::1\]):"; }
+only_local() {
+    awk -v port="$1" '$4 ~ (":" port "$") {
+        found = 1
+        if ($4 !~ /^(127\.0\.0\.1|\[::1\]):/) external = 1
+    } END { exit !(found && !external) }' <<< "$listen"
+}
 check "Gitea listens on localhost only (port $GITEA_INTERNAL_PORT)" only_local "$GITEA_INTERNAL_PORT"
 check "PostgreSQL listens on localhost only (port $POSTGRES_PORT)" only_local "$POSTGRES_PORT"
 check "Portal API listens on localhost only (port $PORTAL_INTERNAL_PORT)" only_local "$PORTAL_INTERNAL_PORT"
+check "Caddy admin listens on localhost only (port $CADDY_ADMIN_PORT)" only_local "$CADDY_ADMIN_PORT"
 v="$(ct "/usr/local/bin/gitea --version" | awk '{print $3}')"
 if [[ "$v" == "$GITEA_VERSION" ]]; then ok "gitea binary is $v"; else fail "gitea binary is '$v', config says $GITEA_VERSION"; fi
 v="$(ct "dpkg-query -W -f='\${Version}' caddy")"
@@ -36,11 +44,16 @@ check "database $GITEA_DB_NAME owned by $GITEA_DB_USER" grep -qx "$GITEA_DB_NAME
 check "database $PORTAL_DB_NAME owned by $PORTAL_DB_USER" grep -qx "$PORTAL_DB_NAME $PORTAL_DB_USER" <<< "$dbs"
 hook="$GITEA_DATA_DIR/data/gitea-repositories/${GITEA_ORG,,}/${VAULT_REPO,,}.git/hooks/pre-receive.d/pdm"
 check "PDM hook is installed in $GITEA_ORG/$VAULT_REPO" ct "sudo test -x $(pdm_quote "$hook")"
+rules="$(ct "sudo nft list chain inet filter input")"
+check "firewall drops inbound by default" grep -q 'policy drop' <<< "$rules"
+ports="$(printf '%s\n' "$SSH_PORT" "$PORTAL_PUBLIC_PORT" "$GITEA_PUBLIC_PORT" "$ADDIN_UPDATE_PORT" | sort -n | paste -sd, | sed 's/,/, /g')"
+check "firewall allows the configured ports from the private subnet" \
+    grep -qF "ip saddr $CT_SUBNET tcp dport { $ports }" <<< "$rules"
 
 echo "== From this PC"
-code() { curl -s -o /dev/null --connect-timeout 5 -w '%{http_code}' "$@"; }
+code() { curl -s -o /dev/null --connect-timeout 5 --max-time 15 -w '%{http_code}' "$@"; }
 check "Gitea answers at $GITEA_URL" test "$(code "${GITEA_URL}api/healthz")" = 200
-check "portal web app answers on port $PORTAL_PUBLIC_PORT" test "$(code "http://$CT_IP:$PORTAL_PUBLIC_PORT/")" = 200
+check "portal web app answers on port $PORTAL_PUBLIC_PORT" test "$(code "$PORTAL_URL")" = 200
 check "port $PORTAL_INTERNAL_PORT (portal API itself) is closed" test "$(code "http://$CT_IP:$PORTAL_INTERNAL_PORT/")" = 000
 check "port $GITEA_INTERNAL_PORT (Gitea itself) is closed" test "$(code "http://$CT_IP:$GITEA_INTERNAL_PORT/")" = 000
 check "port $POSTGRES_PORT (PostgreSQL) is closed" test "$(code "telnet://$CT_IP:$POSTGRES_PORT" </dev/null)" = 000
@@ -66,14 +79,22 @@ check "$VAULT_BRANCH is protected, push on, force push off" test "$API_CODE $(jq
 echo "== Portal API"
 P="${PORTAL_URL}api"
 check "portal health answers through Caddy" test "$(code "$P/health")" = 200
-check "OpenAPI spec at /api/openapi.json" bash -c "curl -s $(pdm_quote "$P/openapi.json") | jq -e '.paths[\"/api/numbers\"]' >/dev/null"
+check "OpenAPI needs a sign in" test "$(code "$P/openapi.json")" = 401
 check "API needs a sign in (/api/me is 401)" test "$(code "$P/me")" = 401
-check "hook settings point at the portal" ct "sudo grep -q '^PORTAL_HOOK_URL=http' $(pdm_quote "$GITEA_CONFIG_DIR/pdm-hook.env")"
+hook_url="http://127.0.0.1:$PORTAL_INTERNAL_PORT/api/hooks"
+hook_config="$(pdm_quote "$GITEA_CONFIG_DIR/pdm-hook.env")"
+check "hook settings point at the local portal" ct "sudo grep -qxF $(pdm_quote "PORTAL_HOOK_URL=$hook_url/check") $hook_config"
+check "hook secret is set" ct "sudo grep -q '^HOOK_SECRET=.' $hook_config"
+check "unsigned callbacks are refused on loopback" test "$(ct "curl -s -o /dev/null -w '%{http_code}' -d '{}' $(pdm_quote "$hook_url/gitea")")" = 401
+check "release check requires the hook secret on loopback" test "$(ct "curl -s -o /dev/null -w '%{http_code}' $(pdm_quote "$hook_url/check?repo=$VAULT_REPO&pusher=$GITEA_ADMIN_USER")")" = 401
+check "Caddy keeps callbacks off the portal port" test "$(code -d '{}' "$P/hooks/gitea")" = 404
+check "Caddy keeps the release check off the portal port" test "$(code "$P/hooks/check")" = 404
 gitea_api GET "/repos/$GITEA_ORG/$VAULT_REPO/hooks"
 check "vault has the push webhook to the portal" bash -c "jq -e 'any(.[]; .config.url | endswith(\"/api/hooks/gitea\"))' >/dev/null" <<< "$API_BODY"
 ahdr="$work/admin.hdr"
 printf 'Authorization: Bearer %s\n' "$(pdm_secret GITEA_ADMIN_TOKEN)" > "$ahdr"
 papi() { local m="$1" u="$2"; shift 2; curl -s -X "$m" -H "@$ahdr" "$@" "$P$u"; }
+check "signed-in users can read the OpenAPI spec" bash -c "jq -e '.paths[\"/api/numbers\"]' >/dev/null" <<< "$(papi GET /openapi.json)"
 check "vault is indexed with no error" bash -c "jq -e 'any(.[]; .repo == \"$VAULT_REPO\" and .lastError == null and .lastSeq > 0)' >/dev/null" <<< "$(papi GET /index/status)"
 
 # Web sign in, like a browser: Gitea login, portal login, Gitea OAuth (PKCE), cookie, /api/me.
@@ -107,7 +128,8 @@ check "cookie changes need the X-Pdm-Csrf header" test "$(curl -s -o /dev/null -
 cfg="$(curl -s "$P/auth/config")"
 verifier="$(openssl rand -base64 48 | tr -d '\n=+/' | cut -c1-64)"
 challenge="$(printf '%s' "$verifier" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\n')"
-redirect="http://127.0.0.1:53682/callback"
+port=$((49152 + RANDOM % 16384))
+redirect="$(jq -r .addinRedirect <<< "$cfg" | sed -E "s#^([^:]+://[^/:]+)(:[0-9]+)?/#\1:$port/#")"
 client="$(jq -r .addinClientId <<< "$cfg")"
 url="$(jq -r .authorizeUrl <<< "$cfg")?client_id=$client&redirect_uri=$(jq -rn --arg r "$redirect" '$r|@uri')"
 url+="&response_type=code&state=s1&code_challenge=$challenge&code_challenge_method=S256&scope=$(jq -r '.scopes|@uri' <<< "$cfg")"
@@ -116,14 +138,14 @@ acode="$(sed -nE 's/.*[?&]code=([^&]+).*/\1/p' <<< "$loc")"
 tok="$(curl -s -H "Accept: application/json" --data-urlencode "grant_type=authorization_code" --data-urlencode "code=$acode" \
     --data-urlencode "client_id=$client" --data-urlencode "code_verifier=$verifier" \
     --data-urlencode "redirect_uri=$redirect" "$(jq -r .tokenUrl <<< "$cfg")" | jq -r '.access_token // empty')"
-check "add-in sign in (loopback port 53682, PKCE) gets a token" test -n "$tok"
+check "add-in sign in (loopback, PKCE) gets a token" test -n "$tok"
 check "add-in token works on the portal API" test "$(curl -s -K - "$P/me" <<< "header = \"Authorization: Bearer $tok\"" | jq -r .login 2>/dev/null)" = "$GITEA_ADMIN_USER"
 
 echo "== Portal web app"
 web_hdr="$(curl -s -D - -o "$work/index.html" "$PORTAL_URL")"
 check "web app answers on $PORTAL_URL" grep -q '<div id="root">' "$work/index.html"
 check "index.html is not cached" grep -qi '^Cache-Control: no-cache' <<< "$web_hdr"
-check "a deep link like /browse/2027 gets the app" test "$(curl -s "${PORTAL_URL}browse/2027" | grep -c '<div id="root">')" = 1
+check "a deep link gets the app" test "$(curl -s "${PORTAL_URL}browse/$SEASON" | grep -c '<div id="root">')" = 1
 asset="$(grep -oE '/assets/index-[^"]+\.js' "$work/index.html" | head -1)"
 check "built files are kept for a year" grep -qi 'max-age=31536000' <<< "$(curl -s -D - -o /dev/null "${PORTAL_URL%/}$asset")"
 check "/api still goes to the API" test "$(curl -s "${PORTAL_URL}api/health" | jq -r .status 2>/dev/null)" = ok
@@ -139,18 +161,20 @@ gitea_api_ok POST "/repos/$GITEA_ORG/$TR/hooks" "$(SECRET="$(pdm_secret WEBHOOK_
     --arg u "http://127.0.0.1:$PORTAL_INTERNAL_PORT/api/hooks/gitea" --arg b "$VAULT_BRANCH" \
     '{type: "gitea", active: true, events: ["push"], branch_filter: $b, config: {url: $u, content_type: "json", secret: env.SECRET}}')"
 bash "$PDM_ROOT/server/hooks/install-hook.sh" "$TR" >/dev/null
-num="6147-27-IN-$(printf '%04d' $(( $(date +%s) % 8900 + 1001 )))"
-part="2027/Robot/IN Intake/$num Live Check.SLDPRT"
+bash "$PDM_ROOT/vault-seed/render.sh" "$work/live" >/dev/null || exit 1
+subsystem="$(jq -r '.subsystems[1].code' "$work/live/.pdm/settings.json")"
+folder="$(jq -r '.subsystems[1].folder' "$work/live/.pdm/settings.json")"
+num="$TEAM_NUMBER-${SEASON: -2}-$subsystem-$(printf '%04d' $(( $(date +%s) % 8900 + 1001 )))"
+part="$folder/$num Live Check.SLDPRT"
 apw="$(pdm_secret GITEA_TEST_A_PASSWORD)"
 (
-    bash "$PDM_ROOT/vault-seed/render.sh" "$work/live" >/dev/null
     cd "$work/live" || exit 1
     git init -q -b "$VAULT_BRANCH"
     git lfs install --local >/dev/null
     head -c 8192 /dev/urandom > "$part"
-    mkdir -p ".pdm/meta/2027/Robot/IN Intake"
-    jq -n --arg p "$part" --arg n "$num" '{schemaVersion: 1, path: $p, number: $n, kind: "part", swVersion: 2026,
-        properties: {Number: $n, Description: "Live Check", Designer: "test", Subsystem: "IN", Revision: "A"},
+    mkdir -p ".pdm/meta/$folder"
+    jq -n --arg p "$part" --arg n "$num" --arg s "$subsystem" --argjson sw "$SW_YEAR" '{schemaVersion: 1, path: $p, number: $n, kind: "part", swVersion: $sw,
+        properties: {Number: $n, Description: "Live Check", Designer: "test", Subsystem: $s, Revision: "A"},
         configurations: [{name: "Default", properties: {Material: "6061-T6", Process: "Mill"}}],
         references: []}' > ".pdm/meta/$part.json"
     git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "Live check-in from test-server.sh" &&

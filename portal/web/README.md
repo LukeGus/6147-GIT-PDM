@@ -26,7 +26,7 @@ The portal web app (G6): React, Vite, TypeScript and three.js. Caddy serves it o
 Run from this folder. Needs Node.js `NODE_MAJOR` from config (24).
 - `npm ci` once.
 - `npm run typecheck` and `npm test`: type check and unit tests (Vitest).
-- `npm run dev`: dev server on http://localhost:5173 with `/api` sent to the real portal. Sign in does not work there (the cookie belongs to the portal address), so use it for layout work only.
+- In Git Bash, run `source ../../scripts/lib.sh && pdm_load_config && npm run dev`. Vite sends `/api` to the configured portal. Use the deployed portal to test sign-in.
 - `bash run-deploy.sh` (from the repo root: `bash portal/web/run-deploy.sh`): checks, builds and installs in the CT.
 - `bash e2e/run.sh`: seeds the test repo with `e2e/seed.sh`, then runs the Playwright tests against the deployed portal and saves screenshots to `docs/screenshots/g6`.
 

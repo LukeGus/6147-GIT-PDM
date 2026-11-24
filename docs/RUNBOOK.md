@@ -39,6 +39,8 @@ Run `scripts/Remove-TestFiles.ps1` without arguments to review its list. Run it 
 
 To check the new Shop PDF in a browser, set `PDM_E2E_G12_NUMBER` to the part number from the rehearsal. With revision B released, run `bash portal/web/e2e/run.sh --no-seed --trace off -g 'G12 Shop'` from Git Bash.
 
+On a personal PC, an administrator can run `powershell -File scripts/Set-RehearsalWindowsUser.ps1 -Name PdmRehearsal` to make a temporary standard Windows account. Its password is stored as `G14_WINDOWS_TEST_PASSWORD`. Use the staged installer under that account. When the test session is closed, run the same command with `-Remove` to remove the account and its temporary profile.
+
 With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `powershell -File addin\Pdm.Tests\Test-CadVault.ps1 -HandsOn` to drive the handoff and offline checks in two SOLIDWORKS processes. It briefly disconnects Tailscale on this PC and reconnects it after saving the edit.
 
 ## Secrets
@@ -147,7 +149,8 @@ Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` in the container. C
 
 ### Passwords and tokens
 - New admin password: put the new value on the `GITEA_ADMIN_PASSWORD` line in the secrets file, then run `admin-setup.sh`.
-- New admin or bot token: empty the `GITEA_ADMIN_TOKEN` or `GITEA_BOT_TOKEN` line, then run `admin-setup.sh`. It makes a new token, removes old `pdm-setup-*` admin tokens, and reinstalls the hook with the new bot token.
+- New admin token: run `bash server/gitea/admin-setup.sh --rotate-admin-token`. It proves the replacement during setup before deleting the old setup tokens. The new token can manage accounts, teams, and repos and read the signed-in user. Copy the new `GITEA_ADMIN_TOKEN` to your password manager.
+- New bot token: empty `GITEA_BOT_TOKEN` and run `bash server/gitea/admin-setup.sh`. The hook token can read repos. The script installs the new value in the hook settings.
 - Database passwords: change `GITEA_DB_PASSWORD` or `PORTAL_DB_PASSWORD`, then run `run-setup.sh` (it updates PostgreSQL and app.ini together).
 - Never change `GITEA_SECRET_KEY` once Gitea has data. Gitea uses it to encrypt things like 2FA secrets.
 
@@ -205,16 +208,22 @@ All scripts run from your PC in Git Bash and are safe to run again. On a new ser
    bash portal/run-deploy.sh
    ```
    Publishes a self-contained Linux build, sends it to `/opt/pdm-portal/releases/<time>-<commit>`, writes `/etc/pdm-portal/portal.env` and `pdm-portal.service`, updates the database, switches `current`, restarts and waits for `/api/health`. Keeps the newest 3 releases. To go back, point `/opt/pdm-portal/current` at an older release and `systemctl restart pdm-portal` (only safe if no database change came in between).
-3. Check: `bash scripts/test-server.sh` (it also signs in like a browser and like the add-in, and does a live check-in on `pdm-portal-test`).
+3. Run `bash scripts/test-server.sh`. It checks private access and hook settings, signs in like the browser and the add-in, and does a live check-in on `pdm-portal-test`. The API spec requires a team sign-in. Caddy keeps the signed Gitea webhook and the release check on loopback.
 
 Data lives in `/var/lib/pdm-portal` (mirror repos, previews, shop files, sign in keys) and the `portal` database.
 
 ### Tests
 ```
-bash portal/api.Tests/run-tests.sh          all tests, about 4 minutes
+bash portal/api.Tests/run-tests.sh          allow at least 10 minutes over Tailscale
 bash portal/api.Tests/run-tests.sh --unit   unit tests only, no server needed
 ```
 The integration tests remake `frc6147/pdm-portal-test` and the teams `PortalTestTeam` (pdm-test-a) and `PortalTestAdmins` (pdm-test-b), make short lived `read:user` tokens for the test users, open an SSH tunnel to PostgreSQL and use the `portal_test` database. They never touch the vault or the `portal` database.
+
+### Rebuild and secret history checks
+
+- From Git Bash, run `bash infra/hera/test-rebuild.sh`. It uses the configured spare ID and IP to build, check, and remove the disposable container twice. It needs the pinned template already on hera and enough space for the configured disk. The alternate config, secrets and SSH trust file stay under the admin's private secrets folder during the check.
+- If cleanup fails, use `bash infra/hera/test-rebuild.sh --cleanup <reported work folder>`. The script checks the stored ownership marker, node, ID, name and address before stopping or deleting the test container.
+- Download `GITLEAKS_VERSION` from the official release and check its archive checksum. Fetch the project refs, stage changes, then run `bash scripts/test-secret-history.sh <path to gitleaks>`. It scans project history, staged changes and a read-only mirror of the vault, with full redaction.
 
 ### Everyday admin
 - Break a check out: web app, Who has what, Break check out (admins only). The dialog names the file and the person and asks why. It is written to the activity feed. The API is `POST /api/locks/{id}/break`.

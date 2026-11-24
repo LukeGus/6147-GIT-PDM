@@ -24,3 +24,22 @@ The final runs passed all 60 add-in tests, 74 portal API tests, 20 web unit test
 4. A releases the model and its drawing at A, revises both, then releases at B. Compare the drawing title block and the Shop PDF at both revisions.
 5. A checks out a different part. Turn off Tailscale, confirm the portal does not load, edit and save the part, then turn Tailscale back on and check it in. B gets latest and checks the change.
 6. Check in a broken part, then roll it back in **History**. Delete a folder and restore its files together from **Deleted files**. Leave a test lock on and use an Admin account to break it after the Team account has tried.
+
+## G14 evidence by gate
+
+| Gate | Evidence |
+|---|---|
+| G0 | Both config checks cover the common keys and secret names. The config loaders, repo layout, state checklist and Git mappings are in the repo. |
+| G1 | [Spike results](notes/spike-results.md) record task pane load, events, references, properties, image and GLB export, read-only behavior, and the HKLM discovery requirement. |
+| G2 | `infra/hera/create-ct.sh` and `infra/container/run-base.sh` provision the private container. `infra/container/check.sh` checks key-only SSH, packages, services, and the firewall from inside and outside the subnet. |
+| G3 | `server/gitea` installs the pinned services and manages the private vault and protected branch. [Lock test](notes/lock-test.md) records results with and without the hook. `scripts/test-server.sh` checks both release and lock protection and the 50 MB LFS round trip. |
+| G4 | `vault-seed/test-seed.sh` checks the layout, schemas, metadata and 25 case-insensitive CAD rules. `vault-seed/test-vault.sh` checks a fresh clone and locked file permissions. [Vault format](vault-format.md) records the file layouts. |
+| G5 | `portal/api.Tests` checks the OAuth and team access rules, concurrent part numbers, push indexing and rebuild, locks, releases, previews, shop files, search, BOM, history and live events. `scripts/test-server.sh` checks both OAuth clients and a real indexed check-in. |
+| G6 | [UI guide](UI.md), `portal/web/src/pages`, web unit tests, and Playwright checks cover the student and admin pages, the viewer, desktop and phone layouts, and page timings. |
+| G7 | `addin/Pdm.Tests` and the G12 results above cover bundled Git tools, setup, status, check in, check out, Get latest, rebase and offline work. The outside-vault and newer-version messages need a hands-on check. |
+| G8 | [G8 checks](g8-test.md) and `Test-CadVault.ps1` cover cards, new files, rename, history, BOM, release, copy, library insertion, delete, restore and notifications. Library click-to-insert passed. Drag-to-insert still needs an observed result. |
+| G9 | [State](STATE.md#installer-and-updates-g9) records the real install, update, uninstall, reinstall and standard account test. `scripts/release-addin.ps1` builds the per-user installer and the machine registration MSI. |
+| G10 | The seed contains six approved SOLIDWORKS template files. [State](STATE.md#templates-properties-and-subsystems-g10) records the IPS part, linked title block and BOM, and the matching shop downloads at revision A. |
+| G11 | [CAD sources](notes/library-sources.md), `Update-Library.ps1`, and `Test-Library.ps1` cover the catalog, starter hardware, approved CAD sources, cleanup and the fresh assembly round trip. The official season files are due at kickoff. |
+| G12 | The table above records each completed workflow and its timing. The separate Windows login rehearsal remains open. |
+| G13 | [Team guide](guide/TEAM-GUIDE.md), [cheat sheet](guide/CHEAT-SHEET.md), [admin guide](guide/ADMIN-GUIDE.md), and [runbook](RUNBOOK.md) cover student setup and admin tasks. [State](STATE.md#guides-and-roster-setup-g13) records the published guide and the roster deferral. |

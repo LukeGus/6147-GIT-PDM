@@ -15,5 +15,5 @@ if PDM_CT_USER="$CT_ADMIN_USER" pdm_ssh_ct true 2>/dev/null; then
     PDM_CT_USER="$CT_ADMIN_USER" pdm_ssh_ct "sudo env $envs bash -s" < "$script"
 else
     pdm_log "Running base.sh as root (first run)"
-    PDM_CT_USER=root pdm_ssh_ct "env $envs bash -s" < "$script"
+    PDM_CT_USER=root PDM_CT_SSH_PORT=22 pdm_ssh_ct "env $envs bash -s" < "$script"
 fi

@@ -93,7 +93,9 @@ PDM_TEST_TOKEN_A="$(user_token "$A" "$PDM_TEST_PASS_A")"
 PDM_TEST_TOKEN_B="$(user_token "$B" "$PDM_TEST_PASS_B")"
 
 echo "== SSH tunnel to PostgreSQL (localhost:$PORTAL_TEST_TUNNEL_PORT)"
-ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N \
+pdm_require SSH_PORT
+ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes \
+    -o "$(pdm_ssh_known_hosts_option)" -p "$SSH_PORT" -N \
     -L "127.0.0.1:$PORTAL_TEST_TUNNEL_PORT:127.0.0.1:$POSTGRES_PORT" "$CT_ADMIN_USER@$CT_IP" &
 tunnel=$!
 for _ in $(seq 1 30); do

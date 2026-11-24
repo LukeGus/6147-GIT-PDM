@@ -8,13 +8,13 @@ Set-StrictMode -Version 3.0
 $script:PdmRoot = Split-Path -Parent $PSScriptRoot
 $script:ExampleConfig = Join-Path $script:PdmRoot 'config\example.env'
 $script:IntKeys = @('TEAM_NUMBER', 'SEASON', 'CT_ID', 'CT_CIDR', 'CT_CORES', 'CT_MEMORY_MB', 'CT_SWAP_MB',
-    'CT_DISK_GB', 'CT_DISK_GB_LATER', 'CT_UNPRIVILEGED', 'CT_NESTING', 'CT_ONBOOT', 'SSH_PORT',
+    'CT_DISK_GB', 'CT_DISK_GB_LATER', 'CT_UNPRIVILEGED', 'CT_NESTING', 'CT_ONBOOT', 'SSH_PORT', 'CADDY_ADMIN_PORT',
     'GITEA_PUBLIC_PORT', 'GITEA_INTERNAL_PORT', 'PORTAL_PUBLIC_PORT', 'PORTAL_INTERNAL_PORT', 'POSTGRES_PORT',
     'ADDIN_UPDATE_PORT', 'SW_MAJOR', 'SW_YEAR',
     'POSTGRES_MAJOR', 'LFS_TEST_SIZE_MB', 'ADDIN_LOG_KEEP_DAYS', 'LFS_CONCURRENT_TRANSFERS', 'LFS_PRUNE_DAYS', 'PG_SHARED_BUFFERS_MB', 'PG_EFFECTIVE_CACHE_MB', 'PG_WORK_MEM_MB',
     'PG_MAINT_WORK_MEM_MB', 'PG_MAX_CONNECTIONS', 'PORTAL_LOCK_POLL_SECONDS', 'PORTAL_MAX_PREVIEW_MB',
-    'PORTAL_MAX_SHOP_FILE_MB', 'PORTAL_TEST_TUNNEL_PORT')
-$script:IpKeys = @('CT_IP', 'CT_GATEWAY')
+    'PORTAL_MAX_SHOP_FILE_MB', 'PORTAL_TEST_TUNNEL_PORT', 'REBUILD_CT_ID')
+$script:IpKeys = @('CT_IP', 'CT_GATEWAY', 'REBUILD_CT_IP')
 $script:UrlKeys = @('GITEA_URL', 'PORTAL_URL', 'ADDIN_UPDATE_URL')
 
 function Get-PdmRoot { $script:PdmRoot }
@@ -158,7 +158,7 @@ function Get-PdmSecret {
 
 # Sets secret Name in the secrets file, adding the line if needed. Keeps all other lines.
 function Set-PdmSecret {
-    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Value)
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][AllowEmptyString()][string]$Value)
     if ($Name -notmatch '^[A-Z][A-Z0-9_]*$') { throw "Bad secret name: $Name" }
     if ($Value -match '[\r\n]') { throw "Secret $Name cannot contain a line break" }
     $file = Get-PdmSecretsFile

@@ -6,11 +6,11 @@
 PDM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PDM_EXAMPLE_CONFIG="$PDM_ROOT/config/example.env"
 PDM_INT_KEYS=(TEAM_NUMBER SEASON CT_ID CT_CIDR CT_CORES CT_MEMORY_MB CT_SWAP_MB CT_DISK_GB
-    CT_DISK_GB_LATER CT_UNPRIVILEGED CT_NESTING CT_ONBOOT SSH_PORT GITEA_PUBLIC_PORT
+    CT_DISK_GB_LATER CT_UNPRIVILEGED CT_NESTING CT_ONBOOT SSH_PORT CADDY_ADMIN_PORT GITEA_PUBLIC_PORT
     GITEA_INTERNAL_PORT PORTAL_PUBLIC_PORT PORTAL_INTERNAL_PORT ADDIN_UPDATE_PORT SW_MAJOR SW_YEAR POSTGRES_PORT POSTGRES_MAJOR LFS_TEST_SIZE_MB ADDIN_LOG_KEEP_DAYS LFS_CONCURRENT_TRANSFERS LFS_PRUNE_DAYS
     PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB PG_MAX_CONNECTIONS PORTAL_LOCK_POLL_SECONDS PORTAL_MAX_PREVIEW_MB
-    PORTAL_MAX_SHOP_FILE_MB PORTAL_TEST_TUNNEL_PORT)
-PDM_IP_KEYS=(CT_IP CT_GATEWAY)
+    PORTAL_MAX_SHOP_FILE_MB PORTAL_TEST_TUNNEL_PORT REBUILD_CT_ID)
+PDM_IP_KEYS=(CT_IP CT_GATEWAY REBUILD_CT_IP)
 PDM_URL_KEYS=(GITEA_URL PORTAL_URL ADDIN_UPDATE_URL)
 
 pdm_log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -220,9 +220,24 @@ pdm_ssh_hera() {
 }
 
 # SSH into the container. PDM_CT_USER overrides the user (for example root during first setup).
+pdm_known_hosts() { printf '%s\n' "${PDM_CT_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}"; }
+
+pdm_ssh_known_hosts_option() {
+    local path
+    path="$(pdm_known_hosts)"
+    if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
+    printf 'UserKnownHostsFile="%s"\n' "$path"
+}
+
+pdm_ct_host_key_name() {
+    if [[ "$SSH_PORT" == 22 ]]; then printf '%s\n' "$CT_IP"; else printf '[%s]:%s\n' "$CT_IP" "$SSH_PORT"; fi
+}
+
 pdm_ssh_ct() {
-    pdm_require CT_IP CT_ADMIN_USER
-    ssh -o BatchMode=yes -o ConnectTimeout=10 "${PDM_CT_USER:-$CT_ADMIN_USER}@$CT_IP" "$@"
+    pdm_require CT_IP CT_ADMIN_USER SSH_PORT
+    ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+        -o "$(pdm_ssh_known_hosts_option)" -o "HostKeyAlias=$(pdm_ct_host_key_name)" \
+        -p "${PDM_CT_SSH_PORT:-$SSH_PORT}" "${PDM_CT_USER:-$CT_ADMIN_USER}@$CT_IP" "$@"
 }
 
 # Copies folder DIR into a fresh root-only temp folder in the container, runs SCRIPT there as root, then deletes it.

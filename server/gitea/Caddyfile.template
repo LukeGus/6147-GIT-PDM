@@ -2,7 +2,7 @@
 {
 	auto_https disable_redirects
 	skip_install_trust
-	admin localhost:2019
+	admin localhost:{{CADDY_ADMIN_PORT}}
 	servers {
 		# No body or write timeouts, so big LFS uploads and downloads can take as long as they need.
 		timeouts {
@@ -35,7 +35,12 @@ http://:{{GITEA_PUBLIC_PORT}} {
 
 # Portal. /api goes to the portal API, everything else is the web app (G6), a single page app.
 http://:{{PORTAL_PUBLIC_PORT}} {
-	handle /api/* {
+	@hooks path /api/hooks /api/hooks/*
+	@api path /api /api/*
+	handle @hooks {
+		respond 404
+	}
+	handle @api {
 		request_body {
 			max_size {{PORTAL_MAX_SHOP_FILE_MB}}MB
 		}

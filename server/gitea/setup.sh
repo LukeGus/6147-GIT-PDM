@@ -15,7 +15,7 @@ KEYS=(CT_IP GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VER
     WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
     PG_MAX_CONNECTIONS GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET
     GITEA_OAUTH2_JWT_SECRET PORTAL_INTERNAL_PORT PORTAL_MAX_SHOP_FILE_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER PORTAL_WEB_DIR
-    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_PORT ADDIN_UPDATE_DIR)
+    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_PORT ADDIN_UPDATE_DIR CADDY_ADMIN_PORT)
 for k in "${KEYS[@]}"; do [[ -n "${!k:-}" ]] || die "$k is not set"; done
 for k in GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD; do
     [[ "${!k}" =~ ^[A-Za-z0-9]+$ ]] || die "$k must be letters and digits only"
@@ -168,11 +168,22 @@ fi
 apt-mark hold caddy >/dev/null
 # The web app is put here by portal/web/run-deploy.sh.
 install -d -m 755 -o root -g root "$PORTAL_WEB_DIR" "$PORTAL_WEB_DIR/releases"
+# Retry if the private address is not assigned yet during a reboot.
+install -d -m 755 /etc/systemd/system/caddy.service.d
+if put_file /etc/systemd/system/caddy.service.d/pdm.conf 644 root:root <<'EOF'
+[Service]
+Restart=on-failure
+RestartSec=3s
+EOF
+then
+    systemctl daemon-reload
+fi
+
 conf="$(render Caddyfile.template)"
 if put_file /etc/caddy/Caddyfile 644 root:root <<< "$conf"; then
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Caddyfile is not valid"
     systemctl enable caddy
-    systemctl reload-or-restart caddy
+    systemctl restart caddy
 fi
 systemctl enable --now caddy
 for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$GITEA_PUBLIC_PORT/api/healthz" >/dev/null 2>&1 && break; sleep 1; done
