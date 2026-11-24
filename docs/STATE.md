@@ -2,6 +2,13 @@
 
 Last updated: 2026-11-24.
 
+## Two-person test (G12)
+
+- The G12 repo is `frc6147/pdm-g12-test`. The portal API `20261124-083030-3e571bcb0b-dirty` runs at `http://10.10.10.11/api`, and Gitea uses `http://10.10.10.11:3000/`. The 0.9.5 rehearsal installer and launcher are staged on Luke's PC. The private update feed serves 0.9.4.
+- A model release now covers its same-number drawings. Folder delete and restore work on the CAD files and cards together. Check-in keeps the actual filename case and sends previews in the background.
+- The automated rehearsal files, releases and portal records were cleared. The G12 repo has been seeded for the separate Windows account run. Both the team vault and the shared portal test branch stayed at their original commits during cleanup.
+- See [the G12 test report](test-report.md) for evidence and timings. The separate Windows account run and real Tailscale cycle are pending.
+
 ## Parts library (G11)
 
 - The vault has `01 Library/COTS`, `01 Library/Hardware` and `02 Field and KoP`. New shared parts use LB numbers. Season field and Kit of Parts models use FK numbers.

@@ -29,6 +29,16 @@ Run `scripts/Test-Library.ps1 -PartNumber @('REV-21-1650', 'REV-21-3005', 'REV-2
 
 Run `scripts/Remove-TestFiles.ps1` without arguments to review its list. Run it with `-Apply -ApprovedPath` and the exact reviewed vault paths to delete those files. The script uses its own admin clone. It purges matching records from Deleted and removes pending shop records and the named TEMP folders on this PC. Git history, LFS objects, used numbers and any published release or package are kept. Keep tests in the test repos.
 
+## G12 rehearsal
+
+1. Run `bash scripts/g12-repo.sh setup` and `bash portal/run-deploy.sh --with-g12`. The scripts set up the private test repo and add it to the portal's test data picker.
+2. Run `powershell -File scripts/release-addin.ps1 -PackageOnly -StudentOnly`, then `powershell -File scripts/Start-G12.ps1 -Prepare`. They stage the installer and launcher in `C:\Users\Public\Documents\6147 G12 Test`.
+3. Close SOLIDWORKS in both Windows accounts. Run the staged installer in each account. Then run `powershell -ExecutionPolicy Bypass -File "C:\Users\Public\Documents\6147 G12 Test\Start-G12.ps1"` in each account. A uses their usual Gitea account. B uses the test student's Gitea account. In the folder picker, select the subsystem and the library. B can open a file page with **Show in the portal** in the 6147 tab. An Admin can select the G12 repo under **Storage and test data** to find its Shop and Activity pages.
+4. Use the checks in [the G12 test report](test-report.md). The automated SOLIDWORKS check uses `addin\Pdm.Tests\Test-CadVault.ps1 -G12 -Stage <add-in stage> -Plate <real test part>`. Use `-Benchmark` in place of `-G12` and pass a real part between 1 and 10 MB to create and time a large assembly.
+5. After the tests, close both test SOLIDWORKS windows and run the same `Start-G12.ps1` command with `-Cleanup` in each Windows account. Deploy the portal with `bash portal/run-deploy.sh`, then run `bash scripts/g12-repo.sh cleanup`. This removes the rehearsal data and keeps used numbers. Remove the reviewed shared installer folder when both accounts are done.
+
+To check the new Shop PDF in a browser, set `PDM_E2E_G12_NUMBER` to the part number from the rehearsal. With revision B released, run `bash portal/web/e2e/run.sh --no-seed --trace off -g 'G12 Shop'` from Git Bash.
+
 ## Secrets
 - File: `C:\Users\Luke\.6147-pdm\secrets.env`, one `NAME=value` per line. Never commit, paste or log it.
 - The names scripts need are in `config/secret-names.txt`. To add any that are missing (empty, existing lines untouched):

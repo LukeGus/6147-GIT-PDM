@@ -113,7 +113,7 @@ Why rebase: history stays a straight line, which makes history and rollback simp
 | State | Means | Who moves it |
 |---|---|---|
 | Work in progress | Being designed. Anyone can check it out. | Starts here |
-| Released | Ready to make. Revision letter set (A, B, C, ...), written into the file's properties, tagged in Git as `release/<number>/<rev>`, shop package made (PDF, DXF, STEP, STL). The server refuses changes. | Anyone on the team, with a comment |
+| Released | Ready to make. The model and its saved drawings with the same number share a revision, a Git tag and a shop package. The server refuses changes to all files in the release. | Anyone on the team, with a comment |
 | Revise | Back to work in progress. The next release bumps the letter. | Anyone on the team, with a reason |
 
 Why anyone can release: the team is small and builds fast. The comment and the Git tag keep a record.
@@ -158,7 +158,7 @@ Why: students can do all daily work alone; only actions that can lose someone's 
 | Event | What limits the damage | What you do |
 |---|---|---|
 | Someone breaks a part | Every check-in is kept | Roll back from History in the add-in |
-| Someone deletes a folder | Deletes are just commits | Restore from the portal's Deleted view |
+| Someone deletes a folder | The CAD files and cards are removed in one check-in | In the 6147 tab, open History, then Deleted files. Pick a file and restore all CAD files from the same deletion. |
 | A file is left checked out | Admins can break locks | Ask them to check in, or break the lock in the portal. Their unsaved work is lost. |
 | A push is rejected | The hook says why in plain words | The add-in shows the message and how to fix it |
 | Container breaks | Everything is rebuilt by scripts | Rebuild from the repo. Data survives only if the disk does, until backups exist. |
@@ -202,7 +202,7 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 | Rename or move | Check out the file and its parents; rename through the SOLIDWORKS API; `git mv "<old meta>" "<new meta>"`; `git add -A -- "<old>" "<new>"`; check in together; `git lfs unlock --id <lock id>` for the old path |
 | Delete | Check out; `git rm -- "<p>" "<meta>"`; check in; `git lfs unlock --id <lock id>` |
 | Restore deleted | `git log --diff-filter=D --format=%H -1 -- "<p>"` gives `<c>`; `git restore --source=<c>^ -- "<p>" "<meta>"`; check in |
-| Release | Check in, then `POST /api/files/<id>/release` with a comment; the portal records it and creates the annotated tag `release/<number>/<rev>` through the Gitea API |
+| Release | Check in the model and its same-number drawings together. `POST /api/files/<id>/release` records them and creates one annotated tag `release/<number>/<rev>` through the Gitea API. |
 | Revise | `POST /api/files/<id>/revise` with a reason, then the next check in uses `git push -o pdm-revise=<number> origin main` |
 | Who has what | `git lfs locks --json`, or the portal's mirror of Gitea's LFS locks |
 | Free disk space | `git lfs prune` (on a schedule) |
