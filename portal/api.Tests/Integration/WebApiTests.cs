@@ -140,6 +140,27 @@ public class WebApiTests(PortalFixture f)
     }
 
     [Fact]
+    public async Task Shared_material_calibrates_density_and_requires_admin_access()
+    {
+        Need();
+        var baseline = await Json.Read(await f.A.GetAsync("/api/materials"));
+        var sha = baseline.GetProperty("sha").GetString();
+        var profiles = baseline.GetProperty("profiles").EnumerateArray().Select(p => (object)p.Clone()).ToList();
+        profiles.Add(new
+        {
+            name = "Rehearsal PETG 15%", kind = "print", filament = "PETG", printSettings = "15% infill",
+            densityKgM3 = 0, sampleGrams = 47.5, sampleCm3 = 50.0
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.A.PutAsync("/api/admin/materials", Put(new { sha, profiles }))).StatusCode);
+        var saved = await Json.Read(await f.B.PutAsync("/api/admin/materials", Put(new { sha, profiles })));
+        var calibrated = saved.GetProperty("profiles").EnumerateArray()
+            .Single(p => p.GetProperty("name").GetString() == "Rehearsal PETG 15%");
+        Assert.Equal(950, calibrated.GetProperty("densityKgM3").GetDouble());
+        Assert.NotEqual(sha, saved.GetProperty("sha").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.PutAsync("/api/admin/materials", Put(new { sha, profiles }))).StatusCode);
+    }
+
+    [Fact]
     public async Task Admin_pages_need_admins()
     {
         Need();

@@ -55,7 +55,8 @@ while IFS= read -r -d '' f; do
               g cat-file blob "HEAD:$existing" | cmp -s - <(g lfs pointer --file="$f" 2>/dev/null); }; then
             same=$((same + 1))
         elif [[ -n "${replace[${rel,,}]:-}" ]]; then
-            cp "$f" "$work/vault/$existing"
+            chmod u+w -- "$work/vault/$existing" || pdm_die "Could not make $existing writable in the seed clone"
+            cp -- "$f" "$work/vault/$existing" || pdm_die "Could not replace $existing"
             replaced+=("$existing")
         else
             differ+=("$existing")
@@ -68,7 +69,7 @@ while IFS= read -r -d '' f; do
         continue
     fi
     mkdir -p "$(dirname "$work/vault/$rel")"
-    cp "$f" "$work/vault/$rel"
+    cp -- "$f" "$work/vault/$rel" || pdm_die "Could not add $rel"
     added+=("$rel")
     unset "replace[${rel,,}]"
     [[ "${rel,,}" == "${ARCHIVE_DIR,,}/"* ]] && archive=1
