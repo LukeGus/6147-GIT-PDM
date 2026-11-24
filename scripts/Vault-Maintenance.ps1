@@ -7,12 +7,12 @@ $repo = Get-PdmConfig VAULT_REPO
 $branch = Get-PdmConfig VAULT_BRANCH
 $remote = (Get-PdmConfig GITEA_URL).TrimEnd('/') + '/' + (Get-PdmConfig GITEA_ORG) + "/$repo.git"
 $portal = (Get-PdmConfig PORTAL_URL).TrimEnd('/') + '/api'
-$profile = 'library-admin'
+$maintenanceProfile = 'library-admin'
 $work = Join-Path (Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)) 'library-work'
 $vault = Join-Path $work 'vault'
 
 function Invoke-Pdm {
-    & $pdm --profile $profile --vault $vault @args
+    & $pdm --profile $maintenanceProfile --vault $vault @args
     if ($LASTEXITCODE) { throw "pdm.exe $($args[0]) failed ($LASTEXITCODE)." }
 }
 
@@ -35,9 +35,12 @@ function Open-MaintenanceVault {
     if (!(Test-Path -LiteralPath $pdm)) { throw 'Build with addin/Build-Addin.ps1 -OutDir out/g11 first.' }
     $script:portalHeaders = @{ Authorization = 'Bearer ' + (Get-PdmSecret GITEA_ADMIN_TOKEN) }
     if (!(Invoke-Portal 'me').admin) { throw 'Sign in as a vault admin first.' }
+    & $pdm --profile $maintenanceProfile whoami | Out-Null
+    if ($LASTEXITCODE -eq 3) {
+        Get-PdmSecret GITEA_ADMIN_TOKEN | & $pdm --profile $maintenanceProfile login --token-stdin | Out-Host
+    }
+    if ($LASTEXITCODE) { throw 'Could not sign in to the maintenance clone.' }
     if (!(Test-Path -LiteralPath (Join-Path $vault '.git'))) {
-        Get-PdmSecret GITEA_ADMIN_TOKEN | & $pdm --profile $profile login --token-stdin | Out-Host
-        if ($LASTEXITCODE) { throw 'Could not sign in to the maintenance clone.' }
         Invoke-Pdm setup --folders (Get-PdmConfig LIBRARY_FOLDER) | Out-Host
     }
     if ((Invoke-VaultGit config remote.origin.url) -cne $remote -or (Invoke-VaultGit branch --show-current) -cne $branch) {

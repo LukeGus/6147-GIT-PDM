@@ -23,6 +23,8 @@ Both print OK or FAIL for each check and end with "All checks passed".
 
 Imported parts are fixed models for fit checks. The release gives the model a revision and locks it. Students pick `01 Library` in the vault folder list and use **Get latest** before inserting.
 
+Run `scripts/Test-Library.ps1 -PartNumber @('REV-21-1650', 'REV-21-3005', 'REV-21-2102')` from Windows PowerShell to check a real assembly. It checks the live library with a second account and puts the assembly in the portal test repo.
+
 ## Remove test files from the live vault
 
 Run `scripts/Remove-TestFiles.ps1` without arguments to review its list. Run it with `-Apply -ApprovedPath` and the exact reviewed vault paths to delete those files. The script uses its own admin clone. It purges matching records from Deleted and removes pending shop records and the named TEMP folders on this PC. Git history, LFS objects, used numbers and any published release or package are kept. Keep tests in the test repos.

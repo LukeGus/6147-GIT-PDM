@@ -2,7 +2,7 @@ param([switch]$Apply, [string[]]$ApprovedPath)
 . (Join-Path $PSScriptRoot 'Vault-Maintenance.ps1')
 
 Open-MaintenanceVault
-$test = '(?i)(?:\b(?:PDM Test|G[78](?: add-in)? test|Test Drag|TestDrag)\b|^Test(?:\b|_)|\sTest\.SLD(?:PRT|ASM|DRW)$)'
+$test = '(?i)(?<![a-z0-9])test(?:drag|ing)?(?![a-z0-9])'
 $live = @(Invoke-VaultGit ls-tree -r --name-only HEAD | Where-Object { $_ -match '\.sld(prt|asm|drw)$' })
 $deleted = @(Invoke-Portal "deleted?repo=$repo" | Where-Object { $_.path })
 function Find-TestFile([string]$path, [string]$ref) {

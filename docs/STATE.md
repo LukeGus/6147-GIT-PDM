@@ -1,6 +1,18 @@
 # State
 
-Last updated: 2026-11-23.
+Last updated: 2026-11-24.
+
+## Parts library (G11)
+
+- The vault has `01 Library/COTS`, `01 Library/Hardware` and `02 Field and KoP`. New shared parts use LB numbers. Season field and Kit of Parts models use FK numbers.
+- The starter list covers REV NEO V1.1, NEO 550, 3-inch MAXSwerve and MAXPlanetary parts. These are catalog choices based on Luke's inventory description. Check the exact parts and ratio on the shelf. The catalog pins the source bytes, and each converted card credits REV. See [CAD sources](notes/library-sources.md).
+- The hardware models cover #10-32 and 1/4-20 screws, nuts and washers, plus rivets, bearings and shaft collars. The models are for fit checks. They are made in SOLIDWORKS without Toolbox.
+- Vault head `df59a88` has 19 hardware and five vendor parts, all at revision A. Total CAD is 53.91 MiB. MAXSwerve is 43.96 MiB and uses the 50 MiB module limit. Other parts use a 25 MiB limit. A repeat import skipped all 24 released parts.
+- G11 removed four active test files, six Deleted records and 24 TEMP folders. Search found none of the five test numbers as files, and there were no matching live releases or shop packages. Git history, its LFS objects and used numbers stay. Both test repos still exist.
+- The portal API with admin purge is running as `20261124-071819-22c7c29c95-dirty` at `http://10.10.10.11/api`. The private update feed at `https://10.10.10.11:8443/updates/` serves add-in 0.9.4. The minimum add-in stays 0.9.2.
+- The 58 add-in checks, 73 portal API checks, 20 web checks and both vault seed checks passed. The new purge test also passed on its own. It checks Admin access, retries and the index rebuild.
+- `Test-Library.ps1` had the second account clone the live vault and confirmed the six cleaned paths were absent. It then checked in an assembly with the NEO V1.1, MAXSwerve and MAXPlanetary 4:1 files to `pdm-portal-test`. A fresh clone by the second account fetched the assembly and all three parts. SOLIDWORKS 2026 SP4.1 opened it and resolved every reference inside that clone.
+- `Update-Library.ps1` reads the 2027 Field and KoP lists at kickoff. As of November 24 the official 2027 CAD is pending. Add the links and hashes when FIRST and SOLIDWORKS publish the files after the January 9, 2027 kickoff.
 
 ## Templates, properties and subsystems (G10)
 
@@ -99,7 +111,7 @@ Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+de
 | Caddy | 2.11.9 from the official Caddy apt repo (key `65760C51EDEA2017CEA2CA15155B6D79CA56EA34`), held with `apt-mark hold`. `/etc/caddy/Caddyfile` from `server/gitea/Caddyfile.template`. Port 3000 to Gitea with no body limit and no read or write timeouts. Port 80: `/api/*` to the portal API (body limit `PORTAL_MAX_SHOP_FILE_MB`, no buffering for live events); everything else is the web app from `PORTAL_WEB_DIR/current` (`try_files` to `index.html`, `index.html` not cached, `/assets` cached a year, nosniff, DENY framing, same-origin referrer). HTTP only. |
 | Gitea accounts | `pdm-admin` (site admin, in Owners and Admins). `pdm-bot` (restricted, read only on the vault, its token is used by the hook). `pdm-portal` (site admin, the portal's service account; token scopes write:admin, write:organization, write:repository, write:user). `pdm-test-a` and `pdm-test-b` (restricted, only on the test repos; in the test teams `PortalTestTeam` and `PortalTestAdmins`). `pdm-e2e` (Test Student, in Team, used by the Playwright tests). |
 | Org and repos | Org `frc6147` (private). Teams `Team` (write on code and releases, all repos) and `Admins` (admin, all repos). Repo `frc6147/vault`: private, seeded in G4, default branch `main`, protected (push on, force push off, cannot be deleted), wiki, issues, pull requests, projects, packages and actions off. Repo `frc6147/pdm-lock-test` is made again by every lock test, `frc6147/pdm-seed-test` by every vault seed test, `frc6147/pdm-portal-test` by the portal tests and `test-server.sh` (all have the hook except the one the integration tests make). |
-| Vault | Seeded in G4 by `vault-seed/push-seed.sh` as `pdm-admin` (first layout `0e993c4`), then moved to the per year layout by `migrate-per-year.sh` (`39915c0`, `652f5d4`). COTS and KoP removed and text rewritten (`77a37c6`, `5e64de4`). 17 files, no CAD yet. |
+| Vault | Seeded in G4 by `vault-seed/push-seed.sh` as `pdm-admin` (first layout `0e993c4`), then moved to the per year layout by `migrate-per-year.sh` (`39915c0`, `652f5d4`). G10 added six templates. G11 added the shared library and kickoff folders. |
 | Lock test | Gitea alone accepts pushes that change files someone else has locked. git-lfs on a PC only warns unless `locksverify` is on. With the hook every such push is refused. Details: `docs/notes/lock-test.md`. |
 | LFS speed from Luke's PC | 50 MB up in 21.0 s (2.4 MB/s), down in 5.5 s (9.1 MB/s), over Tailscale. Likely the home connection, not the server. |
 | Secret names added | `GITEA_DB_PASSWORD` (replaces `POSTGRES_PASSWORD`, which is no longer used), `GITEA_SECRET_KEY`, `GITEA_INTERNAL_TOKEN`, `GITEA_LFS_JWT_SECRET`, `GITEA_OAUTH2_JWT_SECRET`, `GITEA_BOT_TOKEN`, `GITEA_TEST_A_PASSWORD`, `GITEA_TEST_B_PASSWORD`. Filled: those plus `GITEA_ADMIN_PASSWORD`, `GITEA_ADMIN_TOKEN`, `PORTAL_DB_PASSWORD`. G5 added and filled: `PORTAL_GITEA_TOKEN`, `PORTAL_OAUTH_CLIENT_SECRET`, `WEBHOOK_SECRET`, `HOOK_SHARED_SECRET`, `PORTAL_TEST_DB_PASSWORD`. G6 added and filled: `PORTAL_E2E_PASSWORD`. None are empty. |
@@ -227,7 +239,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G8 Add-in PDM features (drag to insert still to check by hand)
 - [x] G9 Installer and auto-update
 - [x] G10 Templates, properties and subsystems
-- [ ] G11 Parts library: COTS, hardware, field and KoP
+- [x] G11 Parts library: COTS, hardware, field and KoP importer ready for kickoff
 - [ ] G12 Two-person test and fix what breaks
 - [ ] G13 Guides, roster and the admin runbook
 - [ ] G14 Final review

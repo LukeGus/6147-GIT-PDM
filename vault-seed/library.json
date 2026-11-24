@@ -24,6 +24,7 @@
     },
     {
       "name": "3in MAXSwerve Module",
+      "sizeClass": "module",
       "vendor": "REV Robotics",
       "pn": "REV-21-3005",
       "material": "Mixed",

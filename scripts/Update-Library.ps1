@@ -4,6 +4,7 @@ param(
 )
 . (Join-Path $PSScriptRoot 'Vault-Maintenance.ps1')
 
+$Content = 'Library', 'Field', 'KoP' | Where-Object { $_ -eq $Content }
 $catalog = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'vault-seed/library.json') | ConvertFrom-Json
 $library = Get-PdmConfig LIBRARY_FOLDER
 $season = Get-PdmConfig SEASON
@@ -36,7 +37,13 @@ function Write-LibraryLog([string]$message) {
     Write-Host $line
 }
 
+function Sync-LibraryIndex {
+    $index = Invoke-Portal "index/run?repo=$repo" Post
+    if ($index.error) { throw 'The portal could not index the vault.' }
+}
+
 function Get-StepFile($entry, $folder) {
+    $ProgressPreference = 'SilentlyContinue'
     if (!$entry.license -or !$entry.licenseUrl -or !$entry.source -or $entry.sha256 -notmatch '^[0-9A-Fa-f]{64}$') {
         throw 'Source, permission and SHA256 must be recorded.'
     }
@@ -76,6 +83,7 @@ $template = Join-Path $vault ((Get-PdmConfig ADDIN_TEMPLATES_DIR) + '/' + (Get-P
 $revision = $settings.revisions.first
 $existing = @(Invoke-VaultGit ls-files '--' ".pdm/meta/$base" | Where-Object { $_ -match '\.sldprt\.json$' } |
     ForEach-Object { Get-Content -Raw -LiteralPath (Join-Path $vault $_) | ConvertFrom-Json })
+Sync-LibraryIndex
 $cad = $null
 $failed = 0
 try {
@@ -89,13 +97,13 @@ try {
             $notes = if ($isVendor) {
                 "Source: $($entry.source). License: $($entry.license) ($($entry.licenseUrl)). Converted to a standalone SOLIDWORKS part. STEP SHA256: $($entry.sha256)."
             } else { 'Team 6147 fit model. Check sizes against the actual hardware.' }
-            $matches = @($existing | Where-Object {
+            $known = @($existing | Where-Object {
                 $_.path.StartsWith("$area/") -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
             })
-            if ($matches.Count -gt 1) { throw 'More than one saved part has this vendor number.' }
-            if ($matches.Count -eq 1) {
-                $path = $matches[0].path
-                if ($matches[0].properties.Notes -ne $notes) { throw 'The catalog changed. Revise the saved part before replacing it.' }
+            if ($known.Count -gt 1) { throw 'More than one saved part has this vendor number.' }
+            if ($known.Count -eq 1) {
+                $path = $known[0].path
+                if ($known[0].properties.Notes -ne $notes) { throw 'The catalog changed. Revise the saved part before replacing it.' }
             } else {
                 $job = Join-Path $stage ([guid]::NewGuid().ToString('N'))
                 [IO.Directory]::CreateDirectory($job) | Out-Null
@@ -119,7 +127,11 @@ try {
                 if (!$cad) { $cad = New-LibraryCad }
                 $configs = $cad.Make($step, $destination, $template, [string]$entry.shape, [double[]]@($entry.mm | Where-Object { $_ }),
                     [string[]]@($card.Keys), [string[]]@($card.Values))
-                if ((Get-Item -LiteralPath $destination).Length -gt $partLimit) { throw 'The saved part is too large for this folder.' }
+                $limit = $partLimit
+                if ($Content -eq 'Library' -and $isVendor -and $entry.sizeClass -eq 'module') {
+                    $limit = 1MB * [int](Get-PdmConfig LIBRARY_MAX_MODULE_MB)
+                }
+                if ((Get-Item -LiteralPath $destination).Length -gt $limit) { throw 'The saved part is too large for this folder.' }
                 $target = Join-Path $vault $path
                 $meta = Join-Path $vault ".pdm/meta/$path.json"
                 $data = [ordered]@{
@@ -136,9 +148,8 @@ try {
                 $json = ($data | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n"
                 [IO.File]::WriteAllText($meta, $json, (New-Object Text.UTF8Encoding $false))
                 Invoke-Pdm checkin -m 'Add a curated library part' $path | Out-Host
+                Sync-LibraryIndex
             }
-            $index = Invoke-Portal "index/run?repo=$repo" Post
-            if ($index.error) { throw 'The portal could not index the new part.' }
             $detail = Invoke-Portal ("files/by-path?repo=$repo&path=" + [uri]::EscapeDataString($path))
             if ($detail.file.state -eq 'Released') {
                 Write-LibraryLog "Skipped $path (already released)."

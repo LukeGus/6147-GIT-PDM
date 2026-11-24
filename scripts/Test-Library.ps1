@@ -15,37 +15,70 @@ foreach ($path in $paths) {
 $trial = Join-Path $work ('check-' + [guid]::NewGuid().ToString('N'))
 $author = Join-Path $trial 'author'
 $reader = Join-Path $trial 'reader'
+$liveReader = Join-Path $trial 'live'
 $testProfile = 'library-reader'
+$fixtureProfile = 'library-fixture-admin'
+$oldSettings = $env:PDM_SETTINGS
 $bash = Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git.exe).Source)) 'bin/bash.exe'
-& $bash addin/login-second-user.sh addin/out/g11/pdm.exe $testProfile
-if ($LASTEXITCODE) { throw 'Could not sign in as the second user.' }
+Push-Location $repoRoot
 try {
-    & $pdm --profile $testProfile --vault $reader setup --folders (Get-PdmConfig LIBRARY_FOLDER)
-    if ($LASTEXITCODE) { throw 'The second user could not clone the vault.' }
-    if (git -C $reader ls-files | Where-Object { $_ -cin $AbsentPath -or $_ -cin @($AbsentPath | ForEach-Object { ".pdm/meta/$_.json" }) }) {
+    & $bash addin/login-second-user.sh addin/out/g11/pdm.exe $testProfile
+    if ($LASTEXITCODE) { throw 'Could not sign in as the second user.' }
+} finally { Pop-Location }
+function Invoke-TestPdm([string]$login, [string]$clone) {
+    & $pdm --profile $login --vault $clone @args
+    if ($LASTEXITCODE) { throw "pdm.exe $($args[0]) failed during the library check." }
+}
+try {
+    Invoke-TestPdm $testProfile $liveReader setup --folders (Get-PdmConfig LIBRARY_FOLDER)
+    $absent = @($AbsentPath) + @($AbsentPath | ForEach-Object { ".pdm/meta/$_.json" })
+    if (git -C $liveReader ls-files | Where-Object { $_ -cin $absent }) {
         throw 'A cleaned test file is present in the fresh clone.'
     }
     foreach ($path in $paths) {
         $original = Join-Path $vault $path
-        $fresh = Join-Path $reader $path
+        $fresh = Join-Path $liveReader $path
         if ((Get-FileHash -LiteralPath $original).Hash -ne (Get-FileHash -LiteralPath $fresh).Hash -or
             (Get-Item -LiteralPath $fresh).Length -le 200) { throw "The second clone did not fetch $path." }
-        $copy = Join-Path $author $path
-        [IO.Directory]::CreateDirectory((Split-Path -Parent $copy)) | Out-Null
-        Copy-Item -LiteralPath $original -Destination $copy
     }
-    $authorAsm = Join-Path $author "$folder/Library Fit Check.SLDASM"
-    $readerAsm = Join-Path $reader "$folder/Library Fit Check.SLDASM"
+
+    $settingsFile = if ($oldSettings) { $oldSettings } else { Join-Path (Split-Path -Parent $pdm) 'pdm.settings.json' }
+    $fixtureSettings = Get-Content -Raw -LiteralPath $settingsFile | ConvertFrom-Json
+    $fixtureSettings.repo = Get-PdmConfig PORTAL_TEST_REPO
+    $env:PDM_SETTINGS = Join-Path $trial 'fixture-settings.json'
+    [IO.File]::WriteAllText($env:PDM_SETTINGS, ($fixtureSettings | ConvertTo-Json))
+    Get-PdmSecret GITEA_ADMIN_TOKEN | & $pdm --profile $fixtureProfile login --token-stdin
+    if ($LASTEXITCODE) { throw 'Could not sign in to write the test assembly.' }
+    Invoke-TestPdm $fixtureProfile $author setup --folders (Get-PdmConfig LIBRARY_FOLDER)
+    $sample = "$folder/G11-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
+    [IO.Directory]::CreateDirectory((Join-Path $author $sample)) | Out-Null
+    $parts = @(
+        foreach ($path in $paths) {
+            $reference = "$sample/" + (Split-Path -Leaf $path)
+            Copy-Item -LiteralPath (Join-Path $liveReader $path) -Destination (Join-Path $author $reference)
+            $reference
+        }
+    )
+    $assembly = "$sample/Library Fit Check.SLDASM"
     $template = Join-Path $vault ((Get-PdmConfig ADDIN_TEMPLATES_DIR) + '/' + (Get-PdmConfig TEAM_NUMBER) + ' Assembly.asmdot')
     $cad = New-LibraryCad
     try {
-        $cad.MakeAssembly($authorAsm, $template, [string[]]@($paths | ForEach-Object { Join-Path $author $_ }))
-        Copy-Item -LiteralPath $authorAsm -Destination $readerAsm
-        foreach ($path in $paths) { Remove-Item -LiteralPath (Join-Path $author $path) -Force }
-        $cad.CheckAssembly($readerAsm, [string[]]@($paths | ForEach-Object { Join-Path $reader $_ }))
+        $cad.MakeAssembly((Join-Path $author $assembly), $template, [string[]]@($parts | ForEach-Object { Join-Path $author $_ }))
+        Invoke-TestPdm $fixtureProfile $author checkin -m 'G11 library fit check' @parts $assembly
+        Invoke-TestPdm $testProfile $reader setup --folders (Get-PdmConfig LIBRARY_FOLDER)
+        foreach ($path in $parts + $assembly) {
+            $source = Join-Path $author $path
+            if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath (Join-Path $reader $path)).Hash) {
+                throw "The test clone did not fetch the checked in file $path."
+            }
+            Remove-Item -LiteralPath $source -Force
+        }
+        $cad.CheckAssembly((Join-Path $reader $assembly), [string[]]@($parts | ForEach-Object { Join-Path $reader $_ }))
     } finally { $cad.Dispose() }
     Write-Output 'SOLIDWORKS resolved all three references from the second user fresh clone.'
 } finally {
+    if ($env:PDM_SETTINGS -ne $oldSettings) { & $pdm --profile $fixtureProfile logout | Out-Null }
+    $env:PDM_SETTINGS = $oldSettings
     & $pdm --profile $testProfile logout | Out-Null
     if (Test-Path -LiteralPath $trial) {
         $resolved = (Resolve-Path -LiteralPath $trial).ProviderPath
