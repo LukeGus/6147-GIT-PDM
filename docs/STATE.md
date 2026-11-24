@@ -5,6 +5,7 @@ Last updated: 2026-11-24.
 ## Pane navigation (0.9.7)
 
 - Files, Library, and Shop have their own tabs. New file and Check in sit with Search files. Check out, Data card, and History appear with file details. Get latest and Deleted files are direct actions at the bottom of the pane.
+- The private feed serves 0.9.7. The pilot downloaded the verified package while SOLIDWORKS stayed open. Installation is queued for normal exit. Portal web release `20261124-162551-6049a5c793` includes the updated recovery instructions.
 - The packaged pane passed navigation and selected-file action checks at widths of 235 and 350 DIPs. All 46 add-in unit checks and 20 portal web unit checks passed.
 
 ## Usability release (0.9.6)
@@ -12,7 +13,7 @@ Last updated: 2026-11-24.
 - The SOLIDWORKS pane has search, one-step creation, a direct data card action, automatic downloads with exclusions, and a Shop view. The tree shows seasons and short labels. Library previews load after the component rows.
 - The portal has Downloads and Materials pages, waits for sign-in before loading protected pages, and archives completed Shop jobs per release. The vault keeps existing CAD paths. The current season owns its Field and Kit of Parts folders.
 - SOLIDWORKS mass and measured overrides are tracked per configuration. Shared print profiles support calibration from a weighed sample and CAD volume. The revised ANSI A template gives linked titles more room.
-- The private feed serves add-in 0.9.6. The pilot downloaded it under 0.9.5, installed it after a normal SOLIDWORKS exit, and kept its vault and reference settings. On first activation at 150% DPI, the pane filled its space without a resize. Searching by number and pressing Enter opened a real vault part read-only.
+- The pilot tested the 0.9.6 update from 0.9.5, installed it after a normal SOLIDWORKS exit, and kept its vault and reference settings. On first activation at 150% DPI, the pane filled its space without a resize. Searching by number and pressing Enter opened a real vault part read-only.
 - CT 104 runs API `20261124-155752-2d0928277f` and web `20261124-160353-c44b5a40d9`. Vault commit `7510534` carries the verified `release/templates/B`. The vault migration removed README-only legacy folders.
 - The shared material catalog offers ABS and PLA filament. Vault head `179bb8c` removes the empty 2027 KoP folder.
 - Real SOLIDWORKS tests checked the long-title ANSI A PDF, drawing view extents, and a 0.40 kg measured part in an assembly. The portal API tests passed, including Shop archival and recalibration. The checked-out file tests confirmed an offline queued edit stays on its original PC after the checkout is released.

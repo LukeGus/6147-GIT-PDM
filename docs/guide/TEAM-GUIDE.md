@@ -23,7 +23,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 
 1. Click **New file**, select the type and subsystem, and enter a name. For a drawing, choose its model. The selected or open model is picked for you when possible.
 2. Click **Create**. The add-in chooses the team template, assigns the number, and saves the file in your subsystem. A drawing uses its model's number and folder.
-3. Select or open the file and use **Data card** in its file details whenever you need to edit the file's details. Pick a material for each part configuration. Enter a measured mass only when you have weighed the real part. Leave that field blank to use the SOLIDWORKS mass. The assembly uses the resulting mass.
+3. Select the file and use **Data card** in its details whenever you need to edit the file's details. Pick a material for each part configuration. Enter a measured mass only when you have weighed the real part. Leave that field blank to use the SOLIDWORKS mass. The assembly uses the resulting mass.
 
 ## Use a library part
 
