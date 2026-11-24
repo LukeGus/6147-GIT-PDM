@@ -14,7 +14,7 @@ test("every page is ready in under 1 second", async ({ page }) => {
 
   const pages: [string, () => Promise<void>][] = [
     ["/", () => page.getByText("Rev A", { exact: true }).first().waitFor()],
-    ["/browse", () => page.getByRole("link", { name: "Library" }).waitFor()],
+    ["/browse", () => page.getByRole("link", { name: "Library", exact: true }).waitFor()],
     ["/shop", () => page.getByRole("heading", { name: "CNC router" }).waitFor()],
     ["/checkouts", () => page.locator("tbody tr").first().waitFor()],
     ["/numbers", () => page.getByLabel("What is it?").waitFor()],

@@ -4,7 +4,7 @@
 set -uo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 pdm_load_config
-pdm_require CT_ID CT_IP CT_ADMIN_USER CT_SUBNET CT_ONBOOT SSH_PORT PVE_HOST
+pdm_require CT_ID CT_IP CT_ADMIN_USER CT_SUBNET CT_ONBOOT CT_DNS SSH_PORT PVE_HOST
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -51,7 +51,8 @@ if grep -q "ip saddr $CT_SUBNET tcp dport" <<< "$rules"; then ok "ports only ope
 # From hera, send to port 22 with a source address outside the subnet. It must get no answer.
 dropped() { ct "sudo nft -j list chain inet filter input" | jq '[.nftables[].rule? | select(.comment=="dropped") | .expr[] | .counter? | select(.) | .packets] | add'; }
 before="$(dropped)"
-outside="$(pdm_ssh_hera "ip -4 -o route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'")"
+probe="$(pdm_quote "${CT_DNS%% *}")"
+outside="$(pdm_ssh_hera "ip -4 -o route get $probe | sed -n 's/.* src \([0-9.]*\).*/\1/p'")"
 for src in "$outside" "$PVE_HOST"; do
     rc="$(pdm_ssh_hera "curl -s --interface $src --connect-timeout 5 -o /dev/null telnet://$CT_IP:$SSH_PORT </dev/null; echo \$?")"
     if [[ "$rc" == "28" ]]; then ok "port $SSH_PORT from $src gets no answer (timed out)"; else fail "port $SSH_PORT from $src: curl exit $rc"; fi
