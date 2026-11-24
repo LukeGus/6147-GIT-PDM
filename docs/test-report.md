@@ -14,6 +14,8 @@ Started November 24, 2026. Automatic checks use the live private G12 repo on CT 
 | Concurrent work and names | Automatic checks passed | The portal suite issued 50 distinct numbers in parallel. B pushed while A's large assembly was open. The add-in released SOLIDWORKS's file handle for the rebase and then reloaded the assembly, so both commits survived. The add-in now uses Git's actual path spelling when SOLIDWORKS reports a mixed-case extension in uppercase. |
 | Cleanup | Automated run cleared | Removed the automated fixtures, tags, Shop files and portal records. The automated Windows work folders went to the Recycle Bin. Verified the team vault and the shared portal test branch kept their commits. The G12 repo was reseeded for the hands-on run and has only the approved template tag and an empty Shop. Used test numbers stay reserved. |
 
+The final runs passed all 60 add-in tests, 74 portal API tests, 20 web unit tests and 10 server hook checks. The standalone SOLIDWORKS check passed. The browser run passed both sign-ins and the Shop PDF check.
+
 ## Hands-on checks
 
 1. A makes the subsystem assembly with three numbered parts and two library parts, then checks in. B gets latest, opens the assembly, and checks each part, its card and its portal preview.
