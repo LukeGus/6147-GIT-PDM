@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-11-23, during G9.
+Last updated: 2026-11-23, after G9.
 
 ## Installer and updates (G9)
 
@@ -12,7 +12,7 @@ Last updated: 2026-11-23, during G9.
 - 58 add-in checks, 73 portal API checks and 20 web checks passed. The add-in and API suites used dedicated Gitea test repositories.
 - The real SOLIDWORKS test checked in a part, assembly and drawing under the version gate. The portal indexed them and verified released PDF, STEP and STL downloads. The settings writer uses LF line endings so the settings file can be checked in from Windows.
 - A missing SOLIDWORKS prerequisite stopped setup with a plain message. A queued check-in stopped silent uninstall. Normal uninstall restored the old file locations, removed the app and shortcut, and kept the vault intact. The reinstall from the private portal loaded in SOLIDWORKS. Luke can sign in again from the 6147 tab.
-- Still to verify: install and load the add-in from a standard Windows account.
+- Luke confirmed that 0.9.2 installed from a standard Windows account without an admin prompt and that SOLIDWORKS showed the 6147 PDM tab.
 
 ## Add-in features (G8)
 
@@ -216,7 +216,7 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - [x] G6 Portal web app
 - [x] G7 Add-in core: setup, Get latest, Check out, Check in
 - [x] G8 Add-in PDM features (drag to insert still to check by hand)
-- [ ] G9 Installer and auto-update
+- [x] G9 Installer and auto-update
 - [ ] G10 Templates, properties and subsystems
 - [ ] G11 Parts library: COTS, hardware, field and KoP
 - [ ] G12 Two-person test and fix what breaks
