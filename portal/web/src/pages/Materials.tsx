@@ -21,6 +21,7 @@ interface Catalog {
   profiles: Profile[];
 }
 
+const densityLabel = "Density (kg/m\u00b3)";
 const empty: Profile = { name: "", kind: "stock", densityKgM3: 0 };
 const number = (value: string) => value === "" ? undefined : Number(value);
 
@@ -66,10 +67,17 @@ export function MaterialsPage() {
           query.data.profiles.length === 0 ? <p className="card-body">No materials are set up yet.</p> :
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Name</th><th>Density (kg/m?)</th><th>Details</th>{admin && <th>Edit</th>}</tr></thead>
+              <thead><tr><th>Name</th><th>{densityLabel}</th><th>Details</th>{admin && <th>Edit</th>}</tr></thead>
               <tbody>{[...query.data.profiles].sort((a, b) => a.name.localeCompare(b.name)).map(p => (
                 <tr key={p.name}><td>{p.name}</td><td>{p.densityKgM3.toLocaleString()}</td>
-                  <td>{[p.filament, p.printSettings, p.notes].filter(Boolean).join(" ? ") || "Stock material"}</td>
+                  <td>
+                    <div className="material-details">
+                      {p.filament && p.filament !== p.name && <div><strong>Filament</strong> {p.filament}</div>}
+                      {p.printSettings && <div><strong>Printer and slicer</strong> {p.printSettings}</div>}
+                      {p.notes && <div><strong>Notes</strong> {p.notes}</div>}
+                      {p.kind === "stock" && !p.notes && <span className="muted">Stock material</span>}
+                    </div>
+                  </td>
                   {admin && <td><Button onClick={() => edit(p)} aria-label={`Edit ${p.name}`}>Edit</Button></td>}</tr>
               ))}</tbody>
             </table>
@@ -91,11 +99,11 @@ export function MaterialsPage() {
               onChange={e => setDraft({ ...draft, printSettings: e.target.value })} />
             <Input label="Sample mass (g)" type="number" step="any" min="0.000001" value={draft.sampleGrams ?? ""}
               onChange={e => setDraft({ ...draft, sampleGrams: number(e.target.value) })} />
-            <Input label="Sample model volume (cm?)" type="number" step="any" min="0.000001" value={draft.sampleCm3 ?? ""}
+            <Input label={"Sample model volume (cm\u00b3)"} type="number" step="any" min="0.000001" value={draft.sampleCm3 ?? ""}
               help="Copy the model volume from the SOLIDWORKS data card."
               onChange={e => setDraft({ ...draft, sampleCm3: number(e.target.value) })} />
           </>}
-          <Input label="Density (kg/m?)" type="number" step="any" min="0.000001" required
+          <Input label={densityLabel} type="number" step="any" min="0.000001" required
             readOnly={calculated != null} value={calculated ?? (draft.densityKgM3 || "")}
             onChange={e => setDraft({ ...draft, densityKgM3: Number(e.target.value) })} />
           <TextArea label="Notes" value={draft.notes ?? ""} onChange={e => setDraft({ ...draft, notes: e.target.value })} />

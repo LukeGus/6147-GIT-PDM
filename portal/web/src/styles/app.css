@@ -395,6 +395,13 @@
   color: var(--text);
 }
 
+.material-details {
+  display: grid;
+  gap: var(--s1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Shop */
 .shop-files {
   display: flex;
