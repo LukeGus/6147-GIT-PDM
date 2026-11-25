@@ -29,8 +29,11 @@ namespace Frc6147.Pdm.CadTests
             public InterruptUpload() : base(new System.Net.Http.HttpClientHandler()) { }
             protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken ct)
             {
-                if (request.Method == System.Net.Http.HttpMethod.Put && request.RequestUri.AbsolutePath.Contains("/shop/") && ++_uploads == 2)
-                    throw new System.Net.Http.HttpRequestException("Test upload interruption");
+                if (request.Method == System.Net.Http.HttpMethod.Put && request.RequestUri.AbsolutePath.Contains("/done/") && ++_uploads == 2)
+                    return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
+                    {
+                        Content = new System.Net.Http.StringContent("Test upload interruption")
+                    });
                 return base.SendAsync(request, ct);
             }
         }
@@ -90,6 +93,22 @@ namespace Frc6147.Pdm.CadTests
                 false, false, 0, 0, false, false, false, false, true, true, true, 0, 0, false) != null, "Build the test plate");
         }
 
+        private static string DefaultTemplate(SldWorks sw, string kind) =>
+            sw.GetUserPreferenceStringValue((int)(kind == "drawing" ? swUserPreferenceStringValue_e.swDefaultTemplateDrawing :
+                swUserPreferenceStringValue_e.swDefaultTemplateAssembly));
+
+        private static async Task<ReleaseInfo> WaitForPackage(Vault vault, long id, string packageStatus)
+        {
+            var until = Stopwatch.StartNew();
+            while (until.Elapsed < TimeSpan.FromMinutes(10))
+            {
+                var release = (await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + id + "/releases", default))?.FirstOrDefault();
+                if (release?.PackageStatus == packageStatus) return release;
+                await Task.Delay(1000);
+            }
+            throw new TimeoutException("Manufacturing package did not reach " + packageStatus + ".");
+        }
+
         private static async Task<FileDetail> Indexed(Vault vault, string path)
         {
             for (int i = 0; i < 30; i++)
@@ -143,7 +162,7 @@ namespace Frc6147.Pdm.CadTests
             var number = await vault.Portal.ReserveNumberAsync(subsystem, "assembly", label, default);
             var frame = DesignRules.NamedFile(folder, number, label + " Large Assembly", "assembly");
             var path = vault.Full(frame);
-            host.NewDocument(await vault.ApprovedTemplateAsync("asmdot", default) ?? host.DefaultTemplate("assembly"), path, null);
+            host.NewDocument(await vault.ApprovedTemplateAsync("asmdot", default) ?? DefaultTemplate(sw, "assembly"), path, null);
             var referenceFolder = Path.Combine(Path.GetDirectoryName(vault.Root), "benchmark-components");
             Directory.CreateDirectory(referenceFolder);
             var sourceSize = new FileInfo(part).Length;
@@ -213,11 +232,114 @@ namespace Frc6147.Pdm.CadTests
             }
         }
 
+        private static async Task ExportSmoke(string executable, string vaultRoot, string path, bool cancelExport)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "pdm-export-smoke-" + Guid.NewGuid().ToString("N"));
+            var snapshotRoot = Path.Combine(root, "snapshot");
+            var exports = Directory.CreateDirectory(Path.Combine(root, "exports")).FullName;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void CopySnapshot(string relative)
+            {
+                if (!seen.Add(relative)) return;
+                var source = VaultPaths.ToFull(vaultRoot, relative);
+                var dest = VaultPaths.ToFull(snapshotRoot, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Copy(source, dest);
+                new FileInfo(dest).IsReadOnly = true;
+                var meta = VaultPaths.ToFull(vaultRoot, VaultPaths.MetaFor(relative));
+                if (!File.Exists(meta)) return;
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(meta)))
+                    foreach (var reference in doc.RootElement.GetProperty("references").EnumerateArray())
+                        CopySnapshot(reference.GetProperty("path").GetString());
+            }
+
+            CopySnapshot(path);
+            var worker = new CadExportWorker();
+            var snapshot = VaultPaths.ToFull(snapshotRoot, path);
+            var mainSessions = Process.GetProcessesByName("SLDWORKS").Select(p => p.Id).ToHashSet();
+            if (cancelExport)
+            {
+                using (var cancellation = new CancellationTokenSource())
+                {
+                    var started = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var running = worker.Run(executable, snapshot, path, vaultRoot, (viewer, host) =>
+                    {
+                        started.TrySetResult(viewer.GetProcessID());
+                        Thread.Sleep(TimeSpan.FromSeconds(20));
+                        return false;
+                    }, cancellation.Token);
+                    var completed = await Task.WhenAny(started.Task, running, Task.Delay(TimeSpan.FromMinutes(2)));
+                    if (completed != started.Task)
+                    {
+                        cancellation.Cancel();
+                        await running;
+                        throw new TimeoutException("SOLIDWORKS worker did not open the test snapshot.");
+                    }
+                    var childId = await started.Task;
+                    Check(!mainSessions.Contains(childId), "Worker PID belongs only to the isolated SOLIDWORKS process");
+                    cancellation.Cancel();
+                    try { await running; throw new Exception("Expected the worker to stop."); }
+                    catch (OperationCanceledException) { }
+                    for (var i = 0; i < 40 && Process.GetProcessesByName("SLDWORKS").Any(p => p.Id == childId); i++)
+                        await Task.Delay(250);
+                    var remaining = Process.GetProcessesByName("SLDWORKS").Select(p => p.Id).ToHashSet();
+                    Check(!remaining.Contains(childId) && mainSessions.IsSubsetOf(remaining),
+                        "Terminating the export worker left the main SOLIDWORKS session open");
+                }
+                return;
+            }
+
+            var elapsed = Stopwatch.StartNew();
+            Console.WriteLine("Exporting a read-only copy in " + root);
+            var preview = await worker.Run(executable, snapshot, path, vaultRoot, (viewer, host) =>
+            {
+                Check(!mainSessions.Contains(viewer.GetProcessID()), "CAD export uses a second SOLIDWORKS process");
+                var card = host.ReadCardProperties(snapshot);
+                Check(card?.Configurations.Count > 0, "Read configuration data from the saved snapshot");
+                host.ExportShop(snapshot, exports, "Smoke", card);
+                return host.MakePreviews(snapshot, exports);
+            }, default);
+            Check(Directory.EnumerateFiles(exports, "*.step").Any(p => new FileInfo(p).Length > 0), "Exported STEP from the isolated snapshot");
+            Check(preview?.Png != null && File.Exists(preview.Png), "Generated PNG in the isolated SOLIDWORKS process");
+            Check(mainSessions.IsSubsetOf(Process.GetProcessesByName("SLDWORKS").Select(p => p.Id)), "Main SOLIDWORKS sessions stayed open");
+            Console.WriteLine($"TIME isolated export and preview {elapsed.Elapsed.TotalSeconds:F2} s");
+        }
+
+        private static void PaneThemeSmoke()
+        {
+            foreach (var dark in new[] { false, true })
+            {
+                var root = Theme.LoadPane();
+                root.Resources.MergedDictionaries.Add(Theme.LoadStyles());
+                Theme.Apply(root.Resources, dark);
+                var surface = ((SolidColorBrush)root.Resources["Surface"]).Color;
+                var tree = (TreeView)root.FindName("Tree");
+                var search = (TextBox)root.FindName("FileSearch");
+                tree.ApplyTemplate();
+                search.ApplyTemplate();
+                var scroll = (ScrollViewer)tree.Template.FindName("VaultScroll", tree);
+                Check(search.MinHeight == 22 && search.Padding.Top == 2, "File search uses the compact input style");
+                Check(((SolidColorBrush)scroll.Background).Color == surface, "The file tree uses the current theme background");
+                tree.IsEnabled = false;
+                Check(((SolidColorBrush)scroll.Background).Color == surface, "The file tree keeps its background when disabled");
+            }
+        }
+
         private static async Task Run(string[] args)
         {
+            if (args.Length == 1 && args[0] == "pane-theme-smoke")
+            {
+                PaneThemeSmoke();
+                return;
+            }
             if (args.Length == 4 && args[0] == "windows-peer")
             {
                 await RunWindowsPeer(args[1], args[2], args[3]);
+                return;
+            }
+            if (args.Length == 4 && (args[0] == "export-smoke" || args[0] == "export-cancel-smoke"))
+            {
+                await ExportSmoke(args[1], args[2], args[3], args[0] == "export-cancel-smoke");
                 return;
             }
             var settings = PdmSettings.LoadDefault();
@@ -270,7 +392,7 @@ namespace Frc6147.Pdm.CadTests
                         if (w.Title == "New file")
                         {
                             Controls<ComboBox>(w).Last().SelectedItem = sub.Name;
-                            Controls<TextBox>(w).Single().Text = label;
+                            Controls<TextBox>(w).Single(box => !box.IsReadOnly).Text = label;
                         }
                         if (w.Title.StartsWith("Data card"))
                         {
@@ -331,12 +453,12 @@ namespace Frc6147.Pdm.CadTests
                         testParts.Add(partPath);
                     }
                 }
-                host.NewDocument(await vault.ApprovedTemplateAsync("asmdot", default) ?? host.DefaultTemplate("assembly"), vault.Full(frame), null);
+                host.NewDocument(await vault.ApprovedTemplateAsync("asmdot", default) ?? DefaultTemplate(sw, "assembly"), vault.Full(frame), null);
                 host.InsertComponent(full);
                 if (!g12) host.InsertComponent(full);
                 foreach (var p in testParts.Concat(seedParts)) host.InsertComponent(vault.Full(p));
                 host.SaveAll(new[] { vault.Full(frame) });
-                host.NewDocument(await vault.ApprovedTemplateAsync("drwdot", default) ?? host.DefaultTemplate("drawing"), vault.Full(drawing), full);
+                host.NewDocument(await vault.ApprovedTemplateAsync("drwdot", default) ?? DefaultTemplate(sw, "drawing"), vault.Full(drawing), full);
                 var stopwatch = Stopwatch.StartNew();
                 var error = await app.CheckInAsync(new CheckInRequest { Files = new List<string> { frame, drawing, libraryPath }, Comment = label });
                 stopwatch.Stop();
@@ -375,7 +497,7 @@ namespace Frc6147.Pdm.CadTests
                 var image = ((StackPanel)insert.Content).Children.OfType<Image>().Single();
                 Check(image.Source != null, "Library displays the saved preview");
                 var spare = Path.Combine(temp, "Insertion.SLDASM");
-                host.NewDocument(host.DefaultTemplate("assembly"), spare, null);
+                host.NewDocument(DefaultTemplate(sw, "assembly"), spare, null);
                 insert.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 host.SaveAll(new[] { spare });
                 Check(host.DirectDependencies(spare).Contains(vault.Full(libraryPath), StringComparer.OrdinalIgnoreCase), "Click inserts the library model");
@@ -458,7 +580,7 @@ namespace Frc6147.Pdm.CadTests
                 _answer = w => {
                     if (w.Title == "Copy design") {
                         Controls<ListBox>(w).Single().SelectAll();
-                        Controls<TextBox>(w).Single().Text = label;
+                        Controls<TextBox>(w).Single(box => !box.IsReadOnly).Text = label;
                     }
                 };
                 await pane.CopyDesign(asmNode);
@@ -472,9 +594,13 @@ namespace Frc6147.Pdm.CadTests
                 await pane.Release(partNode, part.File.Id);
                 var detail = await Indexed(vault, moved);
                 if (g12) Check((await Indexed(vault, drawing)).File.State == "Released", "The drawing is protected by the same release");
-                Check(detail.File.State == "Released" && File.Exists(Path.Combine(vault.DataDir, "shop", part.File.Id + ".json")),
+                Check(detail.File.State == "Released" && Directory.EnumerateFiles(Path.Combine(vault.DataDir, "shop"), part.File.Id + "-*.json").Any(),
                     "Upload interruption preserved the tagged release and pending package: " + app.Message?.Text);
-                await pane.Release(partNode, part.File.Id);
+                Check((await vault.LocksAsync(default)).All(l => l.Path != moved && l.Path != drawing),
+                    "The released model and drawing were unlocked before package upload");
+                var interruptedPackage = await WaitForPackage(vault, part.File.Id, "NeedsAttention");
+                pane.RetryPackage(part.File.Id, interruptedPackage.Id);
+                var package = await WaitForPackage(vault, part.File.Id, "Ready");
                 if (g12)
                 {
                     await CheckPushRefusal(app.Session, temp, moved, "is released (revision A)");
@@ -482,7 +608,7 @@ namespace Frc6147.Pdm.CadTests
                 }
                 var releases = await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + part.File.Id + "/releases", default);
                 Check(releases.Count == 1 && releases.Single().ShopFiles.Count == 3, "Retry completed the same release: " + app.Message?.Text);
-                var package = releases.First();
+                Check(package.Id == releases.Single().Id, "Retry completed the original release ID");
                 if (teamTemplates)
                 {
                     Check(package.Revision == "A", "Released the test part at revision A");
@@ -498,7 +624,7 @@ namespace Frc6147.Pdm.CadTests
                 {
                     var export = package.ShopFiles.Single(f => f.Name.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
                     using (var req = await vault.Portal.Request(System.Net.Http.HttpMethod.Get, "/releases/" + package.Id +
-                        "/shop/" + Uri.EscapeDataString(export.Name), default))
+                        "/done/" + Uri.EscapeDataString(export.Name), default))
                     using (var res = await app.Session.Http.SendAsync(req))
                     using (var hash = System.Security.Cryptography.SHA256.Create())
                     {

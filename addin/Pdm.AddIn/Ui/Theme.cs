@@ -45,6 +45,11 @@ namespace Frc6147.Pdm.AddIn.Ui
         public static void Apply(ResourceDictionary target, bool dark)
         {
             IsDark = dark;
+            AddBrushes(target, dark);
+        }
+
+        internal static void AddBrushes(ResourceDictionary target, bool dark)
+        {
             foreach (var kv in dark ? Dark : Light)
             {
                 var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(kv.Value));

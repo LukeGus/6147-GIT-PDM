@@ -30,7 +30,7 @@ namespace Frc6147.Pdm.Core
             LongHttp = new HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
             ClientName = PortalClient.ClientName(clientKind);
             Auth = new AuthService(settings, store ?? new WindowsTokenStore(Profile, settings.GiteaHost), Http);
-            Portal = new PortalClient(settings, Auth, Http, ClientName);
+            Portal = new PortalClient(settings, Auth, Http, ClientName, handler == null ? LongHttp : Http);
             Git = new GitRunner(DataDir);
         }
 

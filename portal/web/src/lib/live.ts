@@ -8,6 +8,7 @@ const RELOAD: Record<string, string[]> = {
   release: ["activity", "releases", "shop", "file", "history", "tree"],
   revise: ["activity", "releases", "shop", "file", "tree"],
   shop: ["shop", "activity"],
+  package: ["shop", "file", "releases"],
   number: ["myNumbers"],
   settings: ["subsystems", "settings", "tree", "activity"],
 };

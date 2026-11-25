@@ -108,7 +108,9 @@ namespace Frc6147.Pdm.Core.Vault
         public async Task<string> SnapshotAsync(string commit, string top, CancellationToken ct)
         {
             if (!Regex.IsMatch(commit ?? "", "^[a-f0-9]{40}$")) throw new PdmException("Invalid version.");
-            if (!await FetchAsync(ct).ConfigureAwait(false)) throw new PdmException("Connect to the server to open history.");
+            if (!(await G(ct, "cat-file", "-e", commit + "^{commit}").ConfigureAwait(false)).Ok
+                && !await FetchAsync(ct).ConfigureAwait(false))
+                throw new PdmException("Connect to the server to open history.");
             var env = await GCheck(ct, "lfs", "env").ConfigureAwait(false);
             var media = env.Out.Split('\n').First(l => l.StartsWith("LocalMediaDir=", StringComparison.Ordinal)).Substring(14).TrimEnd();
             var root = Path.Combine(Path.GetTempPath(), "6147 PDM", "history", Guid.NewGuid().ToString("N"));

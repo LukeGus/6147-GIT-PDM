@@ -142,7 +142,7 @@ release() {
         -d "$(jq -n --arg c "$comment" '{comment: $c}')" | jq -r .id)"
     local base="${name%.*}"
     for ext in pdf dxf step stl; do
-        papi PUT "/releases/$rel/shop/$(jq -rn --arg n "$base.$ext" '$n|@uri')" --data-binary "@$work/files/part.$ext" >/dev/null
+        papi PUT "/releases/$rel/done/$(jq -rn --arg n "$base.$ext" '$n|@uri')" --data-binary "@$work/files/part.$ext" >/dev/null
     done
 }
 release "$PLATE" "Ready to cut on the router"

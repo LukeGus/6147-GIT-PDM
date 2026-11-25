@@ -25,6 +25,8 @@ public sealed record TempPasswordDto(string Login, string Password);
 public sealed record SubsystemEdit(string Code, string Name, string? Folder);
 public sealed record SettingsDto(int Season, List<SubsystemEdit> Subsystems, string Commit);
 public sealed record SettingsRequest(int Season, List<SubsystemEdit> Subsystems);
+public sealed record FolderRequest(string? Repo, string Parent, string Name);
+public sealed record CreatedFolder(string Path);
 public sealed record StorageDto(long DiskTotal, long DiskFree, long PortalFiles, long VaultSizeOnServer, long CadVersionsSize,
     int CadFiles, int Versions);
 public sealed record ClientDto(string User, string Client, string Version, DateTimeOffset LastSeen);
@@ -163,7 +165,52 @@ public sealed partial class AdminService(
 
     public static string DefaultFolder(int season, string code, string name) => $"{season}/Robot/{code} {name}";
 
-    // Checks in a new settings.json, plus a README.txt for each new folder, as one change in the vault.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> FolderWrites = new(StringComparer.OrdinalIgnoreCase);
+
+    public async Task<CreatedFolder> CreateFolder(string user, string fullName, FolderRequest request, CancellationToken ct)
+    {
+        var repo = _o.CanonicalRepo(request.Repo);
+        if (!_o.IsWatched(repo)) throw new PortalProblem(404, "That vault was not found.");
+        if (!Frc6147.Pdm.Core.Vault.FolderRules.CanCreateIn(request.Parent) ||
+            !Frc6147.Pdm.Core.Vault.FolderRules.ValidName(request.Name))
+            throw new PortalProblem(400, "Choose a folder under Robot, Field, KoP, or Offseason and enter a valid Windows folder name.");
+
+        var gate = FolderWrites.GetOrAdd(repo, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var folders = await indexer.Folders(repo, ct);
+            var parent = folders.FirstOrDefault(p => p.Equals(request.Parent, StringComparison.OrdinalIgnoreCase)) ?? request.Parent;
+            var children = await gitea.ListDirectory(repo, parent, ct)
+                ?? throw new PortalProblem(404, "The parent folder was not found. Refresh the vault and try again.");
+            var existing = children.FirstOrDefault(c => c.Name.Equals(request.Name, StringComparison.OrdinalIgnoreCase));
+            if (existing.Name != null)
+            {
+                if (existing.Type == "dir" && existing.Name == request.Name)
+                {
+                    var existingPath = $"{parent}/{existing.Name}";
+                    if (!folders.Contains(existingPath, StringComparer.OrdinalIgnoreCase))
+                        await IndexFolderChange(repo, ct);
+                    return new CreatedFolder(existingPath);
+                }
+                throw new PortalProblem(409, "That name is already in use in this folder.");
+            }
+            var path = $"{parent}/{request.Name}";
+            await gitea.CommitFiles(repo, $"Create {path}", string.IsNullOrWhiteSpace(fullName) ? user : fullName,
+                $"{user}@{_o.UserEmailDomain}", [($"{path}/README.txt", $"Vault folder for {request.Name}.\n", null)], ct);
+            await IndexFolderChange(repo, ct);
+            return new CreatedFolder(path);
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task IndexFolderChange(string repo, CancellationToken ct)
+    {
+        var result = await indexer.Run(repo, false, ct);
+        if (result.Error != null) throw new PortalProblem(503, "The folder is saved. The portal is waiting to index the vault.");
+    }
+
+    // Checks in updated settings and folder markers as one change in the vault.
     public async Task<SettingsDto> SaveSettings(string admin, string adminName, string? repo, SettingsRequest req, CancellationToken ct)
     {
         repo = _o.CanonicalRepo(repo);
@@ -219,23 +266,27 @@ public sealed partial class AdminService(
             }
         }
 
-        if (text == file.Text) return await Settings(repo, ct);
-
         var folders = (await indexer.Folders(repo, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var changes = new List<(string Path, string Text, string? Sha)> { (VaultPaths.SettingsPath, text, file.Sha) };
-        var newFolders = subs.Select(s => (s.Folder, $"Parts and assemblies for the {s.Name} subsystem."))
-            .Concat(req.Season != old.Season
-                ? [($"{req.Season}/Field", $"The {req.Season} game field from FIRST."),
-                    ($"{req.Season}/KoP", $"The {req.Season} Kit of Parts from FIRST."), ($"{req.Season}/Offseason", $"Offseason projects for {req.Season}.")]
-                : Array.Empty<(string, string)>());
+        var changes = new List<(string Path, string Text, string? Sha)>();
+        if (!JsonNode.DeepEquals(JsonNode.Parse(file.Text), root))
+            changes.Add((VaultPaths.SettingsPath, text, file.Sha));
+        var newFolders = new (string, string)[]
+        {
+            ($"{req.Season}/Robot", $"Robot designs for {req.Season}."),
+            ($"{req.Season}/Field", $"The {req.Season} game field from FIRST."),
+            ($"{req.Season}/KoP", $"The {req.Season} Kit of Parts from FIRST."),
+            ($"{req.Season}/Offseason", $"Offseason projects for {req.Season}."),
+        }.Concat(subs.Select(s => (s.Folder, $"Parts and assemblies for the {s.Name} subsystem.")));
         foreach (var (folder, line) in newFolders)
         {
-            if (folders.Contains(folder) || changes.Any(c => c.Path == folder + "/README.txt")) continue;
+            if (folders.Contains(folder) || changes.Any(c => c.Path.Equals(folder + "/README.txt", StringComparison.OrdinalIgnoreCase))) continue;
             if (await gitea.ReadText(repo, folder + "/README.txt", ct) != null) continue;
             changes.Add((folder + "/README.txt", line + "\n", null));
         }
 
-        var what = Describe(old, req.Season, subs);
+        if (changes.Count == 0) return await Settings(repo, ct);
+        var what = changes.Any(c => c.Path == VaultPaths.SettingsPath)
+            ? Describe(old, req.Season, subs) : $"Complete the {req.Season} vault layout";
         await gitea.CommitFiles(repo, what, string.IsNullOrWhiteSpace(adminName) ? admin : adminName,
             $"{admin}@{_o.UserEmailDomain}", changes, ct);
         // The check-in itself shows up in the activity feed when it is indexed.

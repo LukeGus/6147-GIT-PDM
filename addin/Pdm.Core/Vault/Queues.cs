@@ -40,7 +40,10 @@ namespace Frc6147.Pdm.Core.Vault
         {
             var f = FileIn(root);
             if (Entries.Count == 0) { if (File.Exists(f)) File.Delete(f); return; }
-            File.WriteAllText(f, JsonSerializer.Serialize(this, PdmSettings.Json));
+            var temporary = f + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(this, PdmSettings.Json));
+            if (File.Exists(f)) File.Replace(temporary, f, null);
+            else File.Move(temporary, f);
         }
     }
 
@@ -52,6 +55,8 @@ namespace Frc6147.Pdm.Core.Vault
             public string Oid { get; set; } = "";
             public string Png { get; set; }
             public string Glb { get; set; }
+            public string Commit { get; set; }
+            public DateTimeOffset RetryAfter { get; set; }
             public string Path { get; set; } = "";
             public DateTimeOffset Since { get; set; }
         }
@@ -90,6 +95,40 @@ namespace Frc6147.Pdm.Core.Vault
             else File.Move(temporary, ListFile);
         }
 
+        public void Schedule(string oid, string path, string commit)
+        {
+            if (string.IsNullOrEmpty(commit)) return;
+            lock (_gate)
+            {
+                var list = Pending();
+                if (list.Any(x => x.Oid == oid)) return;
+                list.Add(new Item { Oid = oid, Path = path, Commit = commit, Since = DateTimeOffset.UtcNow });
+                SaveList(list);
+            }
+        }
+
+        public void RetryLater(Item item)
+        {
+            lock (_gate)
+            {
+                var list = Pending();
+                var existing = list.FirstOrDefault(x => x.Oid == item.Oid);
+                if (existing == null) return;
+                if (existing.Since <= DateTimeOffset.UtcNow.AddDays(-1)) list.Remove(existing);
+                else existing.RetryAfter = DateTimeOffset.UtcNow.AddMinutes(5);
+                SaveList(list);
+            }
+        }
+
+        public void SkipGeneration(Item item)
+        {
+            lock (_gate)
+            {
+                var list = Pending();
+                if (list.RemoveAll(x => x.Oid == item.Oid && x.Commit != null) > 0) SaveList(list);
+            }
+        }
+
         // Copies the files into the queue folder, named by oid.
         public void Add(string oid, string vaultPath, Previews p)
         {
@@ -97,8 +136,10 @@ namespace Frc6147.Pdm.Core.Vault
             lock (_gate)
             {
                 var list = Pending();
-                if (list.Any(x => x.Oid == oid)) return;
-                var item = new Item { Oid = oid, Path = vaultPath, Since = DateTimeOffset.UtcNow };
+                var existing = list.FirstOrDefault(x => x.Oid == oid);
+                if (existing != null && existing.Commit == null) return;
+                if (existing != null) list.Remove(existing);
+                var item = new Item { Oid = oid, Path = vaultPath, Since = existing?.Since ?? DateTimeOffset.UtcNow };
                 if (p.Png != null && File.Exists(p.Png)) { item.Png = System.IO.Path.Combine(_dir, oid + ".png"); File.Copy(p.Png, item.Png, true); }
                 if (p.Glb != null && File.Exists(p.Glb)) { item.Glb = System.IO.Path.Combine(_dir, oid + ".glb"); File.Copy(p.Glb, item.Glb, true); }
                 list.Add(item);
@@ -110,8 +151,9 @@ namespace Frc6147.Pdm.Core.Vault
         public async Task<int> FlushAsync(PortalClient portal, CancellationToken ct)
         {
             var sent = 0;
-            foreach (var it in Pending())
+            foreach (var it in Pending().Where(x => x.Commit == null))
             {
+                ct.ThrowIfCancellationRequested();
                 var done = true;
                 try
                 {

@@ -59,7 +59,10 @@ export interface ShopFile {
   uploadedAt: string;
 }
 
+export type PackageStatus = "Pending" | "NeedsAttention" | "Ready" | null;
+
 export interface Release {
+  packageStatus?: PackageStatus;
   id: number;
   number: string;
   revision: string;
@@ -190,6 +193,7 @@ export interface RecentRelease {
 }
 
 export interface ShopItem {
+  packageStatus?: PackageStatus;
   releaseId: number;
   fileId: number | null;
   number: string;

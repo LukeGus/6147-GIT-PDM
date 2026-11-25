@@ -30,6 +30,7 @@ namespace Frc6147.Pdm.Core.Vault
         public string Comment { get; set; } = "";
         public bool KeepCheckedOut { get; set; }
         public bool Release { get; set; }
+        public string ReleaseIntent { get; set; }
         public string MovedFrom { get; set; }
         public string MovedTo { get; set; }
         public Func<string, Task> LocalVersionSaved { get; set; }
@@ -367,7 +368,7 @@ namespace Frc6147.Pdm.Core.Vault
             var tmp = Path.Combine(DataDir, "tmp");
             Directory.CreateDirectory(tmp);
             var previews = new Dictionary<string, Previews>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in infos.Keys)
+            foreach (var p in DeferPreviews ? Enumerable.Empty<string>() : infos.Keys)
             {
                 progress?.Report(new OpProgress("Making a preview of " + VaultPaths.FileName(p)));
                 try { var pv = Host.MakePreviews(Full(p), tmp); if (pv != null) previews[p] = pv; }
@@ -421,7 +422,10 @@ namespace Frc6147.Pdm.Core.Vault
                 entry.PushOptions.Add("pdm-revise=" + state.Number);
             if (!staged.Ok)
             {
-                await Git.CheckAsync(Root, new[] { "commit", "--only", "--quiet", "--no-verify", "-m", comment, "--" }.Concat(commitPaths), ct).ConfigureAwait(false);
+                var args = new List<string> { "commit", "--only", "--quiet", "--no-verify", "-m", comment };
+                if (req.ReleaseIntent != null) args.AddRange(new[] { "-m", "Pdm-Release-Intent: " + req.ReleaseIntent });
+                args.Add("--");
+                await Git.CheckAsync(Root, args.Concat(commitPaths), ct).ConfigureAwait(false);
                 entry.Commit = (await GCheck(ct, "rev-parse", "HEAD").ConfigureAwait(false)).Out.Trim();
                 res.Commit = entry.Commit;
             }
@@ -436,11 +440,18 @@ namespace Frc6147.Pdm.Core.Vault
                 await req.LocalVersionSaved(sha).ConfigureAwait(false);
             }
             // Previews are filed under the content id Git committed (the LFS oid), read from Git, not from the file SOLIDWORKS holds open.
-            foreach (var kv in previews)
+            var previewQueue = new PreviewQueue(DataDir);
+            var previewPaths = DeferPreviews ? infos.Keys.AsEnumerable() : previews.Keys;
+            foreach (var path in previewPaths)
             {
-                var oid = await LfsOidAtHeadAsync(kv.Key, ct).ConfigureAwait(false);
-                if (oid != null) new PreviewQueue(DataDir).Add(oid, kv.Key, kv.Value);
-                else Log.Warn("No content id for " + kv.Key + ", previews skipped");
+                try
+                {
+                    var oid = await LfsOidAtHeadAsync(path, ct).ConfigureAwait(false);
+                    if (oid == null) continue;
+                    if (DeferPreviews) previewQueue.Schedule(oid, path, entry.Commit);
+                    else previewQueue.Add(oid, path, previews[path]);
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException)) { Log.Error("Queue preview " + path, ex); }
             }
 
             // 7. Send it, then release the check outs.
@@ -480,7 +491,10 @@ namespace Frc6147.Pdm.Core.Vault
             Exclusive(() => SendAsync(progress, ct), ct);
 
         // Pushes waiting check ins: get the newest server version, put ours on top, push, then release check outs.
-        private async Task<ActionResult> SendAsync(IProgress<OpProgress> progress, CancellationToken ct)
+        private Task<ActionResult> SendAsync(IProgress<OpProgress> progress, CancellationToken ct) =>
+            ForegroundTransferAsync(() => SendCoreAsync(progress, ct));
+
+        private async Task<ActionResult> SendCoreAsync(IProgress<OpProgress> progress, CancellationToken ct)
         {
             var res = new ActionResult();
             var queue = OfflineQueue.Load(Root);
@@ -588,6 +602,14 @@ namespace Frc6147.Pdm.Core.Vault
                 break;
             }
 
+            // A staged release holds its own locks until the portal records the revision.
+            if (queue.Entries.All(e => e.Keep && e.PushOptions.Contains("pdm-release")))
+            {
+                queue.Entries.Clear();
+                queue.Save(Root);
+                return res;
+            }
+
             // Release the check outs.
             var mine = MineOf(await LocksAsync(ct).ConfigureAwait(false));
             foreach (var e in queue.Entries.Where(e => !e.Keep))
@@ -606,9 +628,12 @@ namespace Frc6147.Pdm.Core.Vault
         }
 
         // The LFS oid of a file as committed: the "oid sha256:..." line of its pointer at HEAD.
-        public async Task<string> LfsOidAtHeadAsync(string vaultPath, CancellationToken ct)
+        public Task<string> LfsOidAtHeadAsync(string vaultPath, CancellationToken ct) =>
+            LfsOidAtAsync("HEAD", vaultPath, ct);
+
+        public async Task<string> LfsOidAtAsync(string commit, string vaultPath, CancellationToken ct)
         {
-            var r = await Git.RunAsync(Root, new[] { "cat-file", "-p", "HEAD:" + vaultPath }, ct, new GitOptions { Quiet = true }).ConfigureAwait(false);
+            var r = await Git.RunAsync(Root, new[] { "cat-file", "-p", commit + ":" + vaultPath }, ct, new GitOptions { Quiet = true }).ConfigureAwait(false);
             if (!r.Ok) return null;
             var line = r.Out.Split('\n').FirstOrDefault(l => l.StartsWith("oid sha256:", StringComparison.Ordinal));
             return line?.Substring("oid sha256:".Length).Trim();
@@ -628,7 +653,11 @@ namespace Frc6147.Pdm.Core.Vault
 
         private Task<GitResult> LfsPushWithProgress(IProgress<OpProgress> progress, OfflineQueue queue, IList<string> checkedLockIds, CancellationToken ct)
         {
-            var args = new List<string> { "push", "-o", "pdm-client=" + PortalClient.BuildVersion };
+            var args = new List<string>
+            {
+                "-c", "lfs.activitytimeout=30", "-c", "lfs.transfer.maxretries=2",
+                "push", "-o", "pdm-client=" + PortalClient.BuildVersion
+            };
             foreach (var option in queue.Entries.SelectMany(e => e.PushOptions).Concat(checkedLockIds.Select(id => "pdm-lock=" + id)).Distinct())
             {
                 args.Add("-o");

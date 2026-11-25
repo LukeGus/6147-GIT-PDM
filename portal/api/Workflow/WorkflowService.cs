@@ -24,13 +24,29 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         return file.Kind == "drawing" ? [] : await Drawings(file).OrderBy(f => f.Path).Select(f => f.Path).ToArrayAsync(ct);
     }
 
-    public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct, string? expectedRevision = null)
+    public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct, string? expectedRevision = null, bool exportPending = false)
     {
         if (string.IsNullOrWhiteSpace(comment)) throw new PortalProblem(400, "Add a comment that says what this release is for.");
         var file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
-        await indexer.Run(file.Repo, false, ct);
+        var requestedSha = commitSha?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(requestedSha) ||
+            !await db.Commits.AnyAsync(c => c.Repo == file.Repo && c.Sha == requestedSha, ct))
+        {
+            var indexed = await indexer.Run(file.Repo, false, ct);
+            if (indexed.Error != null) throw new PortalProblem(503, "The portal is waiting to index the CAD check-in.");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var releaseKey = $"{file.Repo}/{file.Number ?? file.Id.ToString()}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(6147001, hashtext({releaseKey}))", ct);
         db.ChangeTracker.Clear();
         file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
+        if (expectedRevision != null && !string.IsNullOrEmpty(requestedSha))
+        {
+            var previous = await db.Releases.Include(r => r.ShopFiles).FirstOrDefaultAsync(r =>
+                r.FileId == fileId && r.Revision == expectedRevision && r.CommitSha == requestedSha && r.ReleasedBy == user, ct);
+            if (previous != null) return previous;
+        }
         if (file.Deleted) throw new PortalProblem(409, "That file was deleted. Restore it first.");
         if (string.IsNullOrEmpty(file.Number)) throw new PortalProblem(409, "This file has no part number, so it cannot be released.");
         if (file.State == FileState.Released)
@@ -47,7 +63,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         {
             var sha = commitSha.Trim().ToLowerInvariant();
             commit = await db.Commits.FirstOrDefaultAsync(c => c.Repo == file.Repo && c.Sha == sha, ct)
-                ?? throw new PortalProblem(400, "That check-in is not on the server yet. Check in first, then release.");
+                ?? throw new PortalProblem(exportPending ? 503 : 400, "That check-in is not indexed yet.");
         }
         var version = await db.Versions.Where(v => v.FileId == fileId && v.Seq <= commit.Seq)
             .OrderByDescending(v => v.Seq).FirstOrDefaultAsync(ct);
@@ -77,12 +93,14 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
                 throw new PortalProblem(409, $"Release from the 6147 tab to save {drawing.Name} at revision {rev}.");
             ReleaseCard.Check(rules, saved, drawing.Kind, rev);
         }
-        if (drawings.Count > 0 && version.Id != file.LatestVersionId)
+        if ((exportPending || drawings.Count > 0) && version.Id != file.LatestVersionId)
             throw new PortalProblem(409, "Get latest before releasing the model and its drawing.");
         var tag = $"release/{file.Number}/{rev}";
-        if (await gitea.TagExists(file.Repo, tag, ct))
-            throw new PortalProblem(409, $"The tag {tag} already exists. Ask an admin to look at it.");
-        await gitea.CreateTag(file.Repo, tag, commit.Sha, $"{file.Number} revision {rev} released by {user}.\n\n{comment.Trim()}", ct);
+        var tagCommit = await gitea.TagCommit(file.Repo, tag, ct);
+        if (tagCommit == null)
+            await gitea.CreateTag(file.Repo, tag, commit.Sha, $"{file.Number} revision {rev} released by {user}.\n\n{comment.Trim()}", ct);
+        else if (tagCommit != commit.Sha)
+            throw new PortalProblem(409, $"The tag {tag} points to a different check-in.");
 
         var release = new Release
         {
@@ -90,6 +108,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
             ReleasedBy = user, ReleasedAt = DateTimeOffset.UtcNow, CommitSha = commit.Sha, Path = version.Path,
             LfsOid = version.LfsOid, MetaBlob = version.MetaBlob, TagName = tag,
             DrawingPaths = drawings.Select(d => d.Path).Order().ToArray(),
+            PackageStatus = exportPending ? "Pending" : null,
         };
         db.Releases.Add(release);
         file.State = FileState.Released;
@@ -102,6 +121,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         ActivityLog.Add(db, "release", user, file.Repo, $"{user} released {file.Number} revision {rev}: {comment.Trim()}",
             file.Id, file.Number, version.Path, commit.Sha);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         hub.Publish(new PortalEvent("release", file.Repo, user, version.Path, file.Number, $"{file.Number} rev {rev} released",
             new { fileId = file.Id, revision = rev, releaseId = release.Id }));
         return release;

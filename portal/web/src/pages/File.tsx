@@ -359,10 +359,13 @@ function Releases({ d }: { d: FileDetail }) {
                 </>
               )}
             </p>
+            {r.packageStatus && <p className="muted small">{
+              { Pending: "Exports pending", NeedsAttention: "Exports need attention", Ready: "Exports ready" }[r.packageStatus]
+            }</p>}
             {r.shopFiles.length > 0 && (
               <p className="shop-files">
                 {r.shopFiles.map((s) => (
-                  <a key={s.name} href={`/api/releases/${r.id}/shop/${encodeURIComponent(s.name)}`} download>
+                  <a key={s.name} href={`/api/releases/${r.id}/done/${encodeURIComponent(s.name)}`} download>
                     <Icon icon={Download} /> {s.name}
                   </a>
                 ))}
@@ -412,6 +415,9 @@ export default function FilePage() {
   return (
     <>
       <PageHead
+        actions={!d.file.deleted && d.latest && <a className="btn" href={"/api/files/" + id + "/download"} download>
+          <Icon icon={Download} /> Download CAD
+        </a>}
         title={
           <div className="file-head">
             <Crumbs path={d.file.path} />

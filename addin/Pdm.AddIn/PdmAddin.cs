@@ -57,6 +57,7 @@ namespace Frc6147.Pdm.AddIn
 
         public bool ConnectToSW(object ThisSW, int Cookie)
         {
+            if (System.Environment.GetEnvironmentVariable(SwSession.WorkerVariable) == "1") return false;
             try
             {
                 _sw = (SldWorks)ThisSW;
@@ -135,6 +136,7 @@ namespace Frc6147.Pdm.AddIn
                 _sw.FileNewNotify2 -= OnFileNew;
                 _sw.InterfaceBrightnessThemeChangeNotify -= OnThemeChange;
                 RemoveMenus();
+                _pane?.StopCadWork();
                 _app?.Dispose();
                 if (_taskPane != null) _taskPane.TaskPaneActivateNotify -= OnPaneActivate;
                 _taskPane?.DeleteView();

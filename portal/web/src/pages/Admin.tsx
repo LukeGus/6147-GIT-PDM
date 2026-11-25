@@ -277,7 +277,7 @@ function SettingsTab() {
     mutationFn: () => api<Settings>(`/admin/settings${currentRepo() ? `?repo=${encodeURIComponent(currentRepo()!)}` : ""}`, { method: "PUT", json: { season, subsystems: subs } }),
     onSuccess: (s) => {
       qc.setQueryData(keys.settings(), s);
-      toast("Saved. The change is checked in to the vault.");
+      toast("Season settings and folders are up to date.");
     },
   });
 
@@ -294,7 +294,7 @@ function SettingsTab() {
     removed.length > 0 && `remove ${removed.map((s) => s.code).join(", ")}`,
     renamed.length > 0 && `rename ${renamed.map((s) => s.code).join(", ")}`,
   ].filter(Boolean) as string[];
-  const label = changes.length ? `Save: ${changes.join(", ")}` : "No changes to save";
+  const label = changes.length ? `Save: ${changes.join(", ")}` : "Ensure season folders";
 
   return (
     <form
@@ -305,7 +305,7 @@ function SettingsTab() {
       }}
     >
       <Notice>
-        <p>Saving checks in a change to the vault settings. Everyone gets it with their next Get latest. New subsystems get their own folder.</p>
+        <p>Saving sets the active numbering year and creates any missing season and subsystem folders. The add-in picks up the layout with Get latest.</p>
       </Notice>
       <div className="form-row">
         <Input
@@ -345,7 +345,7 @@ function SettingsTab() {
         </Notice>
       )}
       <div className="btn-row">
-        <Button type="submit" kind="primary" disabled={!changes.length || save.isPending}>
+        <Button type="submit" kind="primary" disabled={save.isPending}>
           {save.isPending ? "Saving" : label}
         </Button>
         {changes.length > 0 && (

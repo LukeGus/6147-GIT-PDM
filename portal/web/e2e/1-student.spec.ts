@@ -126,7 +126,7 @@ test("browse walks the vault folders", async ({ page }) => {
 });
 
 test("shop groups by process and remembers made", async ({ page }) => {
-  await page.goto("/shop");
+  await page.goto("/done");
   for (const p of ["CNC router", "3D print", "Lathe"]) await expect(page.getByRole("heading", { name: p })).toBeVisible();
   const made = page.getByRole("checkbox", { name: `Made ${num("0103")} rev A` });
   await expect(made).not.toBeChecked();
@@ -144,7 +144,7 @@ test("shop groups by process and remembers made", async ({ page }) => {
 test("G12 Shop lists the latest revision and its drawing", async ({ page }) => {
   const number = process.env.PDM_E2E_G12_NUMBER;
   test.skip(!number, "Set PDM_E2E_G12_NUMBER to the rehearsal part number.");
-  await page.goto("/shop");
+  await page.goto("/done");
   const row = page.getByRole("row").filter({ has: page.getByRole("checkbox", { name: `Made ${number} rev B` }) });
   await expect(row).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: `Made ${number} rev A` })).toHaveCount(0);

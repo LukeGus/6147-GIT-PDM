@@ -38,7 +38,7 @@ test.describe("admin screens", () => {
       await page.goto(asm);
       await page.getByRole("tab", { name: "BOM" }).click();
       await shoot(page, `file-bom-${t}`, () => expect(page.getByRole("button", { name: "Export BOM as CSV" })).toBeVisible());
-      await page.goto("/shop");
+      await page.goto("/done");
       await shoot(page, `shop-${t}`, () => expect(page.getByRole("heading", { name: "CNC router" })).toBeVisible());
       await page.goto("/checkouts");
       await shoot(page, `checkouts-${t}`, () => expect(page.locator("tbody tr").first()).toBeVisible());

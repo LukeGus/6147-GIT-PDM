@@ -58,12 +58,12 @@ export const useTree = (path: string) =>
   });
 export const useShop = (archived = false) => useQuery({
   queryKey: archived ? [...keys.shop(), "archived"] : keys.shop(),
-  queryFn: () => api<T.ShopGroup[]>(withRepo(archived ? "/shop?archived=true" : "/shop")),
+  queryFn: () => api<T.ShopGroup[]>(withRepo(archived ? "/done?archived=true" : "/done")),
 });
 export function useShopArchive() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (releaseId?: number) => api(withRepo(releaseId == null ? "/shop/archive" : `/shop/${releaseId}/reopen`), { method: "POST" }),
+    mutationFn: (releaseId?: number) => api(withRepo(releaseId == null ? "/done/archive" : `/done/${releaseId}/reopen`), { method: "POST" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.shop() }),
   });
 }
@@ -80,7 +80,7 @@ export function useSetMade() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ releaseId, made }: { releaseId: number; made: boolean }) =>
-      api(`/shop/${releaseId}/made`, { method: "PUT", json: { made } }),
+      api(`/done/${releaseId}/made`, { method: "PUT", json: { made } }),
     onMutate: async ({ releaseId, made }) => {
       await qc.cancelQueries({ queryKey: keys.shop() });
       const before = qc.getQueryData<T.ShopGroup[]>(keys.shop());

@@ -14,10 +14,10 @@ test("the menu opens and closes and every page fits the screen", async ({ page }
   await expect(page.getByRole("link", { name: "Browse" })).toBeHidden();
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("link", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL(/\/shop$/);
+  await expect(page).toHaveURL(/\/done$/);
   await expect(page.getByRole("heading", { name: "Done", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Browse" })).toBeHidden();
-  for (const path of ["/", "/shop", "/checkouts", "/downloads", "/deleted", "/browse"]) {
+  for (const path of ["/", "/done", "/checkouts", "/downloads", "/deleted", "/browse"]) {
     await page.goto(path);
     await page.locator("main h1").first().waitFor();
     await noSideScroll(page);
@@ -25,7 +25,7 @@ test("the menu opens and closes and every page fits the screen", async ({ page }
 });
 
 test("tap targets are at least 44 pixels high", async ({ page }) => {
-  await page.goto("/shop");
+  await page.goto("/done");
   await expect(page.getByRole("checkbox").first()).toBeVisible();
   for (const loc of [page.getByRole("button", { name: "Open menu" }), page.locator("label.check").first(), page.getByRole("combobox", { name: "Search everything" })]) {
     const box = await loc.boundingBox();
@@ -46,7 +46,7 @@ test("phone screenshots for the docs", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Rev A", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: `${out}/phone-home-dark.png`, fullPage: true });
-  await page.goto("/shop");
+  await page.goto("/done");
   await expect(page.getByRole("heading", { name: "CNC router" })).toBeVisible();
   await page.screenshot({ path: `${out}/phone-shop-dark.png`, fullPage: true });
   await page.getByRole("button", { name: "Open menu" }).click();

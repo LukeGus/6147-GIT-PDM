@@ -10,21 +10,34 @@ namespace Frc6147.Pdm.AddIn
 {
     internal static class SwSession
     {
+        internal const string WorkerVariable = "PDM_SOLIDWORKS_WORKER";
         [DllImport("ole32.dll", PreserveSig = false)]
         private static extern void CreateBindCtx(uint reserved, out IBindCtx context);
 
-        public static SldWorks Start(string exe)
+        public static SldWorks Start(string exe, Action<int> onStarted = null, CancellationToken ct = default)
         {
-            using (var process = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false }))
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+            start.EnvironmentVariables[WorkerVariable] = "1";
+            using (var process = Process.Start(start))
             {
                 var timer = Stopwatch.StartNew();
-                while (!process.HasExited && timer.Elapsed < TimeSpan.FromMinutes(2))
+                try
                 {
-                    var sw = Find(process.Id);
-                    if (sw != null) return sw;
-                    Thread.Sleep(250);
+                    onStarted?.Invoke(process.Id);
+                    while (!process.HasExited && timer.Elapsed < TimeSpan.FromSeconds(90))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var sw = Find(process.Id);
+                        if (sw != null) return sw;
+                        ct.WaitHandle.WaitOne(250);
+                    }
+                    throw new PdmException("Could not open a separate SOLIDWORKS session.");
                 }
-                throw new PdmException("Could not open a separate SOLIDWORKS session.");
+                catch
+                {
+                    if (!process.HasExited) process.Kill();
+                    throw;
+                }
             }
         }
 

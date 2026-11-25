@@ -22,10 +22,11 @@ using Pdm.Portal.Workflow;
 
 namespace Pdm.Portal.Endpoints;
 
-public sealed record NumberRequest(string Subsystem, string Kind, string? Description);
+public sealed record NumberRequest(string Subsystem, string Kind, string? Description, int? Season = null);
 public sealed record NumberDto(string Number, string Subsystem, string Kind, string? Description, string ReservedBy,
     DateTimeOffset ReservedAt, DateTimeOffset? UsedAt, DateTimeOffset? ReleasedAt, DateTimeOffset ExpiresAt);
-public sealed record ReleaseRequest(string? Commit, string Comment, string? ExpectedRevision = null);
+public sealed record ReleaseRequest(string? Commit, string Comment, string? ExpectedRevision = null, bool ExportPending = false);
+public sealed record CompletePackageRequest(Dictionary<string, string> Files);
 public sealed record ReviseRequest(string Reason);
 public sealed record BreakRequest(string? Reason);
 public sealed record PurgeRequest(string Path, string Commit);
@@ -63,10 +64,17 @@ public static class Api
             return s?.Subsystems.Select(x => new SubsystemDto(x.Code, x.Name, x.Folder)).ToList() ?? new List<SubsystemDto>();
         }).WithTags("Numbers");
 
+        api.MapGet("/season", async (PortalDb db, IOptions<PortalOptions> o, CancellationToken ct) =>
+        {
+            var settings = await NumberService.LatestSettings(db, o.Value.VaultRepo, ct)
+                ?? throw new PortalProblem(503, "The portal has not read the vault settings yet.");
+            return Results.Ok(new { season = settings.Season });
+        }).WithTags("Numbers");
+
         api.MapPost("/numbers", async (NumberRequest req, ClaimsPrincipal user, NumberService numbers, PortalDb db,
             IOptions<PortalOptions> o, CancellationToken ct) =>
         {
-            var r = await numbers.Reserve(user.User(), req.Subsystem, req.Kind, req.Description, ct);
+            var r = await numbers.Reserve(user.User(), req.Subsystem, req.Kind, req.Description, ct, req.Season);
             var days = (await NumberService.LatestSettings(db, o.Value.VaultRepo, ct))?.ReserveDays ?? 7;
             return Results.Ok(ToDto(r, days));
         }).WithTags("Numbers").WithSummary("Get the next part number for a subsystem");
@@ -103,7 +111,7 @@ public static class Api
             wf.ReleaseDrawings(id, ct)).WithTags("Workflow");
 
         api.MapPost("/files/{id:long}/release", async (long id, ReleaseRequest req, ClaimsPrincipal user, WorkflowService wf,
-            CancellationToken ct) => QueryService.ToDto(await wf.Release(user.User(), id, req.Commit, req.Comment, ct, req.ExpectedRevision)))
+            CancellationToken ct) => QueryService.ToDto(await wf.Release(user.User(), id, req.Commit, req.Comment, ct, req.ExpectedRevision, req.ExportPending)))
             .WithTags("Workflow");
         api.MapPost("/files/{id:long}/revise", async (long id, ReviseRequest req, ClaimsPrincipal user, WorkflowService wf,
             CancellationToken ct) => QueryService.Summary(await wf.Revise(user.User(), id, req.Reason, ct)))
@@ -337,13 +345,41 @@ public static class Api
             return File.Exists(p) ? Results.File(p, type, enableRangeProcessing: true) : Results.NotFound();
         }).WithTags("Files");
 
-        api.MapPut("/releases/{id:long}/shop/{name}", async (long id, string name, HttpContext ctx, ClaimsPrincipal user, PortalDb db,
-            FileStore store, IOptions<PortalOptions> o, CancellationToken ct) =>
+        api.MapPost("/releases/{id:long}/done/complete", async (long id, CompletePackageRequest req,
+            ClaimsPrincipal user, PortalDb db, FileStore store, EventHub hub, Membership membership, CancellationToken ct) =>
+        {
+            var release = await PackageRelease(id, user, db, membership, ct);
+            if (req.Files is not { Count: > 0 } || req.Files.Any(x => !FileStore.IsShopName(x.Key) || !FileStore.IsOid(x.Value ?? "")))
+                throw new PortalProblem(400, "Provide the names and hashes of the exported files.");
+            var actual = await db.ShopFiles.Where(x => x.ReleaseId == id).ToDictionaryAsync(x => x.Name, x => x.Sha256, ct);
+            if (req.Files.Any(x => !actual.TryGetValue(x.Key, out var hash) || hash != x.Value ||
+                release.LfsOid == null || !File.Exists(store.ShopPath(release.LfsOid, x.Key))))
+                throw new PortalProblem(409, "The package is still missing an export.");
+            release.PackageStatus = "Ready";
+            await db.SaveChangesAsync(ct);
+            hub.Publish(new PortalEvent("package", release.Repo, user.User(), release.Path, release.Number, "Manufacturing files are ready."));
+            return Results.NoContent();
+        }).WithTags("Done");
+
+        api.MapPost("/releases/{id:long}/done/failed", async (long id, ClaimsPrincipal user, PortalDb db, EventHub hub, Membership membership, CancellationToken ct) =>
+        {
+            var release = await PackageRelease(id, user, db, membership, ct);
+            var updated = await db.Releases.Where(r => r.Id == id && r.PackageStatus == "Pending")
+                .ExecuteUpdateAsync(u => u.SetProperty(r => r.PackageStatus, "NeedsAttention"), ct);
+            if (updated > 0)
+                hub.Publish(new PortalEvent("package", release.Repo, user.User(), release.Path, release.Number, "Manufacturing files need attention."));
+            return Results.NoContent();
+        }).WithTags("Done");
+
+        api.MapPut("/releases/{id:long}/done/{name}", async (long id, string name, HttpContext ctx, ClaimsPrincipal user, PortalDb db,
+            FileStore store, IOptions<PortalOptions> o, Membership membership, CancellationToken ct) =>
         {
             if (!FileStore.IsShopName(name))
                 return Results.Problem(detail: "Shop files must be PDF, DXF, DWG, STEP, STL, 3MF or ZIP with a plain name.", statusCode: 400);
             var rel = await db.Releases.FirstOrDefaultAsync(r => r.Id == id, ct);
             if (rel == null) return Results.Problem(detail: "That release was not found.", statusCode: 404);
+            if (rel.PackageStatus != null && rel.ReleasedBy != user.User() && !(await membership.Get(user.User(), ct)).Admin)
+                return Results.Forbid();
             if (rel.LfsOid == null) return Results.Problem(detail: "That release has no file content to attach to.", statusCode: 409);
             if (ctx.Request.ContentLength > o.Value.MaxShopFileBytes)
                 return Results.Problem(detail: $"The file is too big. The limit is {o.Value.MaxShopFileMb} MB.", statusCode: 413);
@@ -355,7 +391,7 @@ public static class Api
             return Results.Ok(new { release = id, name, size, sha256 = sha });
         }).WithTags("Workflow").WithSummary("Upload a shop file (PDF, DXF, STEP, STL) for a release");
 
-        api.MapGet("/releases/{id:long}/shop/{name}", async (long id, string name, PortalDb db, FileStore store, CancellationToken ct) =>
+        api.MapGet("/releases/{id:long}/done/{name}", async (long id, string name, PortalDb db, FileStore store, CancellationToken ct) =>
         {
             var rel = await db.Releases.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
             if (rel?.LfsOid == null || !FileStore.IsShopName(name)) return Results.NotFound();
@@ -365,5 +401,13 @@ public static class Api
                 ? Results.File(p, FileStore.ShopTypes[Path.GetExtension(name)], fileDownloadName: name, enableRangeProcessing: true)
                 : Results.NotFound();
         }).WithTags("Workflow");
+    }
+
+    private static async Task<Release> PackageRelease(long id, ClaimsPrincipal user, PortalDb db, Membership membership, CancellationToken ct)
+    {
+        var release = await db.Releases.FindAsync([id], ct) ?? throw new PortalProblem(404, "That release was not found.");
+        if (release.ReleasedBy != user.User() && !(await membership.Get(user.User(), ct)).Admin)
+            throw new PortalProblem(403, "Only the person who released this file or an admin can update its package.");
+        return release;
     }
 }

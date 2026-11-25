@@ -17,7 +17,7 @@ The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs in t
 | File | `GET /api/files/{id}`, `GET /api/files/by-path?path=` |
 | History, BOM, where used | `GET /api/files/{id}/history`, `/bom?commit=`, `/where-used?commit=` |
 | Release, revise | `POST /api/files/{id}/release {commit?, comment}`, `POST /api/files/{id}/revise {reason}`, `GET /api/files/{id}/releases`, `GET /api/releases/{id}` |
-| Shop files | `PUT` and `GET /api/releases/{id}/shop/{name}` (pdf, dxf, dwg, step, stp, stl, 3mf, zip) |
+| Manufacturing files | `PUT` and `GET /api/releases/{id}/done/{name}` (pdf, dxf, dwg, step, stp, stl, 3mf, zip) |
 | Previews | `PUT` and `GET /api/blobs/{lfs oid}/preview.png` or `preview.glb` |
 | Locks | `GET /api/locks`, `POST /api/locks/refresh`, `POST /api/locks/{id}/break {reason}` (admins) |
 | Activity, deleted files | `GET /api/activity?before=&limit=`, `GET /api/deleted` |
@@ -25,7 +25,7 @@ The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs in t
 | Indexer | `GET /api/index/status`, `POST /api/index/run` (admins) |
 | Folders (G6) | `GET /api/tree?path=` (folders from Git, files with state and who has them checked out) |
 | Newest releases (G6) | `GET /api/releases?limit=` |
-| Shop (G6) | `GET /api/shop` (released parts by Process, with shop files and made marks), `PUT /api/shop/{releaseId}/made {made}` |
+| Done | `GET /api/done` (released parts by Process, with shop files and made marks), `PUT /api/done/{releaseId}/made {made}` |
 | Download a version (G6) | `GET /api/files/{id}/versions/{versionId}/download` (streamed from Gitea, old versions get the short commit in the name) |
 | Admin (G6, admins) | `GET /api/repos`, `GET` and `POST /api/admin/users`, `POST /api/admin/users/{login}/disable`, `/enable`, `/reset-password`, `GET` and `PUT /api/admin/settings`, `GET /api/admin/storage`, `GET /api/admin/clients` |
 | For Gitea and the hook | Loopback only. `POST /api/hooks/gitea` (signed webhook), `GET` or `POST /api/hooks/check` (hook secret) |

@@ -1,8 +1,11 @@
-import { ChevronRight, Folder, FolderOpen } from "lucide-react";
+import { ChevronRight, Download, Folder, FolderOpen, FolderPlus } from "lucide-react";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, currentRepo } from "../api/client";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMe, useTree } from "../api/hooks";
 import { PageHead } from "../layout/Shell";
-import { Card, CheckoutBadge, EmptyState, FileStateBadge, Icon, LoadError, PartNumber, Skeleton, Time } from "../ui";
+import { Button, Card, CheckoutBadge, Dialog, EmptyState, errorText, FileStateBadge, Icon, Input, LoadError, PartNumber, Skeleton, Time } from "../ui";
 
 function browseUrl(path: string) {
   return "/browse" + (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "");
@@ -15,10 +18,29 @@ export function BrowsePage() {
   const me = useMe();
   const nav = useNavigate();
   const parts = path ? path.split("/") : [];
+  const canCreate = /^20\d{2}\/(Robot|Field|KoP|Offseason)(\/|$)/i.test(path) && q.data?.path === path;
+  const qc = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const create = useMutation({
+    mutationFn: () => api<{ path: string }>("/folders", {
+      method: "POST", json: { repo: currentRepo(), parent: path, name: name.trim() },
+    }),
+    onSuccess: async (folder) => {
+      setCreating(false);
+      await qc.invalidateQueries({ queryKey: ["tree"] });
+      nav(browseUrl(folder.path));
+    },
+  });
 
   return (
     <>
       <PageHead
+        actions={canCreate && <Button icon={FolderPlus} onClick={() => {
+          create.reset();
+          setName("");
+          setCreating(true);
+        }}>New folder</Button>}
         title={parts.length ? parts[parts.length - 1] : "Vault"}
         sub={
           <nav className="crumbs" aria-label="Folder">
@@ -32,6 +54,15 @@ export function BrowsePage() {
           </nav>
         }
       />
+      <Dialog open={creating} title="New folder" onClose={() => { if (!create.isPending) setCreating(false); }}
+        footer={<Button type="submit" form="new-vault-folder" kind="primary" disabled={!name.trim() || create.isPending}>
+          {create.isPending ? "Creating?" : "Create folder"}
+        </Button>}>
+        <form id="new-vault-folder" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !create.isPending) create.mutate(); }}>
+          <Input label="Folder name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required autoFocus
+            error={create.isError ? errorText(create.error) : null} />
+        </form>
+      </Dialog>
       <Card>
         {q.isPending ? (
           <Skeleton rows={8} label="Loading the folder" />
@@ -49,6 +80,7 @@ export function BrowsePage() {
                   <th>Name</th>
                   <th>State</th>
                   <th className="hide-narrow">Changed</th>
+                  <th aria-label="Download" />
                 </tr>
               </thead>
               <tbody>
@@ -64,6 +96,7 @@ export function BrowsePage() {
                     </td>
                     <td className="muted small">{f.files === 0 ? "No files yet" : f.files === 1 ? "1 file" : `${f.files} files`}</td>
                     <td className="hide-narrow" />
+                    <td />
                   </tr>
                 ))}
                 {q.data.files.map(({ file, checkedOutBy }) => (
@@ -84,6 +117,12 @@ export function BrowsePage() {
                     </td>
                     <td className="hide-narrow muted small nowrap">
                       <Time value={file.updatedAt} />
+                    </td>
+                    <td>
+                      <a className="btn btn--ghost btn--icon" href={`/api/files/${file.id}/download`} download
+                        aria-label={`Download ${file.name}`} title="Download CAD" onClick={(e) => e.stopPropagation()}>
+                        <Icon icon={Download} />
+                      </a>
                     </td>
                   </tr>
                 ))}

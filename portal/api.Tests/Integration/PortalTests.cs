@@ -396,12 +396,12 @@ public class PortalTests(PortalFixture f)
         // Shop files for the release.
         var relId = relB.GetProperty("id").GetInt64();
         var pdf = Encoding.UTF8.GetBytes("%PDF-1.4 test");
-        Assert.Equal(HttpStatusCode.OK, (await f.A.PutAsync($"/api/releases/{relId}/shop/Bracket.pdf", new ByteArrayContent(pdf))).StatusCode);
-        Assert.Equal(pdf, await f.A.GetByteArrayAsync($"/api/releases/{relId}/shop/Bracket.pdf"));
-        Assert.Equal(HttpStatusCode.BadRequest, (await f.A.PutAsync($"/api/releases/{relId}/shop/run.exe", new ByteArrayContent(pdf))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await f.A.PutAsync($"/api/releases/{relId}/done/Bracket.pdf", new ByteArrayContent(pdf))).StatusCode);
+        Assert.Equal(pdf, await f.A.GetByteArrayAsync($"/api/releases/{relId}/done/Bracket.pdf"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.A.PutAsync($"/api/releases/{relId}/done/run.exe", new ByteArrayContent(pdf))).StatusCode);
         var big = new byte[3 * 1024 * 1024];
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge,
-            (await f.A.PutAsync($"/api/releases/{relId}/shop/big.stl", new ByteArrayContent(big))).StatusCode);
+            (await f.A.PutAsync($"/api/releases/{relId}/done/big.stl", new ByteArrayContent(big))).StatusCode);
         var withShop = await Json.Read(await f.A.GetAsync($"/api/releases/{relId}"));
         Assert.Equal("Bracket.pdf", withShop.GetProperty("shopFiles").EnumerateArray().Single().GetProperty("name").GetString());
     }

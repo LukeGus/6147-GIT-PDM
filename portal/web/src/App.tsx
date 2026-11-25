@@ -147,7 +147,7 @@ export default function App() {
               <Route path="search" element={<Page><SearchPage /></Page>} />
               <Route path="files/:id" element={<Page><FilePage /></Page>} />
               <Route path="browse/*" element={<Page><BrowsePage /></Page>} />
-              <Route path="shop" element={<Page><ShopPage /></Page>} />
+              <Route path="done" element={<Page><ShopPage /></Page>} />
               <Route path="checkouts" element={<Page><CheckoutsPage /></Page>} />
               <Route path="materials" element={<Page><MaterialsPage /></Page>} />
               <Route path="downloads" element={<Page><DownloadsPage /></Page>} />

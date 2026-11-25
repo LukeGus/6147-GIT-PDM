@@ -153,6 +153,7 @@ public sealed class Release
     public string? RevisedBy { get; set; }
     public DateTimeOffset? RevisedAt { get; set; }
     public string? RevisedReason { get; set; }
+    public string? PackageStatus { get; set; }
     public List<ShopFile> ShopFiles { get; set; } = new();
 }
 

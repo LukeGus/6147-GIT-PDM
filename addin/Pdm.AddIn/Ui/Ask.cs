@@ -59,12 +59,15 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         public static void Tell(string title, string text) => Show(title, text, "Got it", null);
 
-        public static bool SelectFace(string configuration, Func<bool> hasPlanarFace)
+        public static bool SelectFace(string configuration, Func<bool> hasPlanarFace) =>
+            SelectFace(configuration, hasPlanarFace, Owner, Styles);
+
+        internal static bool SelectFace(string configuration, Func<bool> hasPlanarFace, IntPtr owner, ResourceDictionary styles)
         {
             var window = new Window { Title = "Choose DXF face", Width = 330, SizeToContent = SizeToContent.Height,
                 ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            if (Styles != null) window.Resources.MergedDictionaries.Add(Styles);
-            new WindowInteropHelper(window).Owner = Owner;
+            if (styles != null) window.Resources.MergedDictionaries.Add(styles);
+            new WindowInteropHelper(window).Owner = owner;
             window.SetResourceReference(Control.BackgroundProperty, "Surface");
             var panel = new StackPanel { Margin = new Thickness(16) };
             var text = new TextBlock { Text = "Select one flat face in " + configuration + " for the DXF." };

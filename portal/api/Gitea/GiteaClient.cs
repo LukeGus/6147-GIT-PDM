@@ -113,13 +113,18 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         return true;
     }
 
-    public async Task<bool> TagExists(string repo, string tag, CancellationToken ct)
+    public async Task<string?> TagCommit(string repo, string tag, CancellationToken ct)
     {
         using var res = await http.SendAsync(Api(HttpMethod.Get, $"/repos/{_o.Org}/{repo}/tags/{Uri.EscapeDataString(tag)}"), ct);
-        if (res.StatusCode == HttpStatusCode.NotFound) return false;
+        if (res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /tags", ct);
-        return true;
+        var value = await res.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
+        return value.GetProperty("commit").GetProperty("sha").GetString()
+            ?? throw new GiteaException("The release tag has no commit.");
     }
+
+    public async Task<bool> TagExists(string repo, string tag, CancellationToken ct) =>
+        await TagCommit(repo, tag, ct) != null;
 
     // A message makes it an annotated tag.
     public async Task CreateTag(string repo, string tag, string target, string message, CancellationToken ct)
@@ -260,6 +265,18 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         return (await res.Content.ReadFromJsonAsync<RepoDto>(Json, ct))?.Size ?? 0;
     }
 
+    public async Task<List<(string Name, string Type)>?> ListDirectory(string repo, string path, CancellationToken ct)
+    {
+        var p = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+        using var res = await http.SendAsync(Api(HttpMethod.Get, $"/repos/{_o.Org}/{repo}/contents/{p}?ref={Uri.EscapeDataString(_o.Branch)}"), ct);
+        if (res.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "GET /contents", ct);
+        var value = await res.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
+        return value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray().Select(x => (x.GetProperty("name").GetString()!, x.GetProperty("type").GetString()!)).ToList()
+            : null;
+    }
+
     // Text file at the branch head, with its blob sha. Null if missing.
     public async Task<(string Sha, string Text)?> ReadText(string repo, string path, CancellationToken ct)
     {
@@ -290,7 +307,7 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         };
         using var res = await http.SendAsync(Api(HttpMethod.Post, $"/repos/{_o.Org}/{repo}/contents", body), ct);
         if (res.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
-            throw new PortalProblem(409, "Someone else changed the settings at the same time. Reload the page and try again.");
+            throw new PortalProblem(409, "The vault changed at the same time. Refresh and try again.");
         if (!res.IsSuccessStatusCode) throw await Fail(res, "POST /contents", ct);
         var r = await res.Content.ReadFromJsonAsync<ChangeResult>(Json, ct);
         return r?.Commit?.Sha ?? "";

@@ -239,6 +239,18 @@ namespace Frc6147.Pdm.AddIn.Ui
                         rows.Children.Add(button);
                     }
                     Add(label, job.Path);
+                    if (job.PackageStatus == "Pending" || job.PackageStatus == "NeedsAttention")
+                    {
+                        rows.Children.Add(new TextBlock { Text = job.PackageStatus == "Pending" ? "Exports pending" : "Exports need attention",
+                            Style = (Style)_styles["TextMuted"] });
+                        if (job.FileId.HasValue && File.Exists(PackageFile(vault, job.FileId.Value, job.ReleaseId)))
+                        {
+                            var retry = new Button { Content = "Retry exports", HorizontalAlignment = HorizontalAlignment.Left };
+                            retry.SetResourceReference(FrameworkElement.StyleProperty, "BtnSecondary");
+                            retry.Click += (sender, args) => RetryPackage(job.FileId.Value, job.ReleaseId);
+                            rows.Children.Add(retry);
+                        }
+                    }
                     foreach (var drawing in job.DrawingPaths ?? new List<string>())
                         Add("Open drawing: " + TreeBuilder.FileLabel(drawing, null, _app.Rules), drawing);
                 }

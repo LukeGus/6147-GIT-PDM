@@ -24,6 +24,25 @@ public class WebApiTests(PortalFixture f)
 
     private static StringContent Put(object o) => Json.Body(o);
 
+    private sealed class PausedUpload : HttpContent
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync("%PDF-1.4 test"u8.ToArray());
+            Started.TrySetResult();
+            await Resume.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
     [Fact]
     public async Task Tree_lists_folders_from_git_and_files_with_counts()
     {
@@ -74,6 +93,8 @@ public class WebApiTests(PortalFixture f)
         Assert.Equal(second, await (await Ok(newest)).ReadAsByteArrayAsync());
         Assert.Equal("6147-27-IN-0811 Spacer.SLDPRT", newest.Content.Headers.ContentDisposition?.FileNameStar
             ?? newest.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        Assert.Equal(second, await f.A.GetByteArrayAsync($"/api/files/{id}/download"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.Anon.GetAsync($"/api/files/{id}/download")).StatusCode);
         var old = await f.A.GetAsync($"/api/files/{id}/versions/{versions[1].GetProperty("id").GetInt64()}/download");
         Assert.Equal(first, await (await Ok(old)).ReadAsByteArrayAsync());
         Assert.Contains(versions[1].GetProperty("commit").GetString()![..7],
@@ -94,41 +115,65 @@ public class WebApiTests(PortalFixture f)
         using var a = await Clone.Make(f.UserA, PassA);
         var p = Folder + "/ShopTest/6147-27-IN-0821 Gusset.SLDPRT";
         a.Cad(p, "6147-27-IN-0821");
-        await a.CommitPush("Add gusset");
+        var commit = await a.CommitPush("Add gusset");
         await f.Index();
         var id = await FileId(p);
-        var rel = await Json.Read(await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { comment = "Cut 4" })));
+        var releaseRequest = new { commit, comment = "Cut 4", expectedRevision = "A", exportPending = true };
+        var rel = await Json.Read(await f.A.PostAsync($"/api/files/{id}/release", Json.Body(releaseRequest)));
         var relId = rel.GetProperty("id").GetInt64();
-        using (var pdf = new ByteArrayContent("%PDF-1.4 test"u8.ToArray()))
-            await Json.Read(await f.A.PutAsync($"/api/releases/{relId}/shop/{Uri.EscapeDataString("6147-27-IN-0821 Gusset.pdf")}", pdf));
+        Assert.Equal("Pending", rel.GetProperty("packageStatus").GetString());
+        var repeated = await Json.Read(await f.A.PostAsync($"/api/files/{id}/release", Json.Body(releaseRequest)));
+        Assert.Equal(relId, repeated.GetProperty("id").GetInt64());
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await f.A.PutAsync($"/api/done/{relId}/made", Put(new { made = true }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await f.A.PostAsync($"/api/releases/{relId}/done/failed", null)).StatusCode);
+        var failed = await Json.Read(await f.A.GetAsync($"/api/releases/{relId}"));
+        Assert.Equal("NeedsAttention", failed.GetProperty("packageStatus").GetString());
+        const string name = "6147-27-IN-0821 Gusset.pdf";
+        using var pdf = new PausedUpload();
+        var upload = f.A.PutAsync($"/api/releases/{relId}/done/{Uri.EscapeDataString(name)}", pdf);
+        try
+        {
+            await pdf.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var reserved = await Json.Read(await f.B.PostAsync("/api/numbers", Put(new { subsystem = "IN", kind = "part" })));
+            Assert.StartsWith("6147-27-IN-", reserved.GetProperty("number").GetString());
+            Assert.False(upload.IsCompleted);
+        }
+        finally { pdf.Resume.TrySetResult(); }
+        var uploaded = await Json.Read(await upload);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.A.PostAsync($"/api/releases/{relId}/done/complete",
+            Json.Body(new { files = new Dictionary<string, string> { [name] = new string('0', 64) } }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await f.A.PostAsync($"/api/releases/{relId}/done/complete",
+            Json.Body(new { files = new Dictionary<string, string> { [name] = uploaded.GetProperty("sha256").GetString()! } }))).StatusCode);
 
-        var shop = await Json.Read(await f.A.GetAsync("/api/shop"));
+        var shop = await Json.Read(await f.A.GetAsync("/api/done"));
         var cnc = shop.EnumerateArray().First(g => g.GetProperty("process").GetString() == "CNC router");
         var item = cnc.GetProperty("items").EnumerateArray().First(i => i.GetProperty("releaseId").GetInt64() == relId);
         Assert.False(item.GetProperty("made").GetBoolean());
+        Assert.Equal("Ready", item.GetProperty("packageStatus").GetString());
         Assert.Equal("6061-T6", item.GetProperty("material").GetString());
         Assert.Equal("6147-27-IN-0821 Gusset.pdf", item.GetProperty("files")[0].GetProperty("name").GetString());
 
-        var made = await Json.Read(await f.A.PutAsync($"/api/shop/{relId}/made", Put(new { made = true })));
+        var made = await Json.Read(await f.A.PutAsync($"/api/done/{relId}/made", Put(new { made = true })));
         Assert.True(made.GetProperty("made").GetBoolean());
-        shop = await Json.Read(await f.B.GetAsync("/api/shop"));
+        shop = await Json.Read(await f.B.GetAsync("/api/done"));
         item = shop.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray())
             .First(i => i.GetProperty("releaseId").GetInt64() == relId);
         Assert.True(item.GetProperty("made").GetBoolean());
         Assert.Equal(f.UserA, item.GetProperty("madeBy").GetString());
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await f.A.PostAsync("/api/shop/archive", null)).StatusCode);
-        await Json.Read(await f.B.PostAsync("/api/shop/archive", null));
-        var active = await Json.Read(await f.A.GetAsync("/api/shop"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.A.PostAsync("/api/done/archive", null)).StatusCode);
+        await Json.Read(await f.B.PostAsync("/api/done/archive", null));
+        var active = await Json.Read(await f.A.GetAsync("/api/done"));
         Assert.DoesNotContain(active.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray()),
             row => row.GetProperty("releaseId").GetInt64() == relId);
-        var history = await Json.Read(await f.A.GetAsync("/api/shop?archived=true"));
+        var history = await Json.Read(await f.A.GetAsync("/api/done?archived=true"));
         item = history.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray())
             .First(i => i.GetProperty("releaseId").GetInt64() == relId);
         Assert.Equal(f.UserA, item.GetProperty("madeBy").GetString());
         Assert.Equal(f.UserA, item.GetProperty("releasedBy").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await f.B.PostAsync($"/api/shop/{relId}/reopen", null)).StatusCode);
-        active = await Json.Read(await f.A.GetAsync("/api/shop"));
+        Assert.Equal(HttpStatusCode.NoContent, (await f.B.PostAsync($"/api/done/{relId}/reopen", null)).StatusCode);
+        active = await Json.Read(await f.A.GetAsync("/api/done"));
         item = active.EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray())
             .First(i => i.GetProperty("releaseId").GetInt64() == relId);
         Assert.False(item.GetProperty("made").GetBoolean());
@@ -136,7 +181,7 @@ public class WebApiTests(PortalFixture f)
         var recent = await Json.Read(await f.A.GetAsync("/api/releases?limit=50"));
         Assert.Contains(recent.EnumerateArray(), r => r.GetProperty("release").GetProperty("id").GetInt64() == relId
             && r.GetProperty("current").GetBoolean());
-        Assert.Equal(HttpStatusCode.NotFound, (await f.A.PutAsync("/api/shop/999999999/made", Put(new { made = true }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await f.A.PutAsync("/api/done/999999999/made", Put(new { made = true }))).StatusCode);
     }
 
     [Fact]
@@ -281,5 +326,46 @@ public class WebApiTests(PortalFixture f)
         Assert.DoesNotContain(back.GetProperty("subsystems").EnumerateArray(), x => x.GetProperty("code").GetString() == "ZZ");
         var activity = await Json.Read(await f.A.GetAsync("/api/activity?limit=200"));
         Assert.Contains(activity.EnumerateArray(), x => x.GetProperty("text").GetString()!.Contains("add ZZ Test Bay"));
+    }
+    [Fact]
+    public async Task Season_save_provisions_layout_and_team_members_can_add_nested_folders()
+    {
+        Need();
+        var settings = await Json.Read(await f.B.GetAsync("/api/admin/settings"));
+        var old = settings.GetProperty("season").GetInt32();
+        var subsystems = settings.GetProperty("subsystems");
+        const int season = 2087;
+        try
+        {
+            await Json.Read(await f.B.PutAsync("/api/admin/settings", Put(new { season, subsystems })));
+            var current = await Json.Read(await f.A.GetAsync("/api/season"));
+            Assert.Equal(season, current.GetProperty("season").GetInt32());
+            Assert.Equal(HttpStatusCode.Conflict, (await f.A.PostAsync("/api/numbers",
+                Put(new { subsystem = "IN", kind = "part", season = old }))).StatusCode);
+            var started = await Json.Read(await f.A.GetAsync($"/api/tree?path={season}"));
+            Assert.Equal(new[] { "Field", "KoP", "Offseason", "Robot" }, started.GetProperty("folders")
+                .EnumerateArray().Select(row => row.GetProperty("name").GetString()));
+            var parent = $"{season}/Offseason";
+            var path = $"{parent}/Projects";
+            var request = new { repo = f.Repo, parent, name = "Projects" };
+            var created = await Json.Read(await f.A.PostAsync("/api/folders", Put(request)));
+            Assert.Equal(path, created.GetProperty("path").GetString());
+            await Json.Read(await f.A.PostAsync("/api/folders", Put(request)));
+            Assert.Equal(HttpStatusCode.Conflict,
+                (await f.A.PostAsync("/api/folders", Put(new { parent, name = "projects" }))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await f.A.PostAsync("/api/folders", Put(new { parent, name = "NUL.txt" }))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await f.A.PostAsync("/api/folders", Put(new { parent = ".pdm", name = "Protected" }))).StatusCode);
+            await Json.Read(await f.B.PostAsync("/api/folders", Put(new { parent = path, name = "Current" })));
+            var nested = await Json.Read(await f.A.GetAsync($"/api/tree?path={Uri.EscapeDataString(path + "/Current")}"));
+            Assert.Empty(nested.GetProperty("files").EnumerateArray());
+            await Json.Read(await f.B.PutAsync("/api/admin/settings", Put(new { season, subsystems })));
+            await Json.Read(await f.A.GetAsync($"/api/tree?path={Uri.EscapeDataString(path + "/Current")}"));
+        }
+        finally
+        {
+            await Json.Read(await f.B.PutAsync("/api/admin/settings", Put(new { season = old, subsystems })));
+        }
     }
 }

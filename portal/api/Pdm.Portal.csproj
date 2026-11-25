@@ -25,6 +25,7 @@
     <InternalsVisibleTo Include="Pdm.Portal.Tests" />
     <Compile Include="../../addin/Pdm.Core/Vault/MaterialCatalog.cs" Link="Indexing/MaterialCatalog.cs" />
     <Compile Include="../../addin/Pdm.Core/Vault/ReleaseRequirements.cs" Link="Workflow/ReleaseRequirements.cs" />
+    <Compile Include="../../addin/Pdm.Core/Vault/FolderRules.cs" Link="Indexing/FolderRules.cs" />
   </ItemGroup>
 
 </Project>

@@ -43,6 +43,7 @@ namespace Frc6147.Pdm.Core.Vault
         public AuthService Auth { get; }
         public PortalClient Portal { get; }
         public ICadHost Host { get; set; }
+        public bool DeferPreviews { get; set; }
         public bool Online { get; private set; } = true;
 
         public event Action<bool> OnlineChanged;
@@ -89,6 +90,45 @@ namespace Frc6147.Pdm.Core.Vault
             await _busy.WaitAsync(ct).ConfigureAwait(false);
             try { return await work().ConfigureAwait(false); }
             finally { _busy.Release(); }
+        }
+
+        private readonly object _transferGate = new object();
+        private CancellationTokenSource _backgroundTransfer;
+        private int _foregroundTransfers;
+
+        public async Task<bool> BackgroundTransferAsync(Func<CancellationToken, Task> transfer, CancellationToken ct)
+        {
+            CancellationTokenSource source;
+            lock (_transferGate)
+            {
+                if (_foregroundTransfers > 0 || _backgroundTransfer != null) return false;
+                source = _backgroundTransfer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            }
+            try
+            {
+                await transfer(source.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (source.IsCancellationRequested && !ct.IsCancellationRequested) { return false; }
+            finally
+            {
+                lock (_transferGate)
+                {
+                    _backgroundTransfer = null;
+                    source.Dispose();
+                }
+            }
+        }
+
+        private async Task<T> ForegroundTransferAsync<T>(Func<Task<T>> transfer)
+        {
+            lock (_transferGate)
+            {
+                ++_foregroundTransfers;
+                _backgroundTransfer?.Cancel();
+            }
+            try { return await transfer().ConfigureAwait(false); }
+            finally { lock (_transferGate) --_foregroundTransfers; }
         }
 
         internal Task<GitResult> G(params string[] args) => Git.RunAsync(Root, args);

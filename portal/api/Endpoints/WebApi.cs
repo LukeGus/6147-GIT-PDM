@@ -26,19 +26,24 @@ public static class WebApi
         api.MapGet("/tree", (string? repo, string? path, QueryService qs, Indexer indexer, CancellationToken ct) =>
             qs.Tree(repo, path, indexer, ct)).WithTags("Files").WithSummary("Folders and files in one vault folder");
 
+        api.MapPost("/folders", (FolderRequest req, ClaimsPrincipal user, AdminService service, CancellationToken ct) =>
+            service.CreateFolder(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", req, ct)).WithTags("Files");
+
         api.MapGet("/releases", (string? repo, int? limit, QueryService qs, CancellationToken ct) =>
             qs.RecentReleases(repo, limit ?? 20, ct)).WithTags("Workflow").WithSummary("Newest releases first");
 
-        api.MapGet("/shop", (string? repo, bool? archived, QueryService qs, CancellationToken ct) => qs.Shop(repo, ct, archived == true))
+        api.MapGet("/done", (string? repo, bool? archived, QueryService qs, CancellationToken ct) => qs.Shop(repo, ct, archived == true))
             .WithTags("Shop").WithSummary("Released parts grouped by process, with shop files and made marks");
 
-        api.MapPut("/shop/{releaseId:long}/made", async (long releaseId, MadeRequest req, ClaimsPrincipal user, PortalDb db,
+        api.MapPut("/done/{releaseId:long}/made", async (long releaseId, MadeRequest req, ClaimsPrincipal user, PortalDb db,
             QueryService qs, EventHub hub, CancellationToken ct) =>
         {
             var rel = await db.Releases.AsNoTracking().FirstOrDefaultAsync(r => r.Id == releaseId, ct)
                 ?? throw new PortalProblem(404, "That release was not found.");
             var allowed = (await qs.Shop(rel.Repo, ct)).Any(g => g.Items.Any(item => item.ReleaseId == releaseId));
             if (!allowed) throw new PortalProblem(409, "This job is not in the active Done list.");
+            if (req.Made && rel.PackageStatus is "Pending" or "NeedsAttention")
+                throw new PortalProblem(409, "Wait until the manufacturing files are ready.");
             var me = user.User();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await LockShopRelease(db, releaseId, ct);
@@ -58,7 +63,7 @@ public static class WebApi
             return new { releaseId, made = row.Made, by = row.By, at = row.At };
         }).WithTags("Shop");
 
-        api.MapPost("/shop/archive", async (string? repo, ClaimsPrincipal user, QueryService qs, PortalDb db,
+        api.MapPost("/done/archive", async (string? repo, ClaimsPrincipal user, QueryService qs, PortalDb db,
             EventHub hub, IOptions<PortalOptions> options, CancellationToken ct) =>
         {
             repo = options.Value.CanonicalRepo(repo);
@@ -77,7 +82,7 @@ public static class WebApi
             return new { count };
         }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Shop");
 
-        api.MapPost("/shop/{releaseId:long}/reopen", async (long releaseId, ClaimsPrincipal user, PortalDb db,
+        api.MapPost("/done/{releaseId:long}/reopen", async (long releaseId, ClaimsPrincipal user, PortalDb db,
             EventHub hub, CancellationToken ct) =>
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -100,22 +105,33 @@ public static class WebApi
             return Results.NoContent();
         }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Shop");
 
-        api.MapGet("/files/{id:long}/versions/{versionId:long}/download", async (long id, long versionId, PortalDb db,
-            GiteaClient gitea, CancellationToken ct) =>
-        {
-            var v = await db.Versions.AsNoTracking().Include(x => x.Commit).Include(x => x.File)
-                .FirstOrDefaultAsync(x => x.Id == versionId && x.FileId == id, ct)
-                ?? throw new PortalProblem(404, "That version was not found.");
-            if (v.Change == "D") throw new PortalProblem(404, "That version is a delete, there is nothing to download.");
-            var res = await gitea.Media(v.Repo, v.Path, v.Commit.Sha, ct);
-            var name = DownloadName(VaultPaths.FileName(v.Path), v.Id == v.File.LatestVersionId ? null : v.Commit.Sha);
-            var type = res.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
-            return Results.Stream(async body =>
-            {
-                using (res) await res.Content.CopyToAsync(body, ct);
-            }, type, name);
-        }).WithTags("Files").WithSummary("Download any version of a file");
+        api.MapGet("/files/{id:long}/download", (long id, PortalDb db, GiteaClient gitea, CancellationToken ct) =>
+            Download(id, null, db, gitea, ct)).WithTags("Files").WithSummary("Download the latest checked-in version");
+        api.MapGet("/files/{id:long}/versions/{versionId:long}/download",
+            (long id, long versionId, PortalDb db, GiteaClient gitea, CancellationToken ct) =>
+                Download(id, versionId, db, gitea, ct)).WithTags("Files").WithSummary("Download any version of a file");
 
+        MapAdmin(api);
+    }
+
+    private static async Task<IResult> Download(long id, long? versionId, PortalDb db, GiteaClient gitea, CancellationToken ct)
+    {
+        var v = await db.Versions.AsNoTracking().Include(x => x.Commit).Include(x => x.File)
+            .FirstOrDefaultAsync(x => x.FileId == id &&
+                (versionId != null ? x.Id == versionId : !x.File.Deleted && x.Id == x.File.LatestVersionId), ct)
+            ?? throw new PortalProblem(404, "That version was not found.");
+        if (v.Change == "D") throw new PortalProblem(404, "That version is a delete, there is nothing to download.");
+        var res = await gitea.Media(v.Repo, v.Path, v.Commit.Sha, ct);
+        var name = DownloadName(VaultPaths.FileName(v.Path), v.Id == v.File.LatestVersionId ? null : v.Commit.Sha);
+        var type = res.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        return Results.Stream(async body =>
+        {
+            using (res) await res.Content.CopyToAsync(body, ct);
+        }, type, name);
+    }
+
+    private static void MapAdmin(RouteGroupBuilder api)
+    {
         api.MapGet("/repos", async (PortalDb db, IOptions<PortalOptions> o, CancellationToken ct) =>
         {
             var states = await db.IndexStates.AsNoTracking().ToListAsync(ct);

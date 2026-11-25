@@ -621,6 +621,10 @@ namespace Pdm.Portal.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("number");
 
+                    b.Property<string>("PackageStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("package_status");
+
                     b.Property<string>("Path")
                         .IsRequired()
                         .HasColumnType("text")

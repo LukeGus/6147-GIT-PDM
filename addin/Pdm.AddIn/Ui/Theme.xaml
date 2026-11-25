@@ -255,8 +255,8 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}" />
     <Setter Property="CaretBrush" Value="{DynamicResource Text}" />
     <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
-    <Setter Property="Padding" Value="6,4" />
-    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="MinHeight" Value="22" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
@@ -454,6 +454,7 @@
   </HierarchicalDataTemplate>
 
   <Style TargetType="TreeView">
+    <Setter Property="OverridesDefaultStyle" Value="True" />
     <Setter Property="Background" Value="{DynamicResource Surface}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="VirtualizingStackPanel.IsVirtualizing" Value="True" />
@@ -462,13 +463,15 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TreeView">
-          <ScrollViewer Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
-                        Focusable="False" CanContentScroll="True"
-                        HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                        VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
-                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-            <ItemsPresenter/>
-          </ScrollViewer>
+          <Border Background="{TemplateBinding Background}">
+            <ScrollViewer x:Name="VaultScroll" Background="{DynamicResource Surface}" Padding="{TemplateBinding Padding}"
+                          Focusable="False" CanContentScroll="True"
+                          HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                          VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+              <ItemsPresenter/>
+            </ScrollViewer>
+          </Border>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

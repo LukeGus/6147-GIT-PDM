@@ -9,7 +9,7 @@ The portal web app (G6): React, Vite, TypeScript and three.js. Caddy serves it o
 | `/search?q=` | All search results (the top bar search shows the first 8) |
 | `/files/<id>` | File page: 3D preview (orbit, fit, section) or picture, data card, history with downloads, where used, BOM with CSV export, releases |
 | `/browse/<folder>` | Vault folders |
-| `/shop` | Released parts by process, shop files, "made it" boxes |
+| `/done` | Released parts by process, shop files, "made it" boxes |
 | `/checkouts` | Who has what, oldest first. Admins can break a check out |
 | `/numbers` | Get a part number without SOLIDWORKS |
 | `/deleted` | Deleted files and how to get them back |

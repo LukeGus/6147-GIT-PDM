@@ -18,7 +18,7 @@ public sealed record LockDto(string Id, string Repo, string Path, string Owner, 
 
 public sealed record ReleaseDto(long Id, string Number, string Revision, string Comment, string ReleasedBy, DateTimeOffset ReleasedAt,
     string Commit, string Path, string? LfsOid, string Tag, string? RevisedBy, DateTimeOffset? RevisedAt, string? RevisedReason,
-    List<ShopFileDto> ShopFiles, string[] DrawingPaths);
+    List<ShopFileDto> ShopFiles, string[] DrawingPaths, string? PackageStatus);
 
 public sealed record ShopFileDto(string Name, long Size, string Sha256, string UploadedBy, DateTimeOffset UploadedAt);
 
@@ -45,7 +45,7 @@ public sealed record RecentRelease(ReleaseDto Release, long? FileId, string Name
 public sealed record ShopItem(long ReleaseId, long? FileId, string Number, string Name, string? Description, string Revision,
     string? Material, string ReleasedBy, DateTimeOffset ReleasedAt, string Comment, List<ShopFileDto> Files,
     bool Made, string? MadeBy, DateTimeOffset? MadeAt, DateTimeOffset? ArchivedAt,
-    bool CanReopen, string Commit, string Path, IReadOnlyList<string> DrawingPaths);
+    bool CanReopen, string Commit, string Path, IReadOnlyList<string> DrawingPaths, string? PackageStatus);
 public sealed record ShopGroup(string Process, List<ShopItem> Items);
 
 public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
@@ -97,7 +97,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
 
     public static ReleaseDto ToDto(Release r) => new(r.Id, r.Number, r.Revision, r.Comment, r.ReleasedBy, r.ReleasedAt, r.CommitSha,
         r.Path, r.LfsOid, r.TagName, r.RevisedBy, r.RevisedAt, r.RevisedReason,
-        r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(), r.DrawingPaths);
+        r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(), r.DrawingPaths, r.PackageStatus);
 
     public async Task<List<VersionDto>> History(long id, CancellationToken ct)
     {
@@ -327,7 +327,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
                 var item = new ShopItem(r.Id, r.FileId, r.Number, name, r.File?.Description, r.Revision, material, r.ReleasedBy,
                     r.ReleasedAt, r.Comment, r.ShopFiles.OrderBy(s => s.Name)
                         .Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(),
-                    m?.Made ?? false, m?.By, m?.At, m?.ArchivedAt, current, r.CommitSha, r.Path, r.DrawingPaths);
+                    m?.Made ?? false, m?.By, m?.At, m?.ArchivedAt, current, r.CommitSha, r.Path, r.DrawingPaths, r.PackageStatus);
                 return (Process: string.IsNullOrWhiteSpace(process) ? NoProcess : process.Trim(), item);
             }).Where(row => archived || (IsManufactured(row.item.Path, row.Process) && row.item.CanReopen)).ToList();
 

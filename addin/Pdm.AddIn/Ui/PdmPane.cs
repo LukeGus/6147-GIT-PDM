@@ -125,6 +125,9 @@ namespace Frc6147.Pdm.AddIn.Ui
             AutomationProperties.SetName(_messageClose, "Close");
             Wire();
             _app.Changed += Render;
+            _app.BackgroundCadWork = () => BackgroundCadWork();
+            _app.ResumeCadRelease = ResumeSavedRelease;
+            _app.PaneActionInProgress = () => _paneAction;
             Render();
         }
 
@@ -166,13 +169,16 @@ namespace Frc6147.Pdm.AddIn.Ui
             new Dictionary<string, System.Windows.Media.Imaging.BitmapSource>();
 
 
+        private bool _paneAction;
+
         private async System.Threading.Tasks.Task RunPaneAction(Func<System.Threading.Tasks.Task> action)
         {
-            if (_app.Busy || !View.IsEnabled) return;
-            View.IsEnabled = false;
+            if (_app.Busy || _paneAction) return;
+            _paneAction = true;
+            RenderToolbar();
             try { await action(); }
             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
-            finally { View.IsEnabled = true; }
+            finally { _paneAction = false; RenderToolbar(); }
         }
 
         private static string LibraryRoot(Vault vault) =>
@@ -324,6 +330,17 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
         }
 
+        private async System.Threading.Tasks.Task CreateFolder(string parent)
+        {
+            var form = new InputForm("New folder");
+            var input = form.Text("Folder name");
+            if (!form.Show("Create folder", () => FolderRules.ValidName(input.Text.Trim()) ? null : "Enter a valid Windows folder name.")) return;
+            var result = await _app.Vault.Portal.CreateFolderAsync(parent, input.Text.Trim(), default);
+            _expanded.Add(parent);
+            _selected = result.GetProperty("path").GetString();
+            await _app.GetLatestAsync();
+        }
+
         internal async System.Threading.Tasks.Task NewFile()
         {
             if (_app.Busy || _app.Vault == null) return;
@@ -331,15 +348,31 @@ namespace Frc6147.Pdm.AddIn.Ui
             {
                 var vault = _app.Vault;
                 var rules = VaultRules.Load(vault.Root);
+                var season = await vault.Portal.ActiveSeasonAsync(default);
+                if (rules.Season != season)
+                {
+                    await _app.GetLatestAsync();
+                    rules = VaultRules.Load(vault.Root);
+                    if (rules.Season != season) throw new PdmException("Get latest to finish switching to season " + season + ".");
+                }
                 var form = new InputForm("New file");
                 var type = form.Choice("Type", new[] { "Part", "Assembly", "Drawing" });
                 var robot = rules.Subsystems.Where(s => s.Folder.StartsWith(rules.Season + "/Robot/", StringComparison.OrdinalIgnoreCase) ||
                     s.Folder.Equals(rules.Season + "/Robot", StringComparison.OrdinalIgnoreCase)).ToList();
+                var selectedNode = SelectedNode;
+                var selectedFolder = selectedNode == null ? null : selectedNode.IsFolder ? selectedNode.Path : VaultPaths.Folder(selectedNode.Path);
+                var selectedSub = FolderRules.CanCreateIn(selectedFolder) &&
+                    selectedFolder.StartsWith(season + "/", StringComparison.OrdinalIgnoreCase)
+                    ? rules.SubsystemFor(selectedFolder + "/") : null;
+                if (selectedSub != null && !robot.Contains(selectedSub)) robot.Add(selectedSub);
                 var subs = form.Choice("Subsystem", robot.Select(s => s.Name));
+                var destinationField = form.Text("Destination folder");
+                destinationField.IsReadOnly = true;
                 var nameInput = form.Text("Name");
                 var selected = SelectedNode?.Path;
                 var active = vault.ToVault(_app.Host.ActivePath);
-                var sub = rules.SubsystemFor((selected ?? "") + "/") ?? rules.SubsystemFor(active ?? "");
+                var sub = selectedSub ?? rules.SubsystemFor(active ?? "");
+                string Destination(VaultRules.Subsystem choice) => choice == selectedSub ? selectedFolder : choice?.Folder;
                 if (robot.Contains(sub)) subs.SelectedIndex = robot.IndexOf(sub);
                 bool IsModel(string path) =>
                     (VaultPaths.Kind(path ?? "") == "part" || VaultPaths.Kind(path ?? "") == "assembly") &&
@@ -358,8 +391,11 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var drawing = type.SelectedIndex == 2;
                     subs.Visibility = drawing ? Visibility.Collapsed : Visibility.Visible;
                     modelPick.Visibility = drawing ? Visibility.Visible : Visibility.Collapsed;
+                    destinationField.Visibility = drawing ? Visibility.Collapsed : Visibility.Visible;
+                    destinationField.Text = subs.SelectedIndex < 0 ? "" : Destination(robot[subs.SelectedIndex]);
                 }
                 type.SelectionChanged += (sender, args) => UpdateFields();
+                subs.SelectionChanged += (sender, args) => UpdateFields();
                 UpdateFields();
                 if (!form.Show("Create", () =>
                 {
@@ -383,12 +419,12 @@ namespace Frc6147.Pdm.AddIn.Ui
                 else
                 {
                     sub = robot[subs.SelectedIndex];
-                    folder = sub.Folder;
+                    folder = Destination(sub);
                 }
                 var templateExt = kind == "part" ? "prtdot" : kind == "drawing" ? "drwdot" : "asmdot";
                 var templatePath = await vault.ApprovedTemplateAsync(templateExt, default);
                 if (templatePath == null) throw new PdmException("The team template is missing. Choose Get latest or ask an admin.");
-                if (number == null) number = await vault.Portal.ReserveNumberAsync(sub.Code, kind, name, default);
+                if (number == null) number = await vault.Portal.ReserveNumberAsync(sub.Code, kind, name, default, season);
                 var destination = DesignRules.NamedFile(folder, number, name, kind);
                 var full = vault.CheckedCadPath(destination);
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full));
@@ -642,7 +678,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             var m = new ContextMenu();
             void Item(string icon, string text, bool enabled, Action click)
             {
-                var mi = new MenuItem { Header = text, Icon = Theme.Icon(icon, "Text"), IsEnabled = enabled && !_app.Busy };
+                var mi = new MenuItem { Header = text, Icon = Theme.Icon(icon, "Text"), IsEnabled = enabled && !_app.Busy && !_paneAction };
                 mi.Click += (s, e) => Safe(click);
                 m.Items.Add(mi);
             }
@@ -663,6 +699,8 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
             Item("download", "Get latest", true, () => _ = _app.GetLatestAsync());
             Item("folder-open", n.IsFolder ? "Open folder" : "Show in folder", true, () => _app.OpenFolder(n.Path));
+            if (n.IsFolder && FolderRules.CanCreateIn(n.Path) && _app.Vault != null)
+                Item("folder-open", "New folder", true, () => _ = RunPaneAction(() => CreateFolder(n.Path)));
             if (n.IsFolder && !string.IsNullOrEmpty(n.Path) && _app.Vault != null)
                 Item("trash-2", "Delete folder", true, () => _ = RunPaneAction(() => DeleteFolder(n)));
             if (!n.IsFolder && _app.Vault != null && PortalId(n) is long id && id > 0)
@@ -670,7 +708,11 @@ namespace Frc6147.Pdm.AddIn.Ui
                 Item("clock", "History", true, () => _ = RunPaneAction(() => History(n)));
                 Item("pencil", "Rename or move", s.Tracked && s.PortalState != "Released", () => _ = RunPaneAction(() => MoveDesign(n, id)));
                 if (VaultPaths.Kind(n.Path) == "assembly") Item("file-plus", "Copy design", true, () => _ = RunPaneAction(() => CopyDesign(n)));
-                Item("badge-check", "Release", true, () => _ = RunPaneAction(() => Release(n, id)));
+                var pending = System.IO.File.Exists(JobFile(_app.Vault, id));
+                if (pending || s.PortalState != "Released")
+                    Item("badge-check", pending ? "Resume release" : "Release", true, () => _ = RunPaneAction(() => Release(n, id)));
+                if (PendingPackage(_app.Vault, id) != null)
+                    Item("upload", "Retry manufacturing exports", true, () => RetryPackage(id));
                 Item("rotate-ccw", "Revise", s.PortalState == "Released", () => _ = RunPaneAction(() => Revise(n, id)));
                 Item("trash-2", "Delete file", s.Tracked && !s.Modified && s.PortalState != "Released", () => _ = RunPaneAction(() => Delete(n, id)));
                 Item("file", "Where used", true, () => _ = ShowReferences(n, id, false));
@@ -993,8 +1035,13 @@ namespace Frc6147.Pdm.AddIn.Ui
             var notices = Find<TextBlock>("Notices");
             notices.Text = string.Join("\n", _app.Notices);
             notices.Visibility = _app.Notices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            _progressPanel.Visibility = _app.Busy ? Visibility.Visible : Visibility.Collapsed;
-            RenderProgress(_progressText, _progressBar);
+            _progressPanel.Visibility = _app.Busy || _releaseProgress != null ? Visibility.Visible : Visibility.Collapsed;
+            if (_app.Busy || _releaseProgress == null) RenderProgress(_progressText, _progressBar);
+            else
+            {
+                _progressText.Text = _releaseProgress.Text;
+                _progressBar.IsIndeterminate = true;
+            }
             RenderMessage();
             if (!ReferenceEquals(_shownStatus, _app.Status) || !ReferenceEquals(_shownRules, _app.Rules)) RenderTree();
             RenderToolbar();
@@ -1050,7 +1097,12 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var sel = _nodes.SelectMany(x => x.All()).FirstOrDefault(x => x.Path.Equals(_selected, StringComparison.OrdinalIgnoreCase));
                 if (sel != null) sel.IsSelected = true;
             }
+            var scroll = _tree.Template?.FindName("VaultScroll", _tree) as ScrollViewer;
+            var offset = scroll?.VerticalOffset ?? 0;
             _tree.ItemsSource = _nodes;
+            if (scroll != null && offset > 0)
+                _tree.Dispatcher.BeginInvoke(new Action(() => scroll.ScrollToVerticalOffset(offset)),
+                    System.Windows.Threading.DispatcherPriority.Loaded);
             var empty = _nodes.Count == 0;
             _treeEmptyTitle.Text = "The vault is empty";
             _treeEmptyText.Text = "Save a part into a folder under " + _app.Vault?.Root + ", then check it in.";
@@ -1062,7 +1114,7 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private void RenderToolbar()
         {
-            var ready = !_app.Busy && !ShowingPaneDialog;
+            var ready = !_app.Busy && !_paneAction && !ShowingPaneDialog;
             _navigation.IsEnabled = ready;
             _fileHeader.Visibility = ViewingFiles && Find<DockPanel>("ReferencesPanel").Visibility != Visibility.Visible
                 ? Visibility.Visible : Visibility.Collapsed;

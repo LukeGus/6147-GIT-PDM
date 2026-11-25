@@ -13,12 +13,15 @@ function ext(name: string) {
 }
 
 function Files({ item }: { item: ShopItem }) {
-  if (item.files.length === 0) return <span className="muted small">No shop files yet</span>;
+  if (item.packageStatus === "Pending") return <span className="muted small">Exports pending</span>;
+  if (item.packageStatus === "NeedsAttention") return <span className="muted small">Exports need attention</span>;
+  if (item.files.length === 0) return <span className="muted small">No manufacturing files</span>;
   const files = [...item.files].sort((a, b) => ORDER.indexOf(ext(a.name)) - ORDER.indexOf(ext(b.name)));
   return (
     <span className="shop-files">
+      {item.packageStatus === "Ready" && <span className="muted small">Ready</span>}
       {files.map((f) => (
-        <a key={f.name} href={`/api/releases/${item.releaseId}/shop/${encodeURIComponent(f.name)}`} download title={f.name}>
+        <a key={f.name} href={`/api/releases/${item.releaseId}/done/${encodeURIComponent(f.name)}`} download title={f.name}>
           <span className="inline-row">
             <Icon icon={Download} />
             {ext(f.name).toUpperCase()}
@@ -40,6 +43,7 @@ function MadeBox({ item }: { item: ShopItem }) {
       <input
         type="checkbox"
         checked={checked}
+        disabled={item.packageStatus === "Pending" || item.packageStatus === "NeedsAttention"}
         onChange={(e) => {
           const made = e.target.checked;
           setChecked(made);
@@ -78,7 +82,7 @@ export function ShopPage() {
     <>
       <PageHead
         title={archived ? "Done history" : "Done"}
-        sub={q.data && total > 0 ? `${made} of ${total} released parts made.` : "Released parts, ready to make, with their files."}
+        sub={q.data && total > 0 ? `${made} of ${total} released parts made.` : "Released parts and their manufacturing files."}
         actions={
           <>
             <Button onClick={() => setArchived(!archived)}>{archived ? "Released parts" : "Done history"}</Button>

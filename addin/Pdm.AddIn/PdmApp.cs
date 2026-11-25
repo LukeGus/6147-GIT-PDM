@@ -55,6 +55,9 @@ namespace Frc6147.Pdm.AddIn
         public bool ChangingFolders { get; private set; }
 
         public event Action Changed;
+        internal Func<Task> BackgroundCadWork { get; set; }
+        internal Func<Task> ResumeCadRelease { get; set; }
+        internal Func<bool> PaneActionInProgress { get; set; }
 
         private readonly SldWorks _sw;
         private readonly Dictionary<object, DocWatch> _docs = new Dictionary<object, DocWatch>();
@@ -192,6 +195,7 @@ namespace Frc6147.Pdm.AddIn
             ChangingFolders = false;
             FolderChoices = new List<string>();
             Vault = Session.OpenVault(Host, path);
+            Vault.DeferPreviews = true;
             Host.VaultRoot = Vault.Root;
             Host.TeamMaterialDatabase = string.IsNullOrEmpty(Settings.TemplatesRelease) ? null :
                 Vault.Full(Settings.TemplatesDir + "/" + Frc6147.Pdm.Core.Vault.Vault.TeamMaterials);
@@ -309,10 +313,10 @@ namespace Frc6147.Pdm.AddIn
         private async Task RefreshIncomingAsync()
         {
             var vault = Vault;
-            if (vault == null || Busy || Screen != Screen.Main) return;
+            if (vault == null || Busy || PaneActionInProgress?.Invoke() == true || Screen != Screen.Main) return;
             try { await RefreshAsync(true); }
             catch (Exception ex) { Log.Error("Refresh team changes", ex); return; }
-            if (Vault != vault || Busy || Status?.Online != true ||
+            if (Vault != vault || Busy || PaneActionInProgress?.Invoke() == true || Status?.Online != true ||
                 !await vault.HasIncomingAsync(CancellationToken.None))
                 return;
             await GetLatestAndLoadRules(vault, automatic: true);
@@ -368,9 +372,18 @@ namespace Frc6147.Pdm.AddIn
 
         private async Task FlushPreviewsAsync()
         {
-            if (Vault == null || !Vault.Online || _flushingPreviews) return;
+            var vault = Vault;
+            if (vault == null || !vault.Online || Busy) return;
+            try { if (ResumeCadRelease != null) await ResumeCadRelease(); }
+            catch (Exception ex) { Log.Error("Resume CAD release", ex); }
+            if (Vault != vault || Busy || _flushingPreviews) return;
             _flushingPreviews = true;
-            try { await new PreviewQueue(Vault.DataDir).FlushAsync(Session.Portal, CancellationToken.None); }
+            try
+            {
+                if (BackgroundCadWork != null) await BackgroundCadWork();
+                if (Vault == vault && !Busy)
+                    await vault.BackgroundTransferAsync(ct => new PreviewQueue(vault.DataDir).FlushAsync(Session.Portal, ct), CancellationToken.None);
+            }
             catch (Exception ex) { Log.Info("Previews later: " + ex.Message); }
             finally { _flushingPreviews = false; }
         }
@@ -468,7 +481,12 @@ namespace Frc6147.Pdm.AddIn
 
         public Task DownloadAsync(IList<string> paths) => Run("Downloading", (p, ct) => Vault.DownloadAsync(paths, p, ct));
 
-        public Task SendQueuedAsync() => Run("Sending your saved check ins", (p, ct) => Vault.SendQueuedAsync(p, ct));
+        public async Task SendQueuedAsync()
+        {
+            if (Busy || PaneActionInProgress?.Invoke() == true) return;
+            var error = await Run("Sending your saved check ins", (p, ct) => Vault.SendQueuedAsync(p, ct));
+            if (error == null && Online && !_previewRetryScheduled) _ = FlushPreviewsSoon();
+        }
 
         public async Task<string> CheckInAsync(CheckInRequest req)
         {

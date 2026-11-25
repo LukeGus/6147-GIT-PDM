@@ -47,7 +47,7 @@ function useTheme(): [Theme, () => void] {
 const NAV: { to: string; label: string; icon: LucideIcon; admin?: boolean }[] = [
   { to: "/", label: "Home", icon: House },
   { to: "/browse", label: "Browse", icon: FolderTree },
-  { to: "/shop", label: "Done", icon: Factory },
+  { to: "/done", label: "Done", icon: Factory },
   { to: "/checkouts", label: "Who has what", icon: Lock },
   { to: "/materials", label: "Materials", icon: Layers },
   { to: "/downloads", label: "Downloads", icon: Download },

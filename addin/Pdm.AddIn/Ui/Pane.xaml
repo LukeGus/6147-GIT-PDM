@@ -66,14 +66,14 @@
             <RadioButton x:Name="LibraryTab" GroupName="VaultViews" Content="Library" Style="{DynamicResource PaneTab}" />
             <RadioButton x:Name="ShopTab" GroupName="VaultViews" Content="Done" Style="{DynamicResource PaneTab}" />
           </UniformGrid>
-          <StackPanel x:Name="FilesHeader" Margin="0,8,0,4">
-            <WrapPanel x:Name="FileCommands" Margin="0,0,0,8">
+          <StackPanel x:Name="FilesHeader" Margin="0,6,0,3">
+            <WrapPanel x:Name="FileCommands" Margin="0,0,0,4">
               <Button x:Name="NewFileButton" Content="New file" Style="{DynamicResource BtnPrimary}" Margin="0,0,8,0"
                       ToolTip="Make a part, assembly, or drawing" />
               <Button x:Name="CheckInButton" Content="Check in" Style="{DynamicResource BtnSecondary}"
                       ToolTip="Review the files ready to share" />
             </WrapPanel>
-            <Label x:Name="FileSearchLabel" Padding="0" Margin="0,0,0,4" Content="Search files"
+            <Label x:Name="FileSearchLabel" Padding="0" Margin="0,0,0,2" Content="Search files"
                    Target="{Binding ElementName=FileSearch}" Foreground="{DynamicResource Muted}" />
             <TextBox x:Name="FileSearch" AutomationProperties.Name="Search files" />
           </StackPanel>

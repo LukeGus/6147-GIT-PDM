@@ -61,6 +61,9 @@ namespace Frc6147.Pdm.Core.Portal
 
     public sealed class ShopJob
     {
+        public long? FileId { get; set; }
+        public long ReleaseId { get; set; }
+        public string PackageStatus { get; set; }
         public string Name { get; set; }
         public string Description { get; set; }
         public string Revision { get; set; }
@@ -93,6 +96,7 @@ namespace Frc6147.Pdm.Core.Portal
 
     public sealed class ReleaseInfo
     {
+        public string PackageStatus { get; set; }
         public long Id { get; set; }
         public string Revision { get; set; }
         public string Commit { get; set; }
@@ -149,13 +153,15 @@ namespace Frc6147.Pdm.Core.Portal
         private readonly PdmSettings _s;
         private readonly AuthService _auth;
         private readonly HttpClient _http;
+        private readonly HttpClient _uploads;
         private readonly string _client;
 
-        public PortalClient(PdmSettings s, AuthService auth, HttpClient http, string client)
+        public PortalClient(PdmSettings s, AuthService auth, HttpClient http, string client, HttpClient uploads = null)
         {
             _s = s;
             _auth = auth;
             _http = http;
+            _uploads = uploads ?? http;
             _client = client;
         }
 
@@ -226,11 +232,11 @@ namespace Frc6147.Pdm.Core.Portal
 
         public async Task UploadShopAsync(long release, string file, CancellationToken ct)
         {
-            using (var req = await Request(HttpMethod.Put, "/releases/" + release + "/shop/" + Uri.EscapeDataString(Path.GetFileName(file)), ct).ConfigureAwait(false))
+            using (var req = await Request(HttpMethod.Put, "/releases/" + release + "/done/" + Uri.EscapeDataString(Path.GetFileName(file)), ct).ConfigureAwait(false))
             using (var stream = File.OpenRead(file))
             {
                 req.Content = new StreamContent(stream);
-                using (var response = await Send(req, ct).ConfigureAwait(false)) await Ensure(response).ConfigureAwait(false);
+                using (var response = await SendUpload(req, ct).ConfigureAwait(false)) await Ensure(response).ConfigureAwait(false);
             }
         }
 
@@ -258,11 +264,27 @@ namespace Frc6147.Pdm.Core.Portal
         public Task<List<SearchHit>> SearchAsync(string query, CancellationToken ct) =>
             GetAsync<List<SearchHit>>("/search?q=" + Uri.EscapeDataString(query) + "&limit=50" + RepoArg("&"), ct);
 
+        public async Task PackageStatusAsync(long releaseId, Dictionary<string, string> files, CancellationToken ct)
+        {
+            var suffix = files == null ? "failed" : "complete";
+            using (var req = await Request(HttpMethod.Post, "/releases/" + releaseId + "/done/" + suffix, ct).ConfigureAwait(false))
+            {
+                if (files != null)
+                    req.Content = new StringContent(JsonSerializer.Serialize(new { files }, PdmSettings.Json),
+                        System.Text.Encoding.UTF8, "application/json");
+                using (var res = await Send(req, ct).ConfigureAwait(false))
+                    await Ensure(res).ConfigureAwait(false);
+            }
+        }
+
         public Task<List<ShopGroup>> ShopAsync(CancellationToken ct) =>
-            GetAsync<List<ShopGroup>>("/shop" + RepoArg("?"), ct);
+            GetAsync<List<ShopGroup>>("/done" + RepoArg("?"), ct);
 
         public Task BreakCheckoutAsync(string id, string reason, CancellationToken ct) =>
             PostAsync<JsonElement>("/locks/" + Uri.EscapeDataString(id) + "/break" + RepoArg("?"), new { reason }, ct);
+
+        public Task<JsonElement> CreateFolderAsync(string parent, string name, CancellationToken ct) =>
+            PostAsync<JsonElement>("/folders", new { repo = _s.Repo, parent, name }, ct);
 
         public Task<TreeDto> TreeAsync(string folder, CancellationToken ct) =>
             GetAsync<TreeDto>("/tree?path=" + Uri.EscapeDataString(folder ?? "") + RepoArg("&"), ct);
@@ -270,11 +292,14 @@ namespace Frc6147.Pdm.Core.Portal
         public Task<FileDetail> FileByPathAsync(string vaultPath, CancellationToken ct) =>
             GetAsync<FileDetail>("/files/by-path?path=" + Uri.EscapeDataString(vaultPath) + RepoArg("&"), ct);
 
+        public async Task<int> ActiveSeasonAsync(CancellationToken ct) =>
+            (await GetAsync<JsonElement>("/season", ct).ConfigureAwait(false)).GetProperty("season").GetInt32();
+
         // Next free part number for a subsystem (kind is part or assembly). The portal keeps it for this person for a few days.
-        public async Task<string> ReserveNumberAsync(string subsystem, string kind, string description, CancellationToken ct)
+        public async Task<string> ReserveNumberAsync(string subsystem, string kind, string description, CancellationToken ct, int? season = null)
         {
             var req = await Request(HttpMethod.Post, "/numbers", ct).ConfigureAwait(false);
-            req.Content = new StringContent(JsonSerializer.Serialize(new { subsystem, kind, description }, PdmSettings.Json),
+            req.Content = new StringContent(JsonSerializer.Serialize(new { subsystem, kind, description, season }, PdmSettings.Json),
                 System.Text.Encoding.UTF8, "application/json");
             using (var r = await Send(req, ct).ConfigureAwait(false))
             {
@@ -293,12 +318,12 @@ namespace Frc6147.Pdm.Core.Portal
         // Returns false when the portal has not indexed that version yet (404), so the caller can try later.
         public async Task<bool> UploadPreviewAsync(string oid, string name, string file, CancellationToken ct)
         {
-            var req = await Request(HttpMethod.Put, "/blobs/" + oid + "/" + name, ct).ConfigureAwait(false);
+            using (var req = await Request(HttpMethod.Put, "/blobs/" + oid + "/" + name, ct).ConfigureAwait(false))
             using (var fs = File.OpenRead(file))
             {
                 req.Content = new StreamContent(fs);
                 req.Content.Headers.ContentType = new MediaTypeHeaderValue(name.EndsWith(".png") ? "image/png" : "model/gltf-binary");
-                using (var r = await Send(req, ct).ConfigureAwait(false))
+                using (var r = await SendUpload(req, ct).ConfigureAwait(false))
                 {
                     if (r.StatusCode == HttpStatusCode.NotFound) return false;
                     await Ensure(r).ConfigureAwait(false);
@@ -336,9 +361,19 @@ namespace Frc6147.Pdm.Core.Portal
 
         private string RepoArg(string sep) => sep + "repo=" + Uri.EscapeDataString(_s.Repo);
 
-        private async Task<HttpResponseMessage> Send(HttpRequestMessage req, CancellationToken ct)
+        private async Task<HttpResponseMessage> SendUpload(HttpRequestMessage req, CancellationToken ct)
         {
-            try { return await _http.SendAsync(req, ct).ConfigureAwait(false); }
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                timeout.CancelAfter(TimeSpan.FromMinutes(10));
+                try { return await Send(req, timeout.Token, _uploads).ConfigureAwait(false); }
+                catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) { throw new OfflineException(ex); }
+            }
+        }
+
+        private async Task<HttpResponseMessage> Send(HttpRequestMessage req, CancellationToken ct, HttpClient client = null)
+        {
+            try { return await (client ?? _http).SendAsync(req, ct).ConfigureAwait(false); }
             catch (HttpRequestException ex) { throw new OfflineException(ex); }
             catch (TaskCanceledException ex) when (!ct.IsCancellationRequested) { throw new OfflineException(ex); }
         }

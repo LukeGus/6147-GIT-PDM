@@ -59,7 +59,7 @@ public sealed class NumberService(PortalDb db, IOptions<PortalOptions> options, 
         throw new PortalProblem(409, "There are no part numbers left in this subsystem.");
     }
 
-    public async Task<NumberReservation> Reserve(string user, string subsystem, string kind, string? description, CancellationToken ct)
+    public async Task<NumberReservation> Reserve(string user, string subsystem, string kind, string? description, CancellationToken ct, int? expectedSeason = null)
     {
         var repo = options.Value.VaultRepo;
         kind = (kind ?? "").Trim().ToLowerInvariant();
@@ -70,6 +70,8 @@ public sealed class NumberService(PortalDb db, IOptions<PortalOptions> options, 
         var sub = settings.Subsystems.FirstOrDefault(x => x.Code.Equals(subsystem?.Trim(), StringComparison.OrdinalIgnoreCase))
             ?? throw new PortalProblem(400, $"There is no subsystem called {subsystem}. Pick one from the list.");
         var season = settings.Season;
+        if (expectedSeason is int expected && expected != season)
+            throw new PortalProblem(409, $"The active season is now {season}. Get latest and create the file again.");
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // One statement makes the row if needed and locks it until the transaction ends.

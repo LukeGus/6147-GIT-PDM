@@ -169,7 +169,14 @@ namespace Frc6147.Pdm.AddIn
             }
         }
 
-        public void ExportShop(string fullPath, string directory, string prefix, CadInfo info) => On(() =>
+        internal string Executable => On(() =>
+        {
+            using (var process = System.Diagnostics.Process.GetProcessById(_app.GetProcessID()))
+                return process.MainModule.FileName;
+        });
+
+        public void ExportShop(string fullPath, string directory, string prefix, CadInfo info,
+            Func<string, Func<bool>, bool> selectFace = null) => On(() =>
         {
             var doc = Get(fullPath, true) ?? throw new PdmException("Could not open the file for export.");
             var active = _app.ActiveDoc as ModelDoc2;
@@ -213,7 +220,7 @@ namespace Frc6147.Pdm.AddIn
                         bool HasFace() => (_app.ActiveDoc as ModelDoc2)?.GetPathName() == fullPath &&
                             selection.GetSelectedObjectCount2(-1) == 1 && selection.GetSelectedObject6(1, -1) is Face2 face &&
                             ((Surface)face.GetSurface()).IsPlane();
-                        if (!sheetMetal && !HasFace() && !Ui.Ask.SelectFace(config.Name, HasFace))
+                        if (!sheetMetal && !HasFace() && !(selectFace ?? Ui.Ask.SelectFace)(config.Name, HasFace))
                             throw new PdmException("Release canceled at the DXF face selection.");
                         var mode = sheetMetal ? swExportToDWG_e.swExportToDWG_ExportSheetMetal : swExportToDWG_e.swExportToDWG_ExportSelectedFacesOrLoops;
                         if (!part.ExportToDWG2(file, fullPath, (int)mode, true, null, false, false, sheetMetal ? 1 : 0, null) ||
@@ -232,65 +239,77 @@ namespace Frc6147.Pdm.AddIn
             }
         });
 
-        public void ExportSavedDrawing(string snapshot, string drawingPath, string vaultRoot, string modelPath, string output, string name)
-        {
-            var root = snapshot.Substring(0, snapshot.Length - drawingPath.Length).TrimEnd('\\');
-            var model = VaultPaths.ToFull(root, modelPath);
-            if (!File.Exists(model)) throw new PdmException("The saved drawing does not reference the model being released.");
-            new FileInfo(model).IsReadOnly = false;
-            File.Copy(VaultPaths.ToFull(vaultRoot, modelPath), model, true);
-            new FileInfo(model).IsReadOnly = true;
-            var viewer = OpenHistorical(snapshot, drawingPath, vaultRoot);
-            try
-            {
-                ((ModelDoc2)viewer.ActiveDoc).ForceRebuild3(false);
-                new SwHost(viewer, _ui).ExportShop(snapshot, output, name, null);
-            }
-            finally { viewer.ExitApp(); }
-        }
-
         public SldWorks OpenHistorical(string snapshot, string vaultPath, string vaultRoot)
         {
-            var root = snapshot.Substring(0, snapshot.Length - vaultPath.Length).TrimEnd('\\');
-            var viewer = SwSession.Start(System.Diagnostics.Process.GetProcessById(_app.GetProcessID()).MainModule.FileName);
+            var viewer = SwSession.Start(Executable);
             try
             {
-                var copies = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(VaultPaths.IsCad).ToList();
-                var paths = copies.Select(f => VaultPaths.ToVault(root, f)).ToList();
-                foreach (var file in copies)
-                {
-                    if (!(viewer.GetDocumentDependencies2(file, false, false, false) is object[] deps)) continue;
-                    for (var i = 1; i < deps.Length; i += 2)
-                    {
-                        var oldPath = (string)deps[i];
-                        if (!VaultPaths.IsCad(oldPath)) continue;
-                        if (VaultPaths.IsInside(root, oldPath)) continue;
-                        var relative = Vault.HistoricalReference(oldPath, vaultRoot, paths);
-                        if (relative == null || !File.Exists(VaultPaths.ToFull(root, relative)))
-                            throw new PdmException("History could not find the saved reference for " + Path.GetFileName(oldPath) + ".");
-                        var copy = new FileInfo(file);
-                        copy.IsReadOnly = false;
-                        try
-                        {
-                            if (!viewer.ReplaceReferencedDocument(file, oldPath, VaultPaths.ToFull(root, relative)))
-                                throw new PdmException("Could not open the historical reference for " + Path.GetFileName(oldPath) + ".");
-                        }
-                        finally { copy.IsReadOnly = true; }
-                    }
-                }
-                int errors = 0, warnings = 0;
-                var doc = viewer.OpenDoc6(snapshot, (int)TypeOf(snapshot), (int)(swOpenDocOptions_e.swOpenDocOptions_ReadOnly |
-                    swOpenDocOptions_e.swOpenDocOptions_Silent), "", ref errors, ref warnings);
-                if (doc == null || errors != 0) throw new PdmException("The historical file could not be opened.");
-                if (viewer.GetDocumentDependencies2(snapshot, true, true, false) is object[] resolved)
-                    for (int i = 1; i < resolved.Length; i += 2)
-                        if (!(resolved[i] is string p) || !File.Exists(p) || !VaultPaths.IsInside(root, p))
-                            throw new PdmException("The historical file could not resolve all references inside its temporary folder.");
+                OpenSnapshot(viewer, snapshot, vaultPath, vaultRoot);
                 viewer.Visible = true;
                 viewer.UserControl = true;
                 return viewer;
             }
             catch { viewer.ExitApp(); throw; }
+        }
+
+        internal static void OpenSnapshot(SldWorks viewer, string snapshot, string vaultPath, string vaultRoot)
+        {
+            var root = snapshot.Substring(0, snapshot.Length - vaultPath.Length).TrimEnd('\\');
+            var copies = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(VaultPaths.IsCad).ToList();
+            var paths = copies.Select(f => VaultPaths.ToVault(root, f)).ToList();
+            foreach (var file in copies)
+            {
+                if (!(viewer.GetDocumentDependencies2(file, false, false, false) is object[] deps)) continue;
+                for (var i = 1; i < deps.Length; i += 2)
+                {
+                    var oldPath = (string)deps[i];
+                    if (!VaultPaths.IsCad(oldPath)) continue;
+                    if (VaultPaths.IsInside(root, oldPath)) continue;
+                    var relative = Vault.HistoricalReference(oldPath, vaultRoot, paths);
+                    if (relative == null || !File.Exists(VaultPaths.ToFull(root, relative)))
+                        throw new PdmException("History could not find the saved reference for " + Path.GetFileName(oldPath) + ".");
+                    var copy = new FileInfo(file);
+                    copy.IsReadOnly = false;
+                    try
+                    {
+                        if (!viewer.ReplaceReferencedDocument(file, oldPath, VaultPaths.ToFull(root, relative)))
+                            throw new PdmException("Could not open the historical reference for " + Path.GetFileName(oldPath) + ".");
+                    }
+                    finally { copy.IsReadOnly = true; }
+                }
+            }
+            var folderType = (int)swSearchFolderTypes_e.swDocumentType;
+            var toggle = (int)swUserPreferenceToggle_e.swUseFolderSearchRules;
+            var previous = viewer.GetSearchFolders(folderType);
+            var search = viewer.GetUserPreferenceToggle(toggle);
+            try
+            {
+                viewer.SetSearchFolders(folderType, string.Join(";", copies.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase)));
+                viewer.SetUserPreferenceToggle(toggle, true);
+                int errors = 0, warnings = 0;
+                var doc = viewer.OpenDoc6(snapshot, (int)TypeOf(snapshot), (int)(swOpenDocOptions_e.swOpenDocOptions_ReadOnly |
+                    swOpenDocOptions_e.swOpenDocOptions_Silent), "", ref errors, ref warnings);
+                if (doc == null || errors != 0) throw new PdmException("The historical file could not be opened.");
+                var embedded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var assembly in (viewer.GetDocuments() as object[] ?? Array.Empty<object>()).OfType<AssemblyDoc>())
+                    foreach (var component in (assembly.GetComponents(false) as object[] ?? Array.Empty<object>()).OfType<Component2>())
+                        if (component.IsVirtual && !string.IsNullOrWhiteSpace(component.GetPathName()))
+                            embedded.Add(Norm(component.GetPathName()));
+                if (viewer.GetDocumentDependencies2(snapshot, true, true, false) is object[] resolved)
+                    for (int i = 1; i < resolved.Length; i += 2)
+                    {
+                        var path = resolved[i] as string;
+                        if (!string.IsNullOrWhiteSpace(path) && (embedded.Contains(Norm(path)) ||
+                            File.Exists(path) && VaultPaths.IsInside(root, path))) continue;
+                        throw new PdmException("The historical file could not resolve " + (path ?? "a reference") +
+                            " inside its temporary folder.");
+                    }
+            }
+            finally
+            {
+                viewer.SetSearchFolders(folderType, previous);
+                viewer.SetUserPreferenceToggle(toggle, search);
+            }
         }
 
         public List<string> OpenParents(string child) => OpenDocs().Where(p =>
@@ -422,7 +441,11 @@ namespace Frc6147.Pdm.AddIn
             doc.ViewZoomtofit2();
         }
 
-        public CadInfo Describe(string fullPath) => On(() =>
+        public CadInfo Describe(string fullPath) => Describe(fullPath, true);
+
+        internal CadInfo ReadCardProperties(string fullPath) => Describe(fullPath, false);
+
+        private CadInfo Describe(string fullPath, bool inspectGeometry) => On(() =>
         {
             var doc = Get(fullPath, true);
             if (doc == null) return null;
@@ -437,28 +460,32 @@ namespace Frc6147.Pdm.AddIn
                     foreach (var name in (doc.GetConfigurationNames() as object[] ?? new object[0]).Cast<string>())
                     {
                         var c = new CadConfiguration { Name = name, Properties = Props(doc.Extension.CustomPropertyManager[name]) };
+                        info.Configurations.Add(c);
                         if (doc is PartDoc part)
                         {
                             var m = part.GetMaterialPropertyName2(doc.GetConfigurationCount() == 1 ? "" : name, out _);
-                            if (!string.IsNullOrWhiteSpace(m)) c.Material = m;
+                            if (!string.IsNullOrWhiteSpace(m))
+                            {
+                                c.Material = m;
+                                if (!c.Properties.ContainsKey("Material")) c.Properties["Material"] = m;
+                            }
                         }
+                        if (!inspectGeometry) continue;
                         if (name == active || doc.ShowConfiguration2(name)) ReadMass(doc, c);
                         if (c.Mass.HasValue) c.Properties["Mass source"] = c.MeasuredMass ? "Measured" : "SOLIDWORKS";
                         if (c.VolumeCm3.HasValue) c.Properties["Model volume (cm3)"] = c.VolumeCm3.Value.ToString("G10", CultureInfo.InvariantCulture);
-                        if (!string.IsNullOrWhiteSpace(c.Material) && !c.Properties.ContainsKey("Material"))
-                            c.Properties["Material"] = c.Material;
-                        info.Configurations.Add(c);
                     }
                 }
                 finally
                 {
-                    if (active != null && (doc.GetActiveConfiguration() as Configuration)?.Name != active)
+                    if (inspectGeometry && active != null && (doc.GetActiveConfiguration() as Configuration)?.Name != active)
                         doc.ShowConfiguration2(active);
                 }
                 var act = info.Configurations.FirstOrDefault(c => c.Name == active);
                 info.Mass = act?.Mass;
                 info.Material = act?.Material;
             }
+            if (!inspectGeometry) return info;
             var embedded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (doc is AssemblyDoc asm)
             {
