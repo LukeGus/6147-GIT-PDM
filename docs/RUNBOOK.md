@@ -21,7 +21,7 @@ Both print OK or FAIL for each check and end with "All checks passed".
 3. Run `powershell -STA -File scripts/Update-Library.ps1`. It opens a separate SOLIDWORKS session, checks in and releases the parts. The log is under `%LOCALAPPDATA%\6147 PDM\library-work`. One part can be retried by passing `-PartNumber` and its catalog number.
 4. After kickoff, open the official field page and SOLIDWORKS Kit of Parts page. Add the season under `seasons` in the catalog with separate `Field` and `KoP` arrays. Use the same fields as a vendor item. For a ZIP, add `zipEntry` with the exact path to the STEP file inside it, and hash the ZIP. Use small models for items the team needs. Run the update once with `-Content Field` and once with `-Content KoP`.
 
-Imported parts are fixed models for fit checks. The release gives the model a revision and locks it. Students pick `01 Library` in the vault folder list and use **Get latest** before inserting.
+Imported parts are fixed models for fit checks. The release gives the model a revision and locks it. Students pick `Library` in the vault folder list and use **Get latest** before inserting.
 
 Run `scripts/Test-Library.ps1 -PartNumber @('REV-21-1650', 'REV-21-3005', 'REV-21-2102')` from Windows PowerShell to check a real assembly. It checks the live library with a second account and puts the assembly in the portal test repo.
 
@@ -183,7 +183,7 @@ The vault starts with `.gitattributes`, `.gitignore`, `.pdm/` and the folder lay
    bash vault-seed/test-vault.sh
    ```
 
-To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace "README.txt"` (only the files you name). To remove an empty folder: delete it from `vault-seed/content`, then `bash vault-seed/remove-folders.sh "Library/COTS"` (stops if the folder holds anything but README.txt files).
+To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace "README.txt"` (only the files you name). To remove an empty folder: delete it from `vault-seed/content`, then `bash vault-seed/remove-folders.sh "2027/Offseason"` (stops if the folder holds anything but README.txt files).
 
 To change settings or `.gitattributes` once the vault is in use, change the file in the vault with a normal check in, and change `vault-seed/content` the same way so a rebuild matches.
 
@@ -344,8 +344,8 @@ Same features from a terminal: `pdm help`. Commands: login, logout, whoami, setu
 Second test person (G12): `bash addin/login-second-user.sh` signs pdm.exe in as `ADDIN_SECOND_USER` (password secret `PORTAL_E2E_PASSWORD`, token never shown), then:
 ```
 addin\out\pdm.exe --profile second --vault "%USERPROFILE%\6147 Vault Second" setup
-addin\out\pdm.exe --profile second checkout "2027/Robot/DT Drivetrain/<file>"
-addin\out\pdm.exe --profile second checkin -m "comment" "2027/Robot/DT Drivetrain/<file>"
+addin\out\pdm.exe --profile second checkout "2027/Robot/Drivetrain/<file>"
+addin\out\pdm.exe --profile second checkin -m "comment" "2027/Robot/Drivetrain/<file>"
 ```
 The second clone's credential helper points at the pdm.exe that set it up. Don't rebuild `addin\out` while it is pushing.
 

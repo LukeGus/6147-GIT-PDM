@@ -2,7 +2,7 @@
 # Removes empty vault folders (folders that only hold README.txt files) and pushes.
 # Stops without changing anything if a folder holds any other file.
 # Run from your PC:  bash vault-seed/remove-folders.sh [--repo NAME] FOLDER...
-# Example:           bash vault-seed/remove-folders.sh "2027/KoP" "Library/COTS"
+# Example:           bash vault-seed/remove-folders.sh "2027/KoP" "2027/Offseason"
 # Safe to run again: folders that are already gone are skipped.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

@@ -16,7 +16,7 @@ namespace Pdm.Portal.Tests.Integration;
 [Trait("Category", "Integration")]
 public class PortalTests(PortalFixture f)
 {
-    private const string Folder = "2027/Robot/IN Intake";
+    private const string Folder = "2027/Robot/Intake";
     private static string PassA => TestEnv.Need("PASS_A");
     private static string PassB => TestEnv.Need("PASS_B");
     private static void Need() => Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);

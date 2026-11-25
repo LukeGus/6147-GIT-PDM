@@ -48,7 +48,7 @@ bad_settings() {
 bad_settings "list property without a list" '(.properties[] | select(.type == "list")) |= del(.list)'
 bad_settings "text property with a list" '(.properties[] | select(.name == "Notes")) += {list: "Vendor"}'
 bad_settings "three letter subsystem code" '.subsystems[0].code = "DTX"'
-bad_settings "folder with a backslash" '.subsystems[0].folder = "2027\\Robot\\DT Drivetrain"'
+bad_settings "folder with a backslash" '.subsystems[0].folder = "2027\\Robot\\Drivetrain"'
 bad_settings "no Vendor list" 'del(.lists.Vendor)'
 bad_settings "duplicate list value" '.lists.Process += ["Lathe"]'
 bad_settings "unknown key" '.colour = "blue"'
@@ -78,7 +78,7 @@ while IFS= read -r -d '' d; do
     if [[ ! -f "$r" ]] || [[ "$(wc -l < "$r")" -ne 1 ]] || [[ -z "$(tr -d '[:space:]' < "$r")" ]]; then bad+=" '${rel:-.}'"; fi
 done < <(find "$seed" -type d -print0)
 if [[ -z "$bad" ]]; then ok "every folder has a one-line README.txt"; else fail "folders without a one-line README.txt:$bad"; fi
-for d in "$LIBRARY_FOLDER/Hardware" "$LIBRARY_FOLDER/Electronics" "$SEASON/Field" "$SEASON/Robot/000 Robot" "$SEASON/Offseason" .pdm/meta .pdm/schema; do
+for d in "$LIBRARY_FOLDER/Hardware" "$LIBRARY_FOLDER/Electronics" "$SEASON/Field" "$SEASON/Robot/Main Assembly" "$SEASON/Offseason" .pdm/meta .pdm/schema; do
     check "folder $d exists" test -d "$seed/$d"
 done
 if grep -rlF , --include=README.txt "$seed" >/dev/null; then fail "a README.txt has a comma"; else ok "no commas in README.txt files"; fi
@@ -100,7 +100,7 @@ done
 if [[ -z "$bad" ]]; then ok "all ${#EXTS[@]} CAD types are LFS, binary and lockable in lower, UPPER and Mixed case"; else fail "wrong attributes:$bad"; fi
 n="$(grep -c 'filter=lfs' "$r/.gitattributes")"
 check "exactly ${#EXTS[@]} LFS patterns ($n found)" test "$n" -eq "${#EXTS[@]}"
-for name in ".pdm/settings.json" ".pdm/meta/$SEASON/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json" "README.txt"; do
+for name in ".pdm/settings.json" ".pdm/meta/$SEASON/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json" "README.txt"; do
     got="$(attr filter lockable text -- "$name" | awk -F': ' '{printf "%s ", $3}')"
     if [[ "$got" == "unspecified unspecified "* && "$got" != *"unset "* ]]; then ok "$name is plain text, not LFS"; else fail "$name attributes: $got"; fi
 done

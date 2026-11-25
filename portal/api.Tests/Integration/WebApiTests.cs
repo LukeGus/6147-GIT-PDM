@@ -12,7 +12,7 @@ namespace Pdm.Portal.Tests.Integration;
 [Trait("Category", "Integration")]
 public class WebApiTests(PortalFixture f)
 {
-    private const string Folder = "2027/Robot/IN Intake";
+    private const string Folder = "2027/Robot/Intake";
     private static string PassA => TestEnv.Need("PASS_A");
     private static void Need() => Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);
 
@@ -56,14 +56,15 @@ public class WebApiTests(PortalFixture f)
         var root = await Json.Read(await f.A.GetAsync("/api/tree"));
         var names = root.GetProperty("folders").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToList();
         Assert.Contains("2027", names);
-        Assert.Contains("01 Library", names);
-        Assert.DoesNotContain("Library", names);
+        Assert.Contains("Library", names);
+        Assert.DoesNotContain("01 Library", names);
         Assert.DoesNotContain(".pdm", names);
 
         var robot = await Json.Read(await f.A.GetAsync("/api/tree?path=2027/Robot"));
-        var intake = robot.GetProperty("folders").EnumerateArray().First(x => x.GetProperty("name").GetString() == "IN Intake");
+        Assert.Contains(robot.GetProperty("folders").EnumerateArray(), x => x.GetProperty("name").GetString() == "Main Assembly");
+        var intake = robot.GetProperty("folders").EnumerateArray().First(x => x.GetProperty("name").GetString() == "Intake");
         Assert.True(intake.GetProperty("files").GetInt32() >= 1);
-        Assert.Contains(robot.GetProperty("folders").EnumerateArray(), x => x.GetProperty("name").GetString() == "DT Drivetrain");
+        Assert.Contains(robot.GetProperty("folders").EnumerateArray(), x => x.GetProperty("name").GetString() == "Drivetrain");
 
         var here = await Json.Read(await f.A.GetAsync($"/api/tree?path={Uri.EscapeDataString(Folder + "/TreeTest")}"));
         var file = Assert.Single(here.GetProperty("files").EnumerateArray());

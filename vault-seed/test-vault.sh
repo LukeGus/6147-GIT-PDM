@@ -29,7 +29,7 @@ as_admin() { gitea_git "$ADMIN" "$ADMIN_TOKEN" -c core.safecrlf=false "$@"; }
 as_a() { gitea_git "$A" "$A_PASS" -c core.safecrlf=false "$@"; }
 LOWER="bracket copy.sldprt"
 UPPER="Bracket.SLDPRT"
-SUB="$SEASON/Robot/DT Drivetrain"
+SUB="$SEASON/Robot/Drivetrain"
 
 # Read-only as Windows sees it (the R attribute). Falls back to the write bit elsewhere.
 is_readonly() {

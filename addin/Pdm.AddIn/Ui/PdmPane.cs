@@ -182,7 +182,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         }
 
         private static string LibraryRoot(Vault vault) =>
-            System.IO.Directory.Exists(vault.Full(vault.Settings.LibraryDir)) ? vault.Settings.LibraryDir : "Library";
+            vault.Settings.LibraryDir;
 
         internal async System.Threading.Tasks.Task Library(string folder)
         {
@@ -193,7 +193,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             rows.Children.Clear();
             var panel = Find<DockPanel>("ReferencesPanel");
             panel.Visibility = Visibility.Visible;
-            Find<TextBlock>("ReferencesTitle").Text = TreeBuilder.FolderLabel(folder);
+            Find<TextBlock>("ReferencesTitle").Text = VaultPaths.FileName(folder);
             var loading = new TextBlock { Text = "Loading components..." };
             rows.Children.Add(loading);
             try
@@ -208,23 +208,8 @@ namespace Frc6147.Pdm.AddIn.Ui
                     button.Click += (s, e) => _ = Library(path);
                     rows.Children.Add(button);
                 }
-                if (folder != LibraryRoot(vault) && folder != "Library") FolderButton("Up one folder", VaultPaths.Folder(folder));
-                foreach (var child in tree.Folders)
-                {
-                    if (folder == LibraryRoot(vault) && child.Name == "COTS" &&
-                        tree.Folders.Any(f => f.Name == "Electronics")) continue;
-                    FolderButton(TreeBuilder.FolderLabel(child.Path), child.Path);
-                }
-                if (folder == LibraryRoot(vault) + "/Electronics")
-                {
-                    try
-                    {
-                        var previous = await vault.Portal.TreeAsync(LibraryRoot(vault) + "/COTS", default);
-                        if (request != _libraryRequest || vault != _app.Vault) return;
-                        if (previous != null) tree.Files.AddRange(previous.Files);
-                    }
-                    catch (PdmException ex) { Log.Info("Legacy electronics: " + ex.Message); }
-                }
+                if (folder != LibraryRoot(vault)) FolderButton("Up one folder", VaultPaths.Folder(folder));
+                foreach (var child in tree.Folders) FolderButton(child.Name, child.Path);
                 if (folder == LibraryRoot(vault))
                 {
                     var materials = new Button { Content = "Materials" };
@@ -250,8 +235,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     {
                         var path = item.File.Path;
                         var full = vault.Full(path);
-                        if (vault.ToVault(full) != path || (VaultPaths.Folder(path) != folder &&
-                            !(folder == LibraryRoot(vault) + "/Electronics" && VaultPaths.Folder(path) == LibraryRoot(vault) + "/COTS")))
+                        if (vault.ToVault(full) != path || !string.Equals(VaultPaths.Folder(path), folder, StringComparison.OrdinalIgnoreCase))
                             throw new PdmException("Invalid library path.");
                         var content = new StackPanel { Orientation = Orientation.Horizontal };
                         var picture = new Image { Width = 48, Height = 40, Margin = new Thickness(0, 0, 8, 0) };
@@ -969,7 +953,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var depth = f.Count(c => c == '/');
                     var cb = new CheckBox
                     {
-                        Content = TreeBuilder.FolderLabel(f), Tag = f, IsChecked = _app.PickedFolders.Contains(f, StringComparer.OrdinalIgnoreCase),
+                        Content = VaultPaths.FileName(f), Tag = f, IsChecked = _app.PickedFolders.Contains(f, StringComparer.OrdinalIgnoreCase),
                         Margin = new Thickness(depth * 16, 0, 0, 2),
                     };
                     cb.Checked += (s, e) => FolderTicked(f, true);

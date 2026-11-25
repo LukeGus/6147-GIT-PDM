@@ -98,8 +98,7 @@ try {
                 "Source: $($entry.source). License: $($entry.license) ($($entry.licenseUrl)). Converted to a standalone SOLIDWORKS part. STEP SHA256: $($entry.sha256)."
             } else { 'Team 6147 fit model. Check sizes against the actual hardware.' }
             $known = @($existing | Where-Object {
-                ($_.path.StartsWith("$area/") -or ($Content -eq 'Library' -and $isVendor -and
-                    $_.path.StartsWith("$base/COTS/"))) -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
+                $_.path.StartsWith("$area/") -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
             })
             if ($known.Count -gt 1) { throw 'More than one saved part has this vendor number.' }
             if ($known.Count -eq 1) {

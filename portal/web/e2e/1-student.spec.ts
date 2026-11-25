@@ -116,11 +116,11 @@ test("browse walks the vault folders", async ({ page }) => {
   await page.goto("/browse");
   await page.getByRole("link", { name: env.season, exact: true }).click();
   await page.getByRole("link", { name: "Robot", exact: true }).click();
-  await expect(page.getByRole("row", { name: /IN Intake/ })).toContainText("6 files");
-  await page.getByRole("link", { name: "DT Drivetrain" }).click();
+  await expect(page.getByRole("row", { name: /Intake/ })).toContainText("6 files");
+  await page.getByRole("link", { name: "Drivetrain" }).click();
   await expect(page.getByText("This folder is empty")).toBeVisible();
   await page.getByRole("navigation", { name: "Folder" }).getByRole("link", { name: "Robot" }).click();
-  await page.getByRole("link", { name: "IN Intake" }).click();
+  await page.getByRole("link", { name: "Intake" }).click();
   await expect(page.getByRole("row", { name: /Hex Shaft/ })).toContainText("Checked out by pdm-test-a");
   await expect(page.getByRole("row", { name: /Motor Bracket/ })).toContainText("Released, rev A");
 });

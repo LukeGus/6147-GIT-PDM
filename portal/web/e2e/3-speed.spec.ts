@@ -14,7 +14,7 @@ test("every page is ready in under 1 second", async ({ page }) => {
 
   const pages: [string, () => Promise<void>][] = [
     ["/", () => page.getByText("Rev A", { exact: true }).first().waitFor()],
-    ["/browse", () => page.getByRole("link", { name: "01 Library", exact: true }).waitFor()],
+    ["/browse", () => page.getByRole("link", { name: "Library", exact: true }).waitFor()],
     ["/done", () => page.getByRole("heading", { name: "CNC router" }).waitFor()],
     ["/checkouts", () => page.locator("tbody tr").first().waitFor()],
     ["/downloads", () => page.getByRole("link", { name: "Get 6147 PDM for Windows" }).waitFor()],

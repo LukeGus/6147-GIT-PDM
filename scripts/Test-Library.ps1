@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][ValidateCount(3, 3)][string[]]$PartNumber, [string[
 . (Join-Path $PSScriptRoot 'Vault-Maintenance.ps1')
 . (Join-Path $PSScriptRoot 'Load-LibraryCad.ps1')
 Open-MaintenanceVault
-$folder = (Get-PdmConfig LIBRARY_FOLDER) + '/COTS'
+$folder = (Get-PdmConfig LIBRARY_FOLDER) + '/Electronics'
 $paths = @(Invoke-VaultGit ls-files '--' ".pdm/meta/$folder" | ForEach-Object {
     $meta = Get-Content -Raw -LiteralPath (Join-Path $vault $_) | ConvertFrom-Json
     if ($meta.properties.'Vendor PN' -in $PartNumber) { $meta.path }

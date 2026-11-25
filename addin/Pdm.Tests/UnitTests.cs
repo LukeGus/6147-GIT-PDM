@@ -36,7 +36,7 @@ namespace Frc6147.Pdm.Tests
             Directory.CreateDirectory(pdm);
             var seed = Path.Combine(Root, "vault-seed", "content", ".pdm");
             var settings = File.ReadAllText(Path.Combine(seed, "settings.json")).Replace("@SEASON@", "2027")
-                .Replace("@LIBRARY_SUBSYSTEM@", "LB").Replace("@LIBRARY_FOLDER@", "01 Library")
+                .Replace("@LIBRARY_SUBSYSTEM@", "LB").Replace("@LIBRARY_FOLDER@", "Library")
                 .Replace("@FIELD_KOP_SUBSYSTEM@", "FK").Replace("@FIELD_KOP_FOLDER@", "02 Field and KoP");
             File.WriteAllText(Path.Combine(dir, ".pdm", "settings.json"), settings);
             foreach (var f in Directory.GetFiles(Path.Combine(seed, "schema"))) File.Copy(f, Path.Combine(pdm, Path.GetFileName(f)));
@@ -172,7 +172,7 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void ReadsGitLfsLockRefusal()
         {
-            var err = "Unable to push locked files:\n* 2027/Robot/DT Drivetrain/Plate.SLDPRT - cayden\nERROR: Cannot update locked files.\nerror: failed to push some refs";
+            var err = "Unable to push locked files:\n* 2027/Robot/Drivetrain/Plate.SLDPRT - cayden\nERROR: Cannot update locked files.\nerror: failed to push some refs";
             var m = HookMessage.FromLfs(err);
             Assert.Contains("Plate.SLDPRT is checked out by cayden. Ask cayden to check it in first.", m);
         }
@@ -216,9 +216,9 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void FetchIncludeRoundTrip()
         {
-            var v = VaultPaths.FetchInclude(new[] { "Library", @"2027\Robot\DT Drivetrain\", "Library" });
-            Assert.Equal("Library,Library/**,2027/Robot/DT Drivetrain,2027/Robot/DT Drivetrain/**", v);
-            Assert.Equal(new[] { "Library", "2027/Robot/DT Drivetrain" }, VaultPaths.FoldersFromFetchInclude(v));
+            var v = VaultPaths.FetchInclude(new[] { "Library", @"2027\Robot\Drivetrain\", "Library" });
+            Assert.Equal("Library,Library/**,2027/Robot/Drivetrain,2027/Robot/Drivetrain/**", v);
+            Assert.Equal(new[] { "Library", "2027/Robot/Drivetrain" }, VaultPaths.FoldersFromFetchInclude(v));
             Assert.Equal("", VaultPaths.FetchInclude(new string[0]));
             Assert.Throws<PdmException>(() => VaultPaths.FetchInclude(new[] { "a,b" }));
         }
@@ -334,7 +334,7 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void FillsNumberDescriptionDesignerSubsystem()
         {
-            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+            var p = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
             var f = DataCard.Fill(_rules, p, new Dictionary<string, string>(), "Luke G");
             Assert.Equal("6147-27-DT-0104", f["Number"]);
             Assert.Equal("Bracket", f["Description"]);
@@ -347,7 +347,7 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void ChecksRequiredFieldsAndNumber()
         {
-            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+            var p = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
             var ok = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "L", ["Subsystem"] = "DT" };
             Assert.Empty(DataCard.Check(_rules, p, ok, null));
             var wrong = new Dictionary<string, string>(ok) { ["Number"] = "6147-27-DT-0105" };
@@ -367,7 +367,7 @@ namespace Frc6147.Pdm.Tests
         public void BuiltMetaMatchesTheSchemaAndTheGoodExample()
         {
             var v = Repo.FakeVault();
-            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+            var p = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
             var info = new CadInfo
             {
                 SwVersion = 2026,
@@ -378,7 +378,7 @@ namespace Frc6147.Pdm.Tests
             };
             var meta = MetaFile.Build(p, "6147-27-DT-0104", 2026, info, v);
             Assert.Null(MetaFile.Write(v, p, meta));
-            var written = File.ReadAllText(Path.Combine(v, ".pdm", "meta", "2027", "Robot", "DT Drivetrain", "6147-27-DT-0104 Bracket.SLDPRT.json"));
+            var written = File.ReadAllText(Path.Combine(v, ".pdm", "meta", "2027", "Robot", "Drivetrain", "6147-27-DT-0104 Bracket.SLDPRT.json"));
             Assert.DoesNotContain("\r", written);
             var good = JsonNode.Parse(File.ReadAllText(Path.Combine(Repo.Root, "vault-seed", "tests", "meta-good", "part.json")));
             Assert.True(JsonNode.DeepEquals(good, JsonNode.Parse(written)), written);
@@ -388,15 +388,15 @@ namespace Frc6147.Pdm.Tests
         public void AssemblyReferencesUseVaultPathsAndQuantity()
         {
             var v = Repo.FakeVault();
-            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0100 Gearbox.SLDASM";
+            var p = "2027/Robot/Drivetrain/6147-27-DT-0100 Gearbox.SLDASM";
             var info = new CadInfo { SwVersion = 2026 };
-            info.References.Add(new CadReference { FullPath = Path.Combine(v, "2027", "Robot", "DT Drivetrain", "6147-27-DT-0101 Plate.SLDPRT"), Configuration = "Default", Quantity = 2 });
+            info.References.Add(new CadReference { FullPath = Path.Combine(v, "2027", "Robot", "Drivetrain", "6147-27-DT-0101 Plate.SLDPRT"), Configuration = "Default", Quantity = 2 });
             info.References.Add(new CadReference { FullPath = @"D:\Outside\x.SLDPRT", Quantity = 1 });
             var meta = MetaFile.Build(p, "6147-27-DT-0100", 2026, info, v);
             Assert.Null(MetaFile.Check(v, p, meta));
             var refs = meta["references"].AsArray();
             Assert.Single(refs);
-            Assert.Equal("2027/Robot/DT Drivetrain/6147-27-DT-0101 Plate.SLDPRT", (string)refs[0]["path"]);
+            Assert.Equal("2027/Robot/Drivetrain/6147-27-DT-0101 Plate.SLDPRT", (string)refs[0]["path"]);
             Assert.Equal(2, (int)refs[0]["quantity"]);
         }
 
@@ -404,9 +404,9 @@ namespace Frc6147.Pdm.Tests
         public void DrawingsHaveNoConfigurationsOrQuantity()
         {
             var v = Repo.FakeVault();
-            var p = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDDRW";
+            var p = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDDRW";
             var info = new CadInfo { SwVersion = 2026, Configurations = { new CadConfiguration { Name = "Sheet1" } } };
-            info.References.Add(new CadReference { FullPath = Path.Combine(v, "2027", "Robot", "DT Drivetrain", "6147-27-DT-0104 Bracket.SLDPRT"), Quantity = 1 });
+            info.References.Add(new CadReference { FullPath = Path.Combine(v, "2027", "Robot", "Drivetrain", "6147-27-DT-0104 Bracket.SLDPRT"), Quantity = 1 });
             var meta = MetaFile.Build(p, "6147-27-DT-0104", 2026, info, v);
             Assert.Null(MetaFile.Check(v, p, meta));
             Assert.Empty(meta["configurations"].AsArray());

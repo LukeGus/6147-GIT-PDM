@@ -57,7 +57,9 @@ namespace Frc6147.Pdm.CadTests
             finally { _answer = null; }
             host.SaveAll(new[] { frame });
 
-            var vendorFolder = vault.Settings.LibraryDir + "/COTS";
+            var vendorFolder = vault.Settings.LibraryDir + "/Electronics";
+            var library = await vault.Portal.TreeAsync(vendorFolder, default);
+            var vendorPaths = library.Files.Select(file => file.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var windowForDrag = new Window
             {
                 Title = "6147 Library Rehearsal",
@@ -78,7 +80,7 @@ namespace Frc6147.Pdm.CadTests
                 while (windowForDrag.IsVisible && DateTime.UtcNow < expires)
                 {
                     if (sw.ActiveDoc is AssemblyDoc assembly && assembly.GetComponents(false) is object[] entries &&
-                        entries.Cast<Component2>().Any(c => (vault.ToVault(c.GetPathName()) ?? "").StartsWith(vendorFolder + "/", StringComparison.OrdinalIgnoreCase)))
+                        entries.Cast<Component2>().Any(c => vendorPaths.Contains(vault.ToVault(c.GetPathName()) ?? "")))
                     {
                         Check(true, "A library component appeared in the real SOLIDWORKS assembly");
                         host.SaveAll(new[] { frame });

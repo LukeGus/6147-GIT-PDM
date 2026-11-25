@@ -51,21 +51,21 @@ C:\6147 Vault                 (repo frc6147/vault)
     schema\                   JSON Schemas for settings and meta files
     meta\                     one small JSON per CAD file, same folder tree as the vault
   00 Templates\               approved SOLIDWORKS templates and materials
-  01 Library\                 parts every season can use
+  Library\                    parts every season can use
+    Electronics\              motors, controllers and other purchased CAD
     Hardware\                 screws, nuts, bearings, rivets
-    COTS\                     vendor parts such as motors and gearboxes
   2027\                       one folder per season
     Field\                    the game field and field elements
     KoP\                      Kit of Parts models when imported
     Robot\
-      000 Robot\              top-level robot assembly
-      DT Drivetrain\
-      IN Intake\
+      Main Assembly\          top-level robot assembly
+      Drivetrain\
+      Intake\
       ...                     one folder per subsystem (codes set in G10)
     Offseason\                offseason projects after that season
 ```
 
-The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. The Library screen combines existing purchased CAD in `01 Library/COTS/` with new parts in `01 Library/Electronics/`. Existing CAD keeps its path. The server hook treats `Archive/` as read-only if it is ever added.
+The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. The portal and add-in use the same Library tree from the API. Purchased CAD lives under `Library/Electronics/`. The portal and add-in show the actual vault folder names. The server hook treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 
@@ -78,7 +78,7 @@ Why: CAD files cannot be merged, so two people must never edit the same file. `l
 ### .pdm/settings.json
 Read by the add-in and the portal. Holds:
 - `schemaVersion`, `team`, `season`
-- `subsystems`: code, name, folder (for example `DT`, `Drivetrain`, `2027/Robot/DT Drivetrain`)
+- `subsystems`: code, name, folder (for example `DT`, `Drivetrain`, `2027/Robot/Drivetrain`)
 - `numbering`: format (`{team}-{yy}-{sub}-{seq4}`), assembly rule (ends in 00)
 - `properties`: name, type (text, list, number), list values, configuration level or file level, required at check-in, required at release
 - `lists`: Process, Material, Vendor
@@ -88,7 +88,7 @@ Read by the add-in and the portal. Holds:
 Why in the repo: every PC gets the same rules with Get latest, and history shows who changed them.
 
 ### .pdm/meta files
-One JSON per CAD file at `.pdm/meta/<vault path>.json`, for example `.pdm/meta/2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`. Written by the add-in at every check-in. Holds:
+One JSON per CAD file at `.pdm/meta/<vault path>.json`, for example `.pdm/meta/2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`. Written by the add-in at every check-in. Holds:
 - `schemaVersion`, `path`, `number`, `kind` (part, assembly, drawing)
 - `swVersion` the file was saved in
 - `properties` (file level) and `configurations` (name plus its properties)
@@ -172,7 +172,7 @@ No backups for now (Luke's choice). Clones on PCs only hold recent versions, so 
 | One vault path on every PC (`C:\6147 Vault`, profile folder fallback) | SOLIDWORKS saves full reference paths. |
 | Rename and move only through the add-in | It renames through the SOLIDWORKS API so parents update, then moves the file in Git. |
 | Warn on newer SOLIDWORKS versions | Files saved in a newer major version cannot open in an older one. |
-| No Toolbox | Use the shared parts in `01 Library/Hardware`. |
+| No Toolbox | Use the shared parts in `Library/Hardware`. |
 | No Document Manager key | Properties, references and previews come from the add-in at check-in. |
 | GLB previews | SOLIDWORKS saves glTF and GLB (Extended Reality export), so the portal shows real 3D in the browser. |
 | Portal activity feed only | No Discord, fewer moving parts. |
@@ -186,7 +186,7 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 
 | PDM action | Git and LFS commands |
 |---|---|
-| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "Library,2027/Robot/DT Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
+| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "Library,2027/Robot/Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
 | Pick folders | `git config lfs.fetchinclude "<folders>"`; `git lfs pull`. Files outside stay as small pointer files, shown as "not downloaded". |
 | Download one file on demand | `git lfs pull --include "<p>"` |
 | Get latest | `git fetch origin`; `git merge --ff-only origin/main` when nothing is waiting to check in, else `git rebase origin/main`; `git lfs pull` |

@@ -130,7 +130,7 @@ public class VaultPathTests
     [Fact]
     public void Meta_and_cad_paths()
     {
-        const string cad = "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
+        const string cad = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
         var meta = VaultPaths.CadToMeta(cad);
         Assert.Equal(".pdm/meta/" + cad + ".json", meta);
         Assert.True(VaultPaths.IsMeta(meta));
@@ -274,10 +274,10 @@ public class WebApiTests
     {
         var old = VaultSettings.Default(6147, 2027) with
         {
-            Subsystems = [new("DT", "Drivetrain", "2027/Robot/DT Drivetrain"), new("IN", "Intake", "2027/Robot/IN Intake")],
+            Subsystems = [new("DT", "Drivetrain", "2027/Robot/Drivetrain"), new("IN", "Intake", "2027/Robot/Intake")],
         };
         var msg = Pdm.Portal.Admin.AdminService.Describe(old, 2028,
-            [new("DT", "Drive", "2028/Robot/DT Drivetrain"), new("SH", "Shooter", "2028/Robot/SH Shooter")]);
+            [new("DT", "Drive", "2028/Robot/Drivetrain"), new("SH", "Shooter", "2028/Robot/Shooter")]);
         Assert.Equal("Change settings: season 2027 to 2028; add SH Shooter; remove IN Intake; rename DT Drive", msg);
         Assert.DoesNotContain((char)0x2014, msg);
     }

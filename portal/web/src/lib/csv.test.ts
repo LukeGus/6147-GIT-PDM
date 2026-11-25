@@ -5,7 +5,7 @@ import { bomCsv, csvCell } from "./csv";
 const row = (over: Partial<BomRow>): BomRow => ({
   level: 1,
   fileId: 1,
-  path: "2027/Robot/DT Drivetrain/a.SLDPRT",
+  path: "2027/Robot/Drivetrain/a.SLDPRT",
   number: "6147-27-DT-0101",
   name: "Plate",
   configuration: "Default",

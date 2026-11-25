@@ -87,7 +87,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     {
                         var folders = VaultPaths.Folder(pair.Key).Split('/');
                         var folder = string.Join(" / ", folders.Select((part, index) =>
-                            TreeBuilder.FolderLabel(string.Join("/", folders.Take(index + 1)))));
+                            VaultPaths.FileName(string.Join("/", folders.Take(index + 1)))));
                         return new SearchResult { Path = pair.Key, Label = TreeBuilder.FileLabel(pair.Key, pair.Value, rules)
                             + " | " + VaultPaths.Kind(pair.Key) + " | " + folder };
                     }).OrderBy(r => r.Label, StringComparer.OrdinalIgnoreCase).Take(50).ToList();

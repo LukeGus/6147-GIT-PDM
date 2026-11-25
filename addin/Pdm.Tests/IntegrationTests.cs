@@ -75,7 +75,7 @@ namespace Frc6147.Pdm.Tests
     {
         private static readonly CancellationToken Ct = CancellationToken.None;
         private readonly List<Person> _people = new List<Person>();
-        private const string Folder = "2027/Robot/DT Drivetrain/";
+        private const string Folder = "2027/Robot/Drivetrain/";
 
         private Person A() => Add(new Person(TestEnv.Get("USER_A"), TestEnv.Get("TOKEN_A"), "a"));
         private Person B() => Add(new Person(TestEnv.Get("USER_B"), TestEnv.Get("TOKEN_B"), "b"));

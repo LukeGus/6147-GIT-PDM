@@ -50,20 +50,17 @@ After that the files stay read-only through `git lfs pull`, Get latest, lock and
 ## Folders
 
 ```
-Library\                   older paths
-01 Library\
-  COTS\
+Library\
+  Electronics\
   Hardware\
-02 Field and KoP\
-  Hardware\  Electronics\
 2027\
   Field\
   Robot\
-    000 Robot\  DT Drivetrain\  IN Intake\
+    Main Assembly\  Drivetrain\  Intake\
   Offseason\
 ```
 
-The shared library holds vendor CAD and common hardware. Field and Kit of Parts CAD go under the year in `02 Field and KoP`. The season and shared folder names come from config. The server hook treats `Archive/` as read-only if it is ever added.
+The shared library holds vendor CAD and common hardware. Field and Kit of Parts CAD go under the year. The season and shared folder names come from config. The server hook treats `Archive/` as read-only if it is ever added.
 
 The first G4 push used an older layout (`00 Templates`, `01 Library`, `02 Field and KoP`, `2027 Robot`, `Prototypes`, `Offseason`, `Archive`). `vault-seed/migrate-per-year.sh` moved the vault to this one. It only removes the old README.txt files and stops if anything else is in those folders.
 
@@ -122,12 +119,12 @@ The add-in and portal also check these, and so does `vault-seed/test-seed.sh`:
 
 One JSON file per part, assembly and drawing, at `.pdm/meta/<vault path>.json`. Written by the add-in at every check-in, never by hand. Checked against `meta.schema.json`.
 
-Example: `.pdm/meta/2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`
+Example: `.pdm/meta/2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`
 
 ```json
 {
   "schemaVersion": 1,
-  "path": "2027/Robot/DT Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
+  "path": "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
   "number": "6147-27-DT-0104",
   "kind": "part",
   "swVersion": 2026,
@@ -169,5 +166,5 @@ Property values are always text, the way SOLIDWORKS stores them. The property's 
 - Run `bash vault-seed/test-seed.sh`, then `bash vault-seed/push-seed.sh`.
 - `push-seed.sh` only adds files the vault does not have. It never changes or deletes a file that is there, and lists files that differ from the seed.
 - To push a changed seed file on purpose: `bash vault-seed/push-seed.sh --replace "README.txt" ".gitattributes"`. Only the named seed files change.
-- To remove a folder from the vault: delete it from `vault-seed/content`, then `bash vault-seed/remove-folders.sh "Library/COTS"`. It only removes folders that hold nothing but README.txt files.
+- To remove a folder from the vault: delete it from `vault-seed/content`, then `bash vault-seed/remove-folders.sh "2027/Offseason"`. It only removes folders that hold nothing but README.txt files.
 - README.txt lines are short plain sentences with no commas (`test-seed.sh` checks).

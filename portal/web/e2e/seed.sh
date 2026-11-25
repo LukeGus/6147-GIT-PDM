@@ -61,7 +61,7 @@ bash "$PDM_ROOT/server/hooks/install-hook.sh" "$TR" >/dev/null
 node "$here/make-files.mjs" "$work/files" >/dev/null
 bash "$PDM_ROOT/vault-seed/render.sh" "$work/repo" >/dev/null
 
-DIR="$SEASON/Robot/IN Intake"
+DIR="$SEASON/Robot/Intake"
 N() { printf '%s-%s-IN-%s' "$TEAM_NUMBER" "$YY" "$1"; }
 
 # Writes a CAD stand-in (random bytes, stored by LFS) and its data card.

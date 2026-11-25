@@ -68,17 +68,6 @@ namespace Frc6147.Pdm.AddIn.Ui
             StatusKind.CheckedOutByMe, StatusKind.WaitingToCheckIn, StatusKind.New, StatusKind.Modified, StatusKind.OutOfDate,
         };
 
-        internal static string FolderLabel(string path)
-        {
-            var name = VaultPaths.FileName(path);
-            if (name == "000 Robot") return "Main Assembly";
-            if (name == "01 Library") return "Library";
-            if (name == "COTS" && (path.StartsWith("01 Library/", StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith("Library/", StringComparison.OrdinalIgnoreCase))) return "Electronics";
-            return path.Contains("/Robot/") && System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Z]{2} ")
-                ? name.Substring(3) : name;
-        }
-
         internal static string FileLabel(string path, string description, VaultRules rules)
         {
             if (!VaultPaths.IsCad(path)) return VaultPaths.FileName(path);
@@ -100,7 +89,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var parent = Folder(VaultPaths.Folder(path));
                 n = new Node
                 {
-                    Name = FolderLabel(path), Path = path, IsFolder = true, Depth = parent.Depth + 1,
+                    Name = VaultPaths.FileName(path), Path = path, IsFolder = true, Depth = parent.Depth + 1,
                     IsExpanded = expanded.Contains(path),
                 };
                 parent.Children.Add(n);
