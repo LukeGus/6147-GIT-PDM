@@ -2,6 +2,12 @@
 
 Last updated: 2026-11-24.
 
+## Done tab and pane redraws (0.9.10)
+
+- The released-parts view is called Done in SOLIDWORKS and in the portal. The portal still opens it at `/shop`. Web release `20261124-195508-d358cd5e68` passed live desktop and phone checks for Done and Done history. API release `20261124-195353-d358cd5e68` passed its health check.
+- The add-in task pane applies the SOLIDWORKS theme to its host windows and uses software rendering for the pane. The hosted menu, progress and theme switch passed locally. The white flash still needs a visual check inside SOLIDWORKS.
+- The private update feed serves 0.9.10. The pilot PC verified the downloaded installer checksum and queued the update for normal SOLIDWORKS exit. The minimum supported version is 0.9.2.
+
 ## Windows download and setup (0.9.9)
 
 - The private download page shows the current version and a single Windows EXE link. School IT can download the machine MSI by its direct URL.
