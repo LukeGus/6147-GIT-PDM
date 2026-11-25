@@ -47,7 +47,11 @@ namespace Frc6147.Pdm.Tests
             pane.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(File.ReadAllText(AddIn("Ui", "Theme.xaml"))));
             ((FrameworkElement)pane.FindName("MainView")).Visibility = Visibility.Visible;
             var tree = (TreeView)pane.FindName("Tree");
-            for (var i = 0; i < 40; i++) tree.Items.Add(new TreeViewItem { Header = "File " + i });
+            var season = new TreeViewItem { Header = "2027", IsExpanded = true };
+            var subsystem = new TreeViewItem { Header = "Robot", IsExpanded = true };
+            tree.Items.Add(season);
+            season.Items.Add(subsystem);
+            for (var i = 0; i < 40; i++) subsystem.Items.Add(new TreeViewItem { Header = "File " + i });
 
             void Layout()
             {
@@ -60,6 +64,10 @@ namespace Frc6147.Pdm.Tests
             var treeScroll = (ScrollViewer)tree.Template.FindName("VaultScroll", tree);
             Assert.Equal(Visibility.Visible, treeScroll.ComputedVerticalScrollBarVisibility);
             Assert.True(treeScroll.ScrollableHeight > 0);
+            treeScroll.ScrollToBottom();
+            Layout();
+            var last = (TreeViewItem)subsystem.Items[subsystem.Items.Count - 1];
+            Assert.InRange(last.TranslatePoint(new Point(0, last.ActualHeight), treeScroll).Y, 1, treeScroll.ActualHeight + 1);
 
             var form = (Border)pane.FindName("CheckInView");
             form.Visibility = Visibility.Visible;
