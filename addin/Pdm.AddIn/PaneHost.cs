@@ -75,8 +75,6 @@ namespace Frc6147.Pdm.AddIn
             _source = e.NewSource as HwndSource;
             if (_source == null) return;
             UpdateSurface();
-            // Keep WPF's renderer local to the pane when SOLIDWORKS redraws its own windows.
-            if (_source.CompositionTarget is HwndTarget target) target.RenderMode = RenderMode.SoftwareOnly;
             _source.AddHook(KeyboardHook);
         }
 

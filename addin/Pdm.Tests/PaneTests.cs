@@ -4,8 +4,10 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Frc6147.Pdm.Tests
 {
@@ -36,6 +38,31 @@ namespace Frc6147.Pdm.Tests
             var names = Regex.Matches(code, @"Find<[^>]+>\(""([A-Za-z]+)""\)").Cast<Match>().Select(m => m.Groups[1].Value).ToList();
             Assert.True(names.Count > 30);
             foreach (var n in names) Assert.True(pane.FindName(n) != null, "Pane.xaml has no element named " + n);
+        });
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void FileListsKeepTheirBackgroundWhenPaneIsDisabled(bool searchResults) => OnSta(() =>
+        {
+            var surface = Color.FromRgb(34, 33, 30);
+            var viewport = new Grid { Background = new SolidColorBrush(surface) };
+            viewport.Resources["Surface"] = viewport.Background;
+            viewport.Resources.MergedDictionaries.Add(
+                (ResourceDictionary)XamlReader.Parse(File.ReadAllText(AddIn("Ui", "Theme.xaml"))));
+            ItemsControl list = searchResults ? (ItemsControl)new ListBox() : new TreeView();
+            viewport.Children.Add(list);
+            viewport.IsEnabled = false;
+            viewport.Measure(new Size(100, 100));
+            viewport.Arrange(new Rect(0, 0, 100, 100));
+            viewport.UpdateLayout();
+
+            Assert.False(list.IsEnabled);
+            var image = new RenderTargetBitmap(100, 100, 96, 96, PixelFormats.Pbgra32);
+            image.Render(viewport);
+            var pixel = new byte[4];
+            image.CopyPixels(new Int32Rect(50, 50, 1, 1), pixel, 4, 0);
+            Assert.Equal(surface, Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]));
         });
 
         [Fact]
