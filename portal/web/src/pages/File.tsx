@@ -398,33 +398,35 @@ function DeleteReferences({ id }: { id: number }) {
 }
 
 function DeleteFileButton({ detail, versionId }: { detail: FileDetail; versionId: number }) {
-  const [confirmedVersion, setConfirmedVersion] = useState<number | null>(null);
-  const open = confirmedVersion !== null;
+  const [target, setTarget] = useState<{ versionId: number; released: boolean } | null>(null);
+  const open = target !== null;
   const qc = useQueryClient();
   const file = detail.file;
   const remove = useMutation({
-    mutationFn: () => api<void>("/files/" + file.id + "?versionId=" + confirmedVersion, { method: "DELETE" }),
+    mutationFn: ({ versionId, released }: NonNullable<typeof target>) =>
+      api<void>("/files/" + file.id + "?versionId=" + versionId + "&confirmReleased=" + released, { method: "DELETE" }),
     onSuccess: () => {
-      setConfirmedVersion(null);
-      const stale = new Set(["activity", "bom", "deleted", "file", "history", "search", "tree", "whereUsed"]);
+      setTarget(null);
+      const stale = new Set(["activity", "bom", "deleted", "file", "history", "releases", "search", "shop", "tree", "whereUsed"]);
       return qc.invalidateQueries({ predicate: (query) => stale.has(String(query.queryKey[0])) });
     },
   });
   const blocked = detail.lock ? "Check in this file before deleting it." :
-    file.state !== "WorkInProgress" ? "The file must be in work before it can be deleted." : undefined;
-  const close = () => { if (!remove.isPending) setConfirmedVersion(null); };
+    file.state === "Revising" ? "Check in the active revision before deleting this file." : undefined;
+  const close = () => { if (!remove.isPending) setTarget(null); };
   return (
     <>
       <Button icon={Trash2} kind="danger" title={blocked} disabled={Boolean(blocked) || remove.isPending}
-        onClick={() => { remove.reset(); setConfirmedVersion(versionId); }}>Delete file</Button>
+        onClick={() => { remove.reset(); setTarget({ versionId, released: file.state === "Released" }); }}>Delete file</Button>
       <Dialog open={open} title="Delete file?" onClose={close}
         footer={<>
           <Button onClick={close} disabled={remove.isPending}>Cancel</Button>
-          <Button kind="danger-fill" onClick={() => remove.mutate()} disabled={Boolean(blocked) || remove.isPending}>
-            {remove.isPending ? "Deleting?" : "Delete file"}
+          <Button kind="danger-fill" onClick={() => { if (target) remove.mutate(target); }} disabled={Boolean(blocked) || remove.isPending}>
+            {remove.isPending ? "Deleting" : "Delete file"}
           </Button>
         </>}>
         <p>Delete <strong>{file.name}</strong> from the shared vault? It will appear under Deleted with restore instructions.</p>
+        {file.state === "Released" && <p>Revision {file.revision} and its release files will stay in history.</p>}
         {open && <DeleteReferences id={file.id} />}
         {remove.isError && <p role="alert">{errorText(remove.error)}</p>}
       </Dialog>

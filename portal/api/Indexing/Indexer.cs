@@ -199,8 +199,8 @@ public sealed class Indexer(
             foreach (var path in paths)
             {
                 var id = versions.FirstOrDefault(v => v.Path == path)?.FileId;
-                var file = await db.Files.Where(f => f.Repo == repo && !f.Deleted && f.Number == release.Number &&
-                    (id != null ? f.Id == id : f.Path == path)).FirstOrDefaultAsync(ct);
+                var file = await db.Files.Where(f => f.Repo == repo && f.Number == release.Number &&
+                    (id != null ? f.Id == id : !f.Deleted && f.Path == path)).FirstOrDefaultAsync(ct);
                 if (file == null) continue;
                 if (path == release.Path) release.FileId = file.Id;
                 var changedAfter = release.RevisedAt != null && await db.Versions.AnyAsync(v =>

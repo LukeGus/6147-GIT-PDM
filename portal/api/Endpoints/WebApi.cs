@@ -106,9 +106,10 @@ public static class WebApi
             return Results.NoContent();
         }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Shop");
 
-        api.MapDelete("/files/{id:long}", async (long id, long versionId, ClaimsPrincipal user, WorkflowService workflow, CancellationToken ct) =>
+        api.MapDelete("/files/{id:long}", async (long id, long versionId, bool? confirmReleased, ClaimsPrincipal user,
+            WorkflowService workflow, CancellationToken ct) =>
         {
-            await workflow.Delete(user.User(), id, versionId, ct);
+            await workflow.Delete(user.User(), id, versionId, confirmReleased == true, ct);
             return Results.NoContent();
         }).WithTags("Files").WithSummary("Delete a checked-in CAD file and keep its history");
 

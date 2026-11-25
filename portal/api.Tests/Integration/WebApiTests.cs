@@ -103,16 +103,18 @@ public class WebApiTests(PortalFixture f)
     }
 
     [Fact]
-    public async Task Portal_delete_keeps_history_and_respects_checkouts_and_releases()
+    public async Task Portal_delete_keeps_history_and_respects_active_checkouts_and_revisions()
     {
         Need();
         using var a = await Clone.Make(f.UserA, PassA);
         const string path = Folder + "/PortalDelete/6147-27-IN-0841 Spacer.SLDPRT";
         const string released = Folder + "/PortalDelete/6147-27-IN-0842 Bracket.SLDPRT";
         const string archived = "Archive/6147-27-IN-0843 Archived.SLDPRT";
+        const string revising = Folder + "/PortalDelete/6147-27-IN-0844 Plate.SLDPRT";
         a.Cad(path, "6147-27-IN-0841");
         a.Cad(released, "6147-27-IN-0842");
         a.Cad(archived, "6147-27-IN-0843");
+        a.Cad(revising, "6147-27-IN-0844");
         await a.CommitPush("Seed portal deletion test");
         await f.Index();
         var id = await FileId(path);
@@ -130,8 +132,21 @@ public class WebApiTests(PortalFixture f)
         await a.Run("lfs", "unlock", path);
 
         var releasedId = await FileId(released);
-        await Json.Read(await f.A.PostAsync($"/api/files/{releasedId}/release", Put(new { comment = "Protect this revision" })));
-        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync($"/api/files/{releasedId}?versionId={await Version(releasedId)}")).StatusCode);
+        var release = await Json.Read(await f.A.PostAsync($"/api/files/{releasedId}/release", Put(new { comment = "Keep this revision in history" })));
+        var releaseId = release.GetProperty("id").GetInt64();
+        var releasedUrl = $"/api/files/{releasedId}?versionId={await Version(releasedId)}";
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync(releasedUrl)).StatusCode);
+        await Ok(await f.B.DeleteAsync(releasedUrl + "&confirmReleased=true"));
+        var releases = await Json.Read(await f.A.GetAsync($"/api/files/{releasedId}/releases"));
+        Assert.Equal(releaseId, Assert.Single(releases.EnumerateArray()).GetProperty("id").GetInt64());
+        var done = await Json.Read(await f.A.GetAsync("/api/done"));
+        Assert.DoesNotContain(done.EnumerateArray().SelectMany(group => group.GetProperty("items").EnumerateArray()),
+            item => item.GetProperty("releaseId").GetInt64() == releaseId);
+
+        var revisingId = await FileId(revising);
+        await Json.Read(await f.A.PostAsync($"/api/files/{revisingId}/release", Put(new { comment = "First revision" })));
+        await Json.Read(await f.A.PostAsync($"/api/files/{revisingId}/revise", Put(new { reason = "Active edit" })));
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync($"/api/files/{revisingId}?versionId={await Version(revisingId)}")).StatusCode);
         var archiveId = await FileId(archived);
         Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync($"/api/files/{archiveId}?versionId={await Version(archiveId)}")).StatusCode);
 
@@ -145,6 +160,13 @@ public class WebApiTests(PortalFixture f)
         Assert.Null(await gitea.ReadText(f.Repo, Pdm.Portal.Indexing.VaultPaths.CadToMeta(path), CancellationToken.None));
         var old = await f.A.GetAsync($"/api/files/{id}/versions/{version}/download");
         Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(a.Dir, path)), await (await Ok(old)).ReadAsByteArrayAsync());
+
+        Assert.Null((await f.Reindex()).Error);
+        var rebuilt = await Json.Read(await f.A.GetAsync("/api/deleted"));
+        var rebuiltId = Assert.Single(rebuilt.EnumerateArray(), item => item.GetProperty("path").GetString() == released)
+            .GetProperty("fileId").GetInt64();
+        releases = await Json.Read(await f.A.GetAsync($"/api/files/{rebuiltId}/releases"));
+        Assert.Equal(releaseId, Assert.Single(releases.EnumerateArray()).GetProperty("id").GetInt64());
     }
 
     private static async Task<HttpContent> Ok(HttpResponseMessage r)
