@@ -2,6 +2,12 @@
 
 Last updated: 2026-11-24.
 
+## File pane background while dialogs are open (0.9.12)
+
+- Windows painted the disabled file tree and search results with light backgrounds while an add-in dialog was open or an operation was loading. Both controls now keep the pane theme. The task pane uses the default WPF renderer again.
+- Both rendering checks failed against the old styles and passed with the fix. All 48 add-in unit checks passed. The packaged controls passed background and scrolling checks at 150% scaling.
+- The private feed serves 0.9.12. The pilot verified the downloaded installer and queued it for normal SOLIDWORKS exit.
+
 ## Automatic updates without Windows CA setup (0.9.11)
 
 - The private feed serves 0.9.11. Its installer bundles the public CA so the updater can validate the feed without installing a Windows root certificate. Browsers and older add-ins still use Windows certificate trust.
