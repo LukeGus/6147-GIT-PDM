@@ -1,9 +1,11 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Security;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,6 +16,8 @@ namespace Frc6147.Pdm.Cli
 {
     internal static class Update
     {
+        internal const string CaFileName = "pdm-update-ca.cer";
+
         private sealed class Release
         {
             public string Version { get; set; }
@@ -35,13 +39,12 @@ namespace Frc6147.Pdm.Cli
             catch (IOException) { return; }
 
             using (checkLock)
+            using (var ca = LoadCa(settings.UpdateCaSha256))
             using (var handler = new HttpClientHandler
             {
                 AllowAutoRedirect = false,
                 ServerCertificateCustomValidationCallback = (request, certificate, chain, errors) =>
-                    errors == SslPolicyErrors.None && chain != null && chain.ChainElements.Count > 0 &&
-                    Hash(chain.ChainElements[chain.ChainElements.Count - 1].Certificate.RawData)
-                        .Equals(settings.UpdateCaSha256, StringComparison.OrdinalIgnoreCase)
+                    TrustsFeed(certificate, chain, errors, ca, settings.UpdateCaSha256)
             })
             using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) })
             {
@@ -89,6 +92,44 @@ namespace Frc6147.Pdm.Cli
                 { UseShellExecute = false })) { }
             }
         }
+
+        private static X509Certificate2 LoadCa(string pin)
+        {
+            var file = Path.Combine(PdmPaths.AddinDir, CaFileName);
+            if (!File.Exists(file)) return null;
+            var ca = new X509Certificate2(file);
+            if (Hash(ca.RawData).Equals(pin, StringComparison.OrdinalIgnoreCase)) return ca;
+            ca.Dispose();
+            throw new PdmException("The bundled update certificate does not match this installation.");
+        }
+
+        private static bool TrustsFeed(X509Certificate2 certificate, X509Chain peerChain, SslPolicyErrors errors,
+            X509Certificate2 ca, string pin)
+        {
+            // Keep the HTTPS hostname and certificate checks from the transport.
+            if (certificate == null || (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None)
+                return false;
+            if (ca == null)
+                return errors == SslPolicyErrors.None && peerChain != null && HasPinnedRoot(peerChain, pin);
+
+            using (var chain = new X509Chain())
+            {
+                chain.ChainPolicy.ExtraStore.Add(ca);
+                if (peerChain != null)
+                    foreach (var element in peerChain.ChainElements)
+                        chain.ChainPolicy.ExtraStore.Add(element.Certificate);
+                chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1")); // TLS server authentication
+                chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                chain.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
+                // Only the exact bundled root can substitute for Windows trust.
+                return chain.Build(certificate) && chain.ChainElements.Count > 1 && HasPinnedRoot(chain, pin) &&
+                    chain.ChainStatus.All(status => (status.Status & ~X509ChainStatusFlags.UntrustedRoot) == X509ChainStatusFlags.NoError);
+            }
+        }
+
+        private static bool HasPinnedRoot(X509Chain chain, string pin) =>
+            chain.ChainElements.Count > 0 && Hash(chain.ChainElements[chain.ChainElements.Count - 1].Certificate.RawData)
+                .Equals(pin, StringComparison.OrdinalIgnoreCase);
 
         private static bool IsDigest(string value) =>
             value != null && value.Length == 64 && System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[0-9a-fA-F]{64}\z");

@@ -8,7 +8,8 @@ param(
     [switch]$NoAddin,
     [string]$OutDir = 'out',
     [string]$BuildVersion,
-    [string]$UpdateCaSha256
+    [string]$UpdateCaSha256,
+    [byte[]]$UpdateCaDer
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -79,4 +80,5 @@ $settings = [ordered]@{
 }
 $json = $settings | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $out 'pdm.settings.json'), $json, (New-Object Text.UTF8Encoding $false))
+if ($UpdateCaDer) { [IO.File]::WriteAllBytes((Join-Path $out 'pdm-update-ca.cer'), $UpdateCaDer) }
 Write-PdmLog "Staged in $out"

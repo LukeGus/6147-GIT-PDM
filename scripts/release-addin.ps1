@@ -30,7 +30,11 @@ try {
         $pem = (& $bash scripts/publish-addin.sh --ca) -join [Environment]::NewLine
         if ($LASTEXITCODE -ne 0) { throw 'Could not get the update CA from the container.' }
     } else {
-        $pem = Get-Content -Raw -LiteralPath $UpdateCaCertificate
+        $pem = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $UpdateCaCertificate).Path)
+        if ($pem -notmatch '-----BEGIN CERTIFICATE-----') {
+            $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $UpdateCaCertificate).Path), 'InsertLineBreaks')
+            $pem = "-----BEGIN CERTIFICATE-----`n$encoded`n-----END CERTIFICATE-----`n"
+        }
     }
     if (-not $PublishOnly) {
         $base64 = $pem -replace '-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s', ''
@@ -56,7 +60,7 @@ try {
         if ($installName -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]*$') { throw 'Use one 6147 PDM install folder under LOCALAPPDATA.' }
         $relativeStage = "out\g9-stage-$Version"
         $stage = Join-Path $root "addin\$relativeStage"
-        & (Join-Path $root 'addin\Build-Addin.ps1') -OutDir $relativeStage -BuildVersion $Version -UpdateCaSha256 $pin
+        & (Join-Path $root 'addin\Build-Addin.ps1') -OutDir $relativeStage -BuildVersion $Version -UpdateCaSha256 $pin -UpdateCaDer $der
         Push-Location (Join-Path $root 'addin')
         try {
             & $dotnet test --project Pdm.Tests/Pdm.Tests.csproj --configuration Release --no-build -- --filter-not-trait 'Category=Integration'
