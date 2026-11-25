@@ -2,6 +2,11 @@
 
 Last updated: 2026-11-24.
 
+## Automatic updates without Windows CA setup (0.9.11)
+
+- The private feed serves 0.9.11. Its installer bundles the public CA so the updater can validate the feed without installing a Windows root certificate. Browsers and older add-ins still use Windows certificate trust.
+- Windows checks accepted a bundled CA missing from the trust store and rejected the wrong hostname, an unrelated CA and a substituted CA file. The packaged updater also reached the live feed, and the previous updater installed 0.9.11 on the pilot PC with the correct bundled certificate.
+
 ## Done tab and pane redraws (0.9.10)
 
 - The released-parts view is called Done in SOLIDWORKS and in the portal. The portal still opens it at `/shop`. Web release `20261124-195508-d358cd5e68` passed live desktop and phone checks for Done and Done history. API release `20261124-195353-d358cd5e68` passed its health check.
