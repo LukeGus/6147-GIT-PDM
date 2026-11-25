@@ -363,9 +363,9 @@ namespace Frc6147.Pdm.AddIn
         public void InsertComponent(string fullPath)
         {
             var assembly = InsertTarget();
-            if (Get(fullPath, true) == null) throw new PdmException("Could not load the library file.");
+            if (Get(fullPath, true) == null) throw new PdmException("Could not load the component.");
             if (assembly.AddComponent5(fullPath, (int)swAddComponentConfigOptions_e.swAddComponentConfigOptions_CurrentSelectedConfig,
-                "", false, "", 0, 0, 0) == null) throw new PdmException("Could not insert the library file.");
+                "", false, "", 0, 0, 0) == null) throw new PdmException("Could not insert the component.");
         }
 
         public string ActivePath => (_app.ActiveDoc as ModelDoc2)?.GetPathName();
@@ -673,7 +673,9 @@ namespace Frc6147.Pdm.AddIn
             Log.Info("Saved " + doc.GetTitle());
         }
 
-        public Previews MakePreviews(string fullPath, string outDir) => On(() =>
+        public Previews MakePreviews(string fullPath, string outDir) => MakePreviews(fullPath, outDir, true);
+
+        internal Previews MakePreviews(string fullPath, string outDir, bool saveViewChanges) => On(() =>
         {
             var doc = Get(fullPath, true);
             if (doc == null) return null;
@@ -718,7 +720,7 @@ namespace Frc6147.Pdm.AddIn
                 if (hidden) doc.Visible = false;
             }
             // Showing a drawing can update its views. Save that now so it goes into this check in.
-            if (!wasChanged && doc.GetSaveFlag()) Save(doc);
+            if (saveViewChanges && !wasChanged && doc.GetSaveFlag()) Save(doc);
             Log.Info("Previews for " + doc.GetTitle() + ": " + (result.Png != null ? "png " : "") + (result.Glb != null ? "glb" : ""));
             return result.Png == null && result.Glb == null ? null : result;
         });

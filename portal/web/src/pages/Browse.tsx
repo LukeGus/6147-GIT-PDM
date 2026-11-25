@@ -99,7 +99,7 @@ export function BrowsePage() {
                     <td />
                   </tr>
                 ))}
-                {q.data.files.map(({ file, checkedOutBy }) => (
+                {q.data.files.map(({ file, checkedOutBy, checkedOutByName }) => (
                   <tr key={file.id} className="is-link" onClick={() => nav(`/files/${file.id}`)}>
                     <td>
                       <span className="line">
@@ -112,7 +112,7 @@ export function BrowsePage() {
                     <td>
                       <span className="line">
                         <FileStateBadge file={file} />
-                        {checkedOutBy && <CheckoutBadge owner={checkedOutBy} me={me.data?.login} />}
+                        {checkedOutBy && <CheckoutBadge owner={checkedOutBy} ownerName={checkedOutByName} me={me.data?.login} />}
                       </span>
                     </td>
                     <td className="hide-narrow muted small nowrap">

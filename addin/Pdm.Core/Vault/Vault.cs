@@ -155,6 +155,8 @@ namespace Frc6147.Pdm.Core.Vault
             throw ex;
         }
 
+        private Dictionary<string, string> _lockNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         public async Task<VaultStatus> StatusAsync(bool fetch, CancellationToken ct)
         {
             var st = new VaultStatus();
@@ -183,9 +185,22 @@ namespace Frc6147.Pdm.Core.Vault
 
             if (Online && Portal != null)
             {
-                try { _portalStates = await Portal.FileStatesAsync(ct).ConfigureAwait(false); }
+                try
+                {
+                    _portalStates = await Portal.FileStatesAsync(ct).ConfigureAwait(false);
+                    if (inputs.Locks.Any(l => !string.Equals(l.Owner, Me, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var portalLocks = await Portal.LocksAsync(ct).ConfigureAwait(false);
+                        _lockNames = (portalLocks ?? new List<LockInfo>()).Where(l => !string.IsNullOrWhiteSpace(l.OwnerName))
+                            .GroupBy(l => l.Owner, StringComparer.OrdinalIgnoreCase)
+                            .ToDictionary(g => g.Key, g => g.First().OwnerName, StringComparer.OrdinalIgnoreCase);
+                    }
+                }
                 catch (PdmException ex) { Log.Warn("Portal states: " + ex.Message); }
             }
+            var names = _lockNames;
+            foreach (var held in inputs.Locks)
+                if (names.TryGetValue(held.Owner, out var name)) held.OwnerName = name;
             inputs.Portal = _portalStates;
             st.Files = StatusMerge.Merge(inputs);
             var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

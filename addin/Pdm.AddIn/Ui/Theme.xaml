@@ -117,10 +117,11 @@
     <Setter Property="Foreground" Value="{DynamicResource Link}" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <ContentPresenter x:Name="C" RecognizesAccessKey="False" />
+          <ContentPresenter x:Name="C" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="False" />
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="C" Property="Opacity" Value="0.8" />
@@ -457,9 +458,11 @@
     <Setter Property="OverridesDefaultStyle" Value="True" />
     <Setter Property="Background" Value="{DynamicResource Surface}" />
     <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
     <Setter Property="VirtualizingStackPanel.IsVirtualizing" Value="True" />
     <Setter Property="VirtualizingStackPanel.VirtualizationMode" Value="Recycling" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TreeView">

@@ -54,9 +54,9 @@ function LockLine({ d }: { d: FileDetail }) {
   const mine = d.lock.owner === me.data?.login;
   return (
     <span className="line">
-      <CheckoutBadge owner={d.lock.owner} me={me.data?.login} />
+      <CheckoutBadge owner={d.lock.owner} ownerName={d.lock.ownerName} me={me.data?.login} />
       <span className="muted small">
-        {mine ? "You have" : `${d.lock.owner} has`} this checked out <Time value={d.lock.lockedAt} mode="since" />.
+        {mine ? "You have" : `${d.lock.ownerName || d.lock.owner} has`} this checked out <Time value={d.lock.lockedAt} mode="since" />.
       </span>
     </span>
   );

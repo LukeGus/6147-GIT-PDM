@@ -48,7 +48,30 @@ public sealed class Membership(IServiceScopeFactory scopes, IMemoryCache cache, 
         return a;
     }
 
-    public void Forget(string login) => cache.Remove("access:" + login.ToLowerInvariant());
+    public async Task<IReadOnlyDictionary<string, string>> DisplayNames(CancellationToken ct)
+    {
+        const string key = "all-display-names";
+        if (cache.TryGetValue(key, out IReadOnlyDictionary<string, string>? names) && names != null) return names;
+        await using var scope = scopes.CreateAsyncScope();
+        var gitea = scope.ServiceProvider.GetRequiredService<GiteaClient>();
+        try
+        {
+            names = (await gitea.AllUsers(ct)).Where(u => !string.IsNullOrWhiteSpace(u.FullName))
+                .ToDictionary(u => u.Login, u => u.FullName.Trim(), StringComparer.OrdinalIgnoreCase);
+            cache.Set(key, names, TimeSpan.FromMinutes(5));
+            return names;
+        }
+        catch (Exception ex) when (ex is GiteaException or HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return new Dictionary<string, string>();
+        }
+    }
+
+    public void Forget(string login)
+    {
+        cache.Remove("access:" + login.ToLowerInvariant());
+        cache.Remove("all-display-names");
+    }
 }
 
 // Accepts a Gitea token (from the add-in's OAuth sign in) as "Authorization: Bearer ...".

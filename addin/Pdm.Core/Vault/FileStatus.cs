@@ -25,6 +25,8 @@ namespace Frc6147.Pdm.Core.Vault
         public string Id { get; set; } = "";
         public string Path { get; set; } = "";
         public string Owner { get; set; } = "";
+        public string OwnerName { get; set; }
+        public string DisplayOwner => string.IsNullOrWhiteSpace(OwnerName) ? Owner : OwnerName;
         public DateTimeOffset LockedAt { get; set; }
     }
 
@@ -59,7 +61,7 @@ namespace Frc6147.Pdm.Core.Vault
             if (Lock == null || LockMine || Lock.LockedAt == default || now - Lock.LockedAt < TimeSpan.FromDays(3) ||
                 VaultPaths.Kind(Path) != "assembly" || rules?.SubsystemFor(Path) == null) return null;
             if (picked.Count > 0 && !picked.Any(p => Path.StartsWith(p.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase))) return null;
-            return Lock.Owner + " has had " + Name + " checked out for at least 3 days.";
+            return Lock.DisplayOwner + " has had " + Name + " checked out for at least 3 days.";
         }
 
         public StatusKind Kind
@@ -87,7 +89,7 @@ namespace Frc6147.Pdm.Core.Vault
             {
                 switch (Kind)
                 {
-                    case StatusKind.CheckedOutByOther: return Lock.Owner + " has this checked out";
+                    case StatusKind.CheckedOutByOther: return Lock.DisplayOwner + " has this checked out";
                     case StatusKind.WaitingToCheckIn: return "Waiting to check in";
                     case StatusKind.CheckedOutByMe: return Modified ? "Checked out by you, changed" : "Checked out by you";
                     case StatusKind.New: return "New, not checked in";

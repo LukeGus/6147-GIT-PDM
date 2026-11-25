@@ -35,10 +35,10 @@ export function FileStateBadge({ file, revisingBy }: { file: Pick<FileSummary, "
   return <StatusBadge kind="wip">Work in progress</StatusBadge>;
 }
 
-export function CheckoutBadge({ owner, me }: { owner: string; me: string | undefined }) {
+export function CheckoutBadge({ owner, me, ownerName }: { owner: string; me: string | undefined; ownerName?: string | null }) {
   return owner === me ? (
     <StatusBadge kind="mine">Checked out by you</StatusBadge>
   ) : (
-    <StatusBadge kind="theirs">Checked out by {owner}</StatusBadge>
+    <StatusBadge kind="theirs">Checked out by {ownerName || owner}</StatusBadge>
   );
 }

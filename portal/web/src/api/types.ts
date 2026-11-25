@@ -44,6 +44,7 @@ export interface Lock {
   repo: string;
   path: string;
   owner: string;
+  ownerName?: string | null;
   lockedAt: string;
   ageHours: number;
   fileId: number | null;
@@ -174,6 +175,7 @@ export interface TreeFolder {
 export interface TreeFile {
   file: FileSummary;
   checkedOutBy: string | null;
+  checkedOutByName?: string | null;
   checkedOutAt: string | null;
 }
 

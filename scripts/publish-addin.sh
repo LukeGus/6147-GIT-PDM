@@ -24,6 +24,6 @@ package_dir="${2:-}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp "$here/publish-addin-in-container.sh" "$work/"
-cp "$package_dir/6147-PDM-$version-Setup.exe" "$package_dir/6147-PDM-$version-Machine.msi" "$work/"
+cp "$package_dir/6147-PDM-$version-Setup.exe" "$package_dir/6147-PDM-$version-Machine.msi" "$package_dir/6147-PDM-$version.msi" "$work/"
 pdm_write_env "$work/env.sh" ADDIN_UPDATE_DIR
 pdm_ct_run_dir "$work" publish-addin-in-container.sh "$version"

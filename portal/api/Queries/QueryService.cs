@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Pdm.Portal.Data;
+using Pdm.Portal.Auth;
 using Pdm.Portal.Indexing;
 using Pdm.Portal.Numbers;
 
@@ -14,7 +15,7 @@ public sealed record VersionDto(long Id, string Commit, int Seq, string Path, st
     string Author, string Comment, DateTimeOffset Date, string? MetaError, string? ReleasedRevision);
 
 public sealed record LockDto(string Id, string Repo, string Path, string Owner, DateTimeOffset LockedAt, double AgeHours,
-    long? FileId, string? Number, string? Name);
+    long? FileId, string? Number, string? Name, string? OwnerName = null);
 
 public sealed record ReleaseDto(long Id, string Number, string Revision, string Comment, string ReleasedBy, DateTimeOffset ReleasedAt,
     string Commit, string Path, string? LfsOid, string Tag, string? RevisedBy, DateTimeOffset? RevisedAt, string? RevisedReason,
@@ -37,7 +38,7 @@ public sealed record DeletedDto(long FileId, string Repo, string Path, string? N
 public sealed record SearchHit(FileSummary File, float Rank);
 
 public sealed record TreeFolder(string Name, string Path, int Files);
-public sealed record TreeFile(FileSummary File, string? CheckedOutBy, DateTimeOffset? CheckedOutAt, string? PreviewOid);
+public sealed record TreeFile(FileSummary File, string? CheckedOutBy, DateTimeOffset? CheckedOutAt, string? PreviewOid, string? CheckedOutByName = null);
 public sealed record TreeDto(string Path, List<TreeFolder> Folders, List<TreeFile> Files);
 
 public sealed record RecentRelease(ReleaseDto Release, long? FileId, string Name, string? Description, string Kind, bool Current);
@@ -48,9 +49,12 @@ public sealed record ShopItem(long ReleaseId, long? FileId, string Number, strin
     bool CanReopen, string Commit, string Path, IReadOnlyList<string> DrawingPaths, string? PackageStatus);
 public sealed record ShopGroup(string Process, List<ShopItem> Items);
 
-public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
+public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, Membership membership)
 {
     private readonly PortalOptions _o = options.Value;
+
+    private static string Display(IReadOnlyDictionary<string, string> names, string login) => names.GetValueOrDefault(login) ?? login;
+    private static string? DisplayOptional(IReadOnlyDictionary<string, string> names, string? login) => login == null ? null : Display(names, login);
 
     public static FileSummary Summary(PdmFile f) =>
         new(f.Id, f.Repo, f.Path, f.Name, f.Kind, f.Number, f.Description, f.State.ToString(), f.Revision, f.Deleted, f.UpdatedAt);
@@ -84,20 +88,27 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
         if (oid != null)
             previews = await db.Blobs.Where(b => b.Oid == oid).Select(b => b.Name).ToListAsync(ct);
         return new FileDetail(Summary(f), f.Properties.RootElement.Clone(), meta?.RootElement.Clone(), latest?.FirstOrDefault(), lk,
-            f.RevisingBy, f.RevisingSince, f.RevisingReason, previews, await Releases(f.Id, ct));
+            DisplayOptional(await membership.DisplayNames(ct), f.RevisingBy), f.RevisingSince, f.RevisingReason, previews, await Releases(f.Id, ct));
     }
 
     private IQueryable<Release> ReleasesFor(long fileId) => db.Releases.Where(r => r.FileId == fileId ||
         db.Files.Any(f => f.Id == fileId && f.Repo == r.Repo && f.Kind == "drawing" &&
             (r.DrawingPaths.Contains(f.Path) || db.Versions.Any(v => v.FileId == f.Id && r.DrawingPaths.Contains(v.Path)))));
 
-    public async Task<List<ReleaseDto>> Releases(long fileId, CancellationToken ct) =>
-        (await ReleasesFor(fileId).AsNoTracking().Include(r => r.ShopFiles)
-            .OrderByDescending(r => r.ReleasedAt).ToListAsync(ct)).Select(ToDto).ToList();
+    public async Task<List<ReleaseDto>> Releases(long fileId, CancellationToken ct)
+    {
+        var rows = await ReleasesFor(fileId).AsNoTracking().Include(r => r.ShopFiles)
+            .OrderByDescending(r => r.ReleasedAt).ToListAsync(ct);
+        if (rows.Count == 0) return new();
+        var names = await membership.DisplayNames(ct);
+        return rows.Select(r => ToDto(r, names)).ToList();
+    }
 
-    public static ReleaseDto ToDto(Release r) => new(r.Id, r.Number, r.Revision, r.Comment, r.ReleasedBy, r.ReleasedAt, r.CommitSha,
-        r.Path, r.LfsOid, r.TagName, r.RevisedBy, r.RevisedAt, r.RevisedReason,
-        r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(), r.DrawingPaths, r.PackageStatus);
+    public static ReleaseDto ToDto(Release r, IReadOnlyDictionary<string, string>? names = null) =>
+        new(r.Id, r.Number, r.Revision, r.Comment, names == null ? r.ReleasedBy : Display(names, r.ReleasedBy), r.ReleasedAt, r.CommitSha,
+            r.Path, r.LfsOid, r.TagName, names == null ? r.RevisedBy : DisplayOptional(names, r.RevisedBy), r.RevisedAt, r.RevisedReason,
+            r.ShopFiles.OrderBy(s => s.Name).Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256,
+                names == null ? s.UploadedBy : Display(names, s.UploadedBy), s.UploadedAt)).ToList(), r.DrawingPaths, r.PackageStatus);
 
     public async Task<List<VersionDto>> History(long id, CancellationToken ct)
     {
@@ -118,6 +129,8 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
     {
         repo = _o.CanonicalRepo(repo);
         var locks = await db.Locks.AsNoTracking().Where(l => l.Repo == repo).OrderBy(l => l.LockedAt).ToListAsync(ct);
+        if (locks.Count == 0) return new();
+        var names = await membership.DisplayNames(ct);
         var paths = locks.Select(l => l.Path.ToLower()).ToList();
         var files = await db.Files.AsNoTracking().Where(f => f.Repo == repo && !f.Deleted && paths.Contains(f.Path.ToLower()))
             .ToListAsync(ct);
@@ -126,7 +139,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
         {
             var f = files.FirstOrDefault(x => x.Path.Equals(l.Path, StringComparison.OrdinalIgnoreCase));
             return new LockDto(l.LockId, l.Repo, l.Path, l.Owner, l.LockedAt, Math.Round((now - l.LockedAt).TotalHours, 1),
-                f?.Id, f?.Number, f?.Name ?? VaultPaths.FileName(l.Path));
+                f?.Id, f?.Number, f?.Name ?? VaultPaths.FileName(l.Path), names.GetValueOrDefault(l.Owner));
         }).ToList();
     }
 
@@ -242,7 +255,15 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
         limit = Math.Clamp(limit, 1, 200);
         var q = db.Activities.AsNoTracking().Where(a => a.Repo == repo);
         if (before != null) q = q.Where(a => a.Id < before);
-        return await q.OrderByDescending(a => a.Id).Take(limit).ToListAsync(ct);
+        var rows = await q.OrderByDescending(a => a.Id).Take(limit).ToListAsync(ct);
+        if (rows.Count == 0) return rows;
+        var names = await membership.DisplayNames(ct);
+        foreach (var row in rows)
+        {
+            if (row.Text.StartsWith(row.User + " ", StringComparison.OrdinalIgnoreCase))
+                row.Text = Display(names, row.User) + row.Text[row.User.Length..];
+        }
+        return rows;
     }
 
     // One folder level. Folders come from Git (so empty vault folders show) and from indexed files.
@@ -275,7 +296,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
             {
                 var l = locks.FirstOrDefault(x => x.Path.Equals(f.Path, StringComparison.OrdinalIgnoreCase));
                 return new TreeFile(Summary(f), l?.Owner, l?.LockedAt,
-                    f.LatestVersionId is long id ? previewOids.GetValueOrDefault(id) : null);
+                    f.LatestVersionId is long id ? previewOids.GetValueOrDefault(id) : null, l?.OwnerName);
             }).ToList();
         if (dir.Length > 0 && folders.Count == 0 && here.Count == 0 && !(await indexer.Folders(repo, ct)).Contains(dir, StringComparer.OrdinalIgnoreCase))
             throw new PortalProblem(404, "That folder is not in the vault.");
@@ -291,7 +312,9 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
         limit = Math.Clamp(limit, 1, 100);
         var rows = await db.Releases.AsNoTracking().Include(r => r.ShopFiles).Include(r => r.File)
             .Where(r => r.Repo == repo).OrderByDescending(r => r.ReleasedAt).Take(limit).ToListAsync(ct);
-        return rows.Select(r => new RecentRelease(ToDto(r), r.FileId, r.File?.Name ?? VaultPaths.FileName(r.Path), r.File?.Description,
+        if (rows.Count == 0) return new();
+        var names = await membership.DisplayNames(ct);
+        return rows.Select(r => new RecentRelease(ToDto(r, names), r.FileId, r.File?.Name ?? VaultPaths.FileName(r.Path), r.File?.Description,
             r.File?.Kind ?? VaultPaths.KindFromPath(r.Path), r.RevisedAt == null && r.File?.State == FileState.Released)).ToList();
     }
 
@@ -311,6 +334,7 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
             .OrderByDescending(v => v.Seq).ToListAsync(ct)).ToLookup(v => (v.FileId, v.LfsOid));
         var ids = rels.Select(r => r.Id).ToList();
         var marks = await db.ShopMarks.AsNoTracking().Where(m => ids.Contains(m.ReleaseId)).ToDictionaryAsync(m => m.ReleaseId, ct);
+        var names = await membership.DisplayNames(ct);
         var order = await ProcessOrder(repo, ct);
 
         var items = rels.Where(r => (marks.GetValueOrDefault(r.Id)?.ArchivedAt != null) == archived)
@@ -324,10 +348,10 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options)
                 var m = marks.GetValueOrDefault(r.Id);
                 var name = r.File?.Name ?? VaultPaths.FileName(r.Path);
                 var current = r.RevisedAt == null && r.File is { Deleted: false, State: FileState.Released };
-                var item = new ShopItem(r.Id, r.FileId, r.Number, name, r.File?.Description, r.Revision, material, r.ReleasedBy,
+                var item = new ShopItem(r.Id, r.FileId, r.Number, name, r.File?.Description, r.Revision, material, Display(names, r.ReleasedBy),
                     r.ReleasedAt, r.Comment, r.ShopFiles.OrderBy(s => s.Name)
-                        .Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, s.UploadedBy, s.UploadedAt)).ToList(),
-                    m?.Made ?? false, m?.By, m?.At, m?.ArchivedAt, current, r.CommitSha, r.Path, r.DrawingPaths, r.PackageStatus);
+                        .Select(s => new ShopFileDto(s.Name, s.Size, s.Sha256, Display(names, s.UploadedBy), s.UploadedAt)).ToList(),
+                    m?.Made ?? false, DisplayOptional(names, m?.By), m?.At, m?.ArchivedAt, current, r.CommitSha, r.Path, r.DrawingPaths, r.PackageStatus);
                 return (Process: string.IsNullOrWhiteSpace(process) ? NoProcess : process.Trim(), item);
             }).Where(row => archived || (IsManufactured(row.item.Path, row.Process) && row.item.CanReopen)).ToList();
 

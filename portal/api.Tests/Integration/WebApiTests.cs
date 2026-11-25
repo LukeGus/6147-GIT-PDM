@@ -430,6 +430,10 @@ public class WebApiTests(PortalFixture f)
             Assert.Empty(nested.GetProperty("files").EnumerateArray());
             await Json.Read(await f.B.PutAsync("/api/admin/settings", Put(new { season, subsystems })));
             await Json.Read(await f.A.GetAsync($"/api/tree?path={Uri.EscapeDataString(path + "/Current")}"));
+            await Json.Read(await f.A.PostAsync("/api/folders/delete", Put(new { repo = f.Repo, path })));
+            Assert.Equal(HttpStatusCode.NotFound, (await f.A.GetAsync($"/api/tree?path={Uri.EscapeDataString(path)}")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await f.A.PostAsync("/api/folders/delete", Put(new { repo = f.Repo, path = parent }))).StatusCode);
         }
         finally
         {

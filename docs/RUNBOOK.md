@@ -60,7 +60,7 @@ With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `p
 
 ## Add-in downloads and releases
 
-The portal **Downloads** page links to the private download page at `https://10.10.10.11:8443/updates/`. Use Tailscale. The page shows the current version and the Windows EXE download.
+The portal **Downloads** page links to the private download page at `https://10.10.10.11:8443/updates/`. Use Tailscale. The page shows the current version and the Windows MSI download. Close SOLIDWORKS before running it. Future add-in updates install after SOLIDWORKS closes.
 
 1. On a new CT, run the regular container and Gitea setup scripts below. They set up the firewall and Caddy. Run the portal API and web deploy scripts to add the download link. Caddy generates its private certificate on the CT.
 2. On the admin PC, copy the public Caddy certificate via SSH. Run this from Git Bash after checking the container SSH host key.
@@ -70,7 +70,7 @@ The portal **Downloads** page links to the private download page at `https://10.
    ```
    The 0.9.11 and newer installers include the public CA for automatic updates. Give students the first installer through a trusted channel. Windows certificate trust is still needed to open the private download page in a browser or to update from 0.9.10 and earlier. For those cases, share the public certificate through a trusted channel and run `Import-Certificate -FilePath .\addin\out\g9-update-ca.cer -CertStoreLocation Cert:\CurrentUser\Root` in Windows PowerShell. School IT can deploy this trust to managed PCs. If the CT is rebuilt and the CA changes, publish a fresh installer and distribute it through the trusted channel.
 3. On a PC without machine registration, an admin downloads `6147-PDM-<version>-Machine.msi` directly by appending the filename to the download page URL. School IT can deploy it with `msiexec /i 6147-PDM-<version>-Machine.msi /qn`. The machine key works across add-in updates. Remove the MSI only when the PC no longer needs the add-in for any user.
-4. Set `ADDIN_VERSION` in both config files for a new release. Use the pinned Inno Setup compiler and WiX. WiX asks the builder to review and accept its terms once with `wix eula accept wix7`. The release script prints the WiX tool path if the terms have yet to be accepted.
+4. Set `ADDIN_VERSION` in both config files for a new release. Use the pinned WiX and Inno Setup compilers. WiX builds the user and machine MSIs. Inno Setup builds the compatibility installer for older auto-update clients. WiX asks the builder to review and accept its terms once with `wix eula accept wix7`. The release script prints the WiX tool path if the terms have yet to be accepted.
    ```powershell
    powershell -File scripts\release-addin.ps1
    ```

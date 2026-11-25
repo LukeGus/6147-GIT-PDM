@@ -40,6 +40,40 @@ namespace Frc6147.Pdm.Tests
             foreach (var n in names) Assert.True(pane.FindName(n) != null, "Pane.xaml has no element named " + n);
         });
 
+        [Fact]
+        public void ShortPaneScrollsToFilesAndCheckInButton() => OnSta(() =>
+        {
+            var pane = (FrameworkElement)XamlReader.Parse(File.ReadAllText(AddIn("Ui", "Pane.xaml")));
+            pane.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(File.ReadAllText(AddIn("Ui", "Theme.xaml"))));
+            ((FrameworkElement)pane.FindName("MainView")).Visibility = Visibility.Visible;
+            var tree = (TreeView)pane.FindName("Tree");
+            for (var i = 0; i < 40; i++) tree.Items.Add(new TreeViewItem { Header = "File " + i });
+
+            void Layout()
+            {
+                pane.Measure(new Size(230, 300));
+                pane.Arrange(new Rect(0, 0, 230, 300));
+                pane.UpdateLayout();
+            }
+
+            Layout();
+            var treeScroll = (ScrollViewer)tree.Template.FindName("VaultScroll", tree);
+            Assert.Equal(Visibility.Visible, treeScroll.ComputedVerticalScrollBarVisibility);
+            Assert.True(treeScroll.ScrollableHeight > 0);
+
+            var form = (Border)pane.FindName("CheckInView");
+            form.Visibility = Visibility.Visible;
+            var files = (StackPanel)pane.FindName("CheckInFiles");
+            for (var i = 0; i < 25; i++) files.Children.Add(new CheckBox { Content = "CAD part " + i });
+            Layout();
+            var formScroll = (ScrollViewer)form.Child;
+            Assert.True(formScroll.ScrollableHeight > 0);
+            formScroll.ScrollToBottom();
+            Layout();
+            var submit = (Button)pane.FindName("CheckInGo");
+            Assert.True(submit.TranslatePoint(new Point(0, submit.ActualHeight), formScroll).Y <= formScroll.ActualHeight);
+        });
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

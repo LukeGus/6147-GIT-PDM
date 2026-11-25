@@ -27,6 +27,8 @@ public static class WebApi
         api.MapGet("/tree", (string? repo, string? path, QueryService qs, Indexer indexer, CancellationToken ct) =>
             qs.Tree(repo, path, indexer, ct)).WithTags("Files").WithSummary("Folders and files in one vault folder");
 
+        api.MapPost("/folders/delete", (DeleteFolderRequest req, ClaimsPrincipal user, AdminService service, CancellationToken ct) =>
+            service.DeleteEmptyFolder(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", req, ct)).WithTags("Files");
         api.MapPost("/folders", (FolderRequest req, ClaimsPrincipal user, AdminService service, CancellationToken ct) =>
             service.CreateFolder(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", req, ct)).WithTags("Files");
 

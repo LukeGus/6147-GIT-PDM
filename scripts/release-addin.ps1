@@ -94,6 +94,14 @@ try {
             $msi = Join-Path $out "6147-PDM-$Version-Machine.msi"
             & $wix build -arch x64 -d "ComId={$clsid}" -d "Version=$Version" -o $msi (Join-Path $installer 'Machine.wxs')
             if ($LASTEXITCODE -ne 0) { throw "Machine MSI build failed. On first use, review the WiX terms and run: & '$wix' eula accept wix7" }
+            $userMsi = Join-Path $out "6147-PDM-$Version.msi"
+            $wixArgs = @('build', '-arch', 'x64',
+                '-d', "ComId={$clsid}", '-d', "Version=$Version", '-d', "StageDir=$stage",
+                '-d', "InstallName=$installName", '-d', "ProgId=$progId", '-d', "AssemblyName=$($assembly.FullName)",
+                '-d', "AssemblyVersion=$($assembly.Version)",
+                '-o', $userMsi, (Join-Path $installer 'User.wxs'))
+            & $wix @wixArgs
+            if ($LASTEXITCODE -ne 0) { throw 'User MSI build failed.' }
         }
     }
 
@@ -107,9 +115,9 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Could not read the published HTTPS feed.' }
             $manifest = $json | ConvertFrom-Json
         } finally { Remove-Item -LiteralPath $ca }
-        $expected = "6147-PDM-$Version-Setup.exe"
+        $expected = "6147-PDM-$Version.msi"
         $digest = (Get-FileHash -Algorithm SHA256 (Join-Path $out $expected)).Hash
-        if ($manifest.version -ne $Version -or $manifest.installer -ne $expected -or $manifest.sha256 -ne $digest) {
+        if ($manifest.version -ne $Version -or $manifest.msi -ne $expected -or $manifest.msiSha256 -ne $digest) {
             throw 'The live update feed did not match this release.'
         }
     }

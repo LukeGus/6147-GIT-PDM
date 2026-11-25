@@ -107,6 +107,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var labelName = field.Name == "Description" ? "Name" : field.Name == "Vendor" ? "Supplier" :
                         field.Name == "Vendor PN" ? "Supplier part number" : field.Name;
                     if (!readOnly && config == "" && fills.TryGetValue(field.Name, out var fill)) value = fill;
+                    var canEdit = !readOnly && field.FilledBy == "user";
                     var label = new TextBlock { Text = labelName + (field.RequiredAtCheckIn ? " (required)" :
                         field.RequiredAtRelease ? " (required for release)" :
                         field.RequiredForReleaseProcess != null ? " (required for purchased parts)" : ""),
@@ -132,22 +133,30 @@ namespace Frc6147.Pdm.AddIn.Ui
                     }
                     else
                     {
-                        var text = new TextBox { Text = value };
+                        var text = new TextBox { Text = value, IsReadOnly = !canEdit };
+                        if (field.Name == "Notes")
+                        {
+                            text.AcceptsReturn = true;
+                            text.TextWrapping = TextWrapping.Wrap;
+                            text.MinHeight = 56;
+                        }
                         input = text;
                         read = () => text.Text.Trim();
                     }
-                    input.IsEnabled = !readOnly && field.FilledBy == "user";
+                    if (input is ComboBox) input.IsEnabled = canEdit;
                     fields.Children.Add(input);
                     if (field.Name == "Vendor" || field.Name == "Vendor PN") { supplierFields.Add(label); supplierFields.Add(input); }
                     checks.Add(() =>
                     {
                         var answer = read();
-                        if (field.RequiredAtCheckIn && string.IsNullOrWhiteSpace(answer)) return "Fill in " + field.Name + ".";
+                        if (field.RequiredAtCheckIn && canEdit && string.IsNullOrWhiteSpace(answer) && answer != value)
+                            return "Fill in " + field.Name + ".";
                         if (field.Type == "number" && answer.Length > 0 && !decimal.TryParse(answer, out _))
                             return "Enter a number for " + field.Name + ".";
                         return null;
                     });
-                    readers.Add(() => read() == (original ?? "") ? null :
+                    var unchanged = field.Name == "Material" ? value : original ?? "";
+                    readers.Add(() => read() == unchanged ? null :
                         new EditValue { Configuration = config, Name = field.Name, Value = read(), IsNumber = field.Type == "number" });
                 }
             }

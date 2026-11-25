@@ -21,7 +21,8 @@ fi
 
 installer="6147-PDM-$version-Setup.exe"
 machine="6147-PDM-$version-Machine.msi"
-for file in "$installer" "$machine"; do
+msi="6147-PDM-$version.msi"
+for file in "$installer" "$machine" "$msi"; do
     [[ -s "$file" ]] || die "Missing $file."
     if [[ -f "$ADDIN_UPDATE_DIR/$file" ]]; then
         cmp -s "$file" "$ADDIN_UPDATE_DIR/$file" || die "Version $version was already published with different files."
@@ -33,8 +34,10 @@ for file in "$installer" "$machine"; do
 done
 
 hash="$(sha256sum "$installer" | cut -d ' ' -f 1)"
+msi_hash="$(sha256sum "$msi" | cut -d ' ' -f 1)"
 jq -n --arg version "$version" --arg installer "$installer" --arg sha256 "$hash" \
-    '{version: $version, installer: $installer, sha256: $sha256}' > "$stage/latest.json"
+    --arg msi "$msi" --arg msiSha256 "$msi_hash" \
+    '{version: $version, installer: $installer, sha256: $sha256, msi: $msi, msiSha256: $msiSha256}' > "$stage/latest.json"
 
 cat > "$stage/index.html" <<EOF
 <!doctype html>
@@ -50,7 +53,7 @@ a { color: #ffd105; }
 <main>
 <h1>Get 6147 PDM</h1>
 <p>Version $version</p>
-<p><a href="$installer">Download 6147 PDM for Windows (.exe)</a></p>
+<p><a href="$msi">Download 6147 PDM for Windows (.msi)</a></p>
 </main>
 </html>
 EOF

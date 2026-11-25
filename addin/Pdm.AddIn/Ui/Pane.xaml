@@ -10,44 +10,46 @@
     </Grid.RowDefinitions>
 
     <!-- Not signed in -->
-    <StackPanel x:Name="SignInView" Margin="16" Visibility="Collapsed">
-      <TextBlock Style="{DynamicResource TextTitle}" Text="Sign in to the 6147 PDM" />
-      <TextBlock Style="{DynamicResource TextMuted}" Margin="0,4,0,16"
-                 Text="Use your 6147 account. Your browser opens so you can sign in, then come back here." />
-      <Button x:Name="SignInButton" Style="{DynamicResource BtnPrimary}" Content="Sign in" HorizontalAlignment="Left" />
-      <TextBlock x:Name="SignInError" Style="{DynamicResource TextBody}" Foreground="{DynamicResource Danger}" Margin="0,12,0,0" Visibility="Collapsed" />
-    </StackPanel>
+    <ScrollViewer x:Name="SignInView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+      <StackPanel Margin="16">
+        <TextBlock Style="{DynamicResource TextTitle}" Text="Sign in to the 6147 PDM" />
+        <TextBlock Style="{DynamicResource TextMuted}" Margin="0,4,0,16"
+                   Text="Use your 6147 account. Your browser opens so you can sign in, then come back here." />
+        <Button x:Name="SignInButton" Style="{DynamicResource BtnPrimary}" Content="Sign in" HorizontalAlignment="Left" />
+        <TextBlock x:Name="SignInError" Style="{DynamicResource TextBody}" Foreground="{DynamicResource Danger}" Margin="0,12,0,0" Visibility="Collapsed" />
+      </StackPanel>
+    </ScrollViewer>
 
     <!-- First time setup -->
-    <DockPanel x:Name="SetupView" Margin="16" Visibility="Collapsed" LastChildFill="True">
-      <StackPanel DockPanel.Dock="Top">
+    <ScrollViewer x:Name="SetupView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+      <StackPanel Margin="16">
         <TextBlock x:Name="SetupTitle" Style="{DynamicResource TextTitle}" Text="Set up your vault" />
         <TextBlock x:Name="SetupIntro" Style="{DynamicResource TextMuted}" Margin="0,4,0,16"
                    Text="Your vault is the team's CAD files on this PC. This takes a few minutes the first time." />
         <TextBlock Style="{DynamicResource TextLabel}" Text="Vault folder" />
         <TextBlock x:Name="SetupPath" Style="{DynamicResource TextBody}" FontFamily="{DynamicResource Mono}" />
         <TextBlock x:Name="SetupNote" Style="{DynamicResource TextMuted}" Margin="0,4,0,0" Visibility="Collapsed" />
-      </StackPanel>
-      <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-        <StackPanel x:Name="SetupProgress" Visibility="Collapsed" Margin="0,0,0,12">
-          <TextBlock x:Name="SetupProgressText" Style="{DynamicResource TextBody}" Margin="0,0,0,4" />
-          <ProgressBar x:Name="SetupProgressBar" IsIndeterminate="True" />
+        <StackPanel x:Name="FolderPicker" Margin="0,16,0,0" Visibility="Collapsed">
+          <TextBlock Style="{DynamicResource TextLabel}" Text="Folders to download" />
+          <TextBlock Style="{DynamicResource TextMuted}" Margin="0,0,0,8"
+                     Text="All folders download by default. Uncheck folders to skip future downloads for them." />
+          <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320">
+            <StackPanel x:Name="FolderList" />
+          </ScrollViewer>
         </StackPanel>
-        <TextBlock x:Name="SetupError" Style="{DynamicResource TextBody}" Foreground="{DynamicResource Danger}" Margin="0,0,0,12" Visibility="Collapsed" />
-        <StackPanel Orientation="Horizontal">
-          <Button x:Name="SetupCancel" Style="{DynamicResource BtnSecondary}" Content="Cancel" Margin="0,0,8,0" Visibility="Collapsed" />
-          <Button x:Name="SetupButton" Style="{DynamicResource BtnPrimary}" Content="Set up vault" />
+        <StackPanel Margin="0,12,0,0">
+          <StackPanel x:Name="SetupProgress" Visibility="Collapsed" Margin="0,0,0,12">
+            <TextBlock x:Name="SetupProgressText" Style="{DynamicResource TextBody}" Margin="0,0,0,4" />
+            <ProgressBar x:Name="SetupProgressBar" IsIndeterminate="True" />
+          </StackPanel>
+          <TextBlock x:Name="SetupError" Style="{DynamicResource TextBody}" Foreground="{DynamicResource Danger}" Margin="0,0,0,12" Visibility="Collapsed" />
+          <WrapPanel>
+            <Button x:Name="SetupCancel" Style="{DynamicResource BtnSecondary}" Content="Cancel" Margin="0,0,8,0" Visibility="Collapsed" />
+            <Button x:Name="SetupButton" Style="{DynamicResource BtnPrimary}" Content="Set up vault" />
+          </WrapPanel>
         </StackPanel>
       </StackPanel>
-      <StackPanel x:Name="FolderPicker" Margin="0,16,0,0" Visibility="Collapsed">
-        <TextBlock Style="{DynamicResource TextLabel}" Text="Folders to download" />
-        <TextBlock Style="{DynamicResource TextMuted}" Margin="0,0,0,8"
-                   Text="All folders download by default. Uncheck folders to skip future downloads for them." />
-        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320">
-          <StackPanel x:Name="FolderList" />
-        </ScrollViewer>
-      </StackPanel>
-    </DockPanel>
+    </ScrollViewer>
 
     <!-- Main view -->
     <Grid x:Name="MainView" Visibility="Collapsed">
@@ -104,7 +106,7 @@
       </Border>
 
       <Grid Grid.Row="3">
-        <TreeView x:Name="Tree" Margin="0,4,0,0" />
+        <TreeView x:Name="Tree" Margin="0,4,0,0" ScrollViewer.VerticalScrollBarVisibility="Auto" />
         <StackPanel x:Name="TreeEmpty" Margin="16" Visibility="Collapsed">
           <TextBlock x:Name="TreeEmptyTitle" Style="{DynamicResource TextBody}" Text="Loading your vault" />
           <TextBlock x:Name="TreeEmptyText" Style="{DynamicResource TextMuted}" Margin="0,4,0,0" />
@@ -123,46 +125,48 @@
 
         <!-- Check in form, over the tree -->
         <Border x:Name="CheckInView" Background="{DynamicResource Surface}" Visibility="Collapsed">
-          <DockPanel Margin="12" LastChildFill="True">
-            <StackPanel DockPanel.Dock="Top">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="12">
               <TextBlock Style="{DynamicResource TextTitle}" Text="Check in" />
               <TextBlock Style="{DynamicResource TextMuted}" Margin="0,4,0,12"
                          Text="Your changes go to the server so the team gets them. Files you check in become read-only again." />
               <TextBlock Style="{DynamicResource TextLabel}" Text="Files" />
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-              <TextBlock Style="{DynamicResource TextLabel}" Text="What did you change?" />
+              <StackPanel x:Name="CheckInFiles" />
+              <TextBlock Style="{DynamicResource TextLabel}" Text="What did you change?" Margin="0,12,0,0" />
               <TextBox x:Name="CheckInComment" AcceptsReturn="True" TextWrapping="Wrap" Height="64" VerticalContentAlignment="Top"
                        VerticalScrollBarVisibility="Auto" />
-              <CheckBox x:Name="KeepCheckedOut" Content="Keep checked out so I can keep working" Margin="0,8,0,0" />
+              <CheckBox x:Name="KeepCheckedOut" Margin="0,8,0,0">
+                <TextBlock Text="Keep checked out so I can keep working" TextWrapping="Wrap" />
+              </CheckBox>
               <TextBlock x:Name="CheckInError" Style="{DynamicResource TextBody}" Foreground="{DynamicResource Danger}" Margin="0,8,0,0" Visibility="Collapsed" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+              <WrapPanel HorizontalAlignment="Right" Margin="0,12,0,0">
                 <Button x:Name="CheckInCancel" Style="{DynamicResource BtnSecondary}" Content="Cancel" Margin="0,0,8,0" />
                 <Button x:Name="CheckInGo" Style="{DynamicResource BtnPrimary}" Content="Check in" />
-              </StackPanel>
+              </WrapPanel>
             </StackPanel>
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel x:Name="CheckInFiles" />
-            </ScrollViewer>
-          </DockPanel>
+          </ScrollViewer>
         </Border>
 
         <!-- A question in the pane: confirm an action, with an optional choice -->
         <Border x:Name="ConfirmView" Background="{DynamicResource Surface}" Visibility="Collapsed">
-          <StackPanel Margin="12">
-            <TextBlock x:Name="ConfirmTitle" Style="{DynamicResource TextTitle}" />
-            <TextBlock x:Name="ConfirmText" Style="{DynamicResource TextBody}" Margin="0,4,0,0" />
-            <CheckBox x:Name="ConfirmChoice" Margin="0,12,0,0" Visibility="Collapsed" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-              <Button x:Name="ConfirmCancel" Style="{DynamicResource BtnSecondary}" Content="Cancel" Margin="0,0,8,0" />
-              <Button x:Name="ConfirmGo" Style="{DynamicResource BtnPrimary}" />
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="12">
+              <TextBlock x:Name="ConfirmTitle" Style="{DynamicResource TextTitle}" />
+              <TextBlock x:Name="ConfirmText" Style="{DynamicResource TextBody}" Margin="0,4,0,0" />
+              <CheckBox x:Name="ConfirmChoice" Margin="0,12,0,0" Visibility="Collapsed" />
+              <WrapPanel HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="ConfirmCancel" Style="{DynamicResource BtnSecondary}" Content="Cancel" Margin="0,0,8,0" />
+                <Button x:Name="ConfirmGo" Style="{DynamicResource BtnPrimary}" />
+              </WrapPanel>
             </StackPanel>
-          </StackPanel>
+          </ScrollViewer>
         </Border>
       </Grid>
 
       <Border Grid.Row="4" x:Name="DetailsPanel" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="12,8" Visibility="Collapsed">
-        <StackPanel x:Name="Details" />
+        <ScrollViewer MaxHeight="128" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Details" />
+        </ScrollViewer>
       </Border>
     </Grid>
 

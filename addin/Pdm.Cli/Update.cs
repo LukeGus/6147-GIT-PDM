@@ -21,13 +21,13 @@ namespace Frc6147.Pdm.Cli
         private sealed class Release
         {
             public string Version { get; set; }
-            public string Installer { get; set; }
-            public string Sha256 { get; set; }
+            public string Msi { get; set; }
+            public string MsiSha256 { get; set; }
         }
 
         public static async Task CheckAsync(PdmSettings settings, int solidWorksPid, long started)
         {
-            if (!File.Exists(Path.Combine(settings.InstallPath, "unins000.exe")) ||
+            if (!string.Equals(PdmPaths.AddinDir, Path.Combine(settings.InstallPath, "app"), StringComparison.OrdinalIgnoreCase) ||
                 !Uri.TryCreate(settings.UpdateUrl, UriKind.Absolute, out var feed) ||
                 feed.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(settings.UpdateCaSha256))
                 return;
@@ -52,11 +52,11 @@ namespace Frc6147.Pdm.Cli
                 var release = JsonSerializer.Deserialize<Release>(json, PdmSettings.Json);
                 if (!Version.TryParse(release?.Version, out var version) || version.Build < 0 || version.Revision >= 0 ||
                     version.ToString(3) != release.Version || version <= Version.Parse(PortalClient.BuildVersion)) return;
-                var expectedName = "6147-PDM-" + release.Version + "-Setup.exe";
-                if (release.Installer != expectedName || !IsDigest(release.Sha256))
+                var expectedName = "6147-PDM-" + release.Version + ".msi";
+                if (release.Msi != expectedName || !IsDigest(release.MsiSha256))
                     throw new PdmException("The update information is incomplete.");
                 var installer = Path.Combine(cache, expectedName);
-                if (!File.Exists(installer) || !HashFile(installer).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!File.Exists(installer) || !HashFile(installer).Equals(release.MsiSha256, StringComparison.OrdinalIgnoreCase))
                 {
                     var temporary = installer + ".download";
                     try
@@ -69,7 +69,7 @@ namespace Frc6147.Pdm.Cli
                             using (var output = File.Create(temporary))
                                 await input.CopyToAsync(output, 81920, timeout.Token).ConfigureAwait(false);
                         }
-                        if (!HashFile(temporary).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
+                        if (!HashFile(temporary).Equals(release.MsiSha256, StringComparison.OrdinalIgnoreCase))
                             throw new PdmException("The update download did not match its checksum.");
                         if (File.Exists(installer)) File.Delete(installer);
                         File.Move(temporary, installer);
@@ -85,12 +85,31 @@ namespace Frc6147.Pdm.Cli
                 }
                 catch (ArgumentException) { }
 
-                if (!HashFile(installer).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!HashFile(installer).Equals(release.MsiSha256, StringComparison.OrdinalIgnoreCase))
                     throw new PdmException("The update download changed before setup.");
-                using (var process = Process.Start(new ProcessStartInfo(installer,
-                    "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PDMWORKER=" + Process.GetCurrentProcess().Id)
-                { UseShellExecute = false })) { }
+                StartInstall(installer, release.MsiSha256, cache);
             }
+        }
+
+        private static void StartInstall(string installer, string sha256, string cache)
+        {
+            // Wait for this worker to release the installed binaries before Windows Installer replaces them.
+            var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            var shell = Path.Combine(system, "WindowsPowerShell", "v1.0", "powershell.exe");
+            string Quote(string value) => "'" + value.Replace("'", "''") + "'";
+            var log = Path.Combine(cache, "install.log");
+            var args = "/i \"" + installer + "\" /quiet /norestart /l*v \"" + log + "\"";
+            var command = "$worker = Get-Process -Id " + Process.GetCurrentProcess().Id + " -ErrorAction SilentlyContinue; " +
+                "if ($worker) { $worker.WaitForExit() }; " +
+                "while ($cad = Get-Process SLDWORKS -ErrorAction SilentlyContinue | Where-Object SessionId -eq " +
+                Process.GetCurrentProcess().SessionId + ") { $cad | Wait-Process }; " +
+                "if ((Get-FileHash -Algorithm SHA256 -LiteralPath " + Quote(installer) + ").Hash -ne " + Quote(sha256) + ") { exit 1 }; " +
+                "Start-Process -Wait -WindowStyle Hidden -FilePath " + Quote(Path.Combine(system, "msiexec.exe")) +
+                " -ArgumentList " + Quote(args);
+            var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
+            using (Process.Start(new ProcessStartInfo(shell, "-NoProfile -NonInteractive -EncodedCommand " + encoded)
+            { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = cache })) { }
+            Log.Info("Scheduled add-in installation. Windows Installer log: " + log);
         }
 
         private static X509Certificate2 LoadCa(string pin)

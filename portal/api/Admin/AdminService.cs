@@ -25,6 +25,7 @@ public sealed record TempPasswordDto(string Login, string Password);
 public sealed record SubsystemEdit(string Code, string Name, string? Folder);
 public sealed record SettingsDto(int Season, List<SubsystemEdit> Subsystems, string Commit);
 public sealed record SettingsRequest(int Season, List<SubsystemEdit> Subsystems);
+public sealed record DeleteFolderRequest(string? Repo, string Path);
 public sealed record FolderRequest(string? Repo, string Parent, string Name);
 public sealed record CreatedFolder(string Path);
 public sealed record StorageDto(long DiskTotal, long DiskFree, long PortalFiles, long VaultSizeOnServer, long CadVersionsSize,
@@ -197,12 +198,68 @@ public sealed partial class AdminService(
             }
             var path = $"{parent}/{request.Name}";
             await gitea.CommitFiles(repo, $"Create {path}", string.IsNullOrWhiteSpace(fullName) ? user : fullName,
-                $"{user}@{_o.UserEmailDomain}", [($"{path}/README.txt", $"Vault folder for {request.Name}.\n", null)], ct);
+                $"{user}@{_o.UserEmailDomain}", [($"{path}/README.txt", FolderMarker(request.Name), null)], ct);
             await IndexFolderChange(repo, ct);
             return new CreatedFolder(path);
         }
         finally { gate.Release(); }
     }
+
+    public async Task<CreatedFolder> DeleteEmptyFolder(string user, string fullName, DeleteFolderRequest request, CancellationToken ct)
+    {
+        var repo = _o.CanonicalRepo(request.Repo);
+        if (!_o.IsWatched(repo)) throw new PortalProblem(404, "That vault was not found.");
+        if (!Frc6147.Pdm.Core.Vault.FolderRules.CanCreateIn(request.Path) || request.Path.Count(c => c == '/') < 2)
+            throw new PortalProblem(400, "Choose a vault subfolder.");
+
+        var gate = FolderWrites.GetOrAdd(repo, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var folders = await indexer.Folders(repo, ct);
+            var path = folders.FirstOrDefault(p => p.Equals(request.Path, StringComparison.OrdinalIgnoreCase)) ?? request.Path;
+            var markers = new List<(string Path, string Sha)>();
+            var pending = new Queue<string>();
+            pending.Enqueue(path);
+            while (pending.TryDequeue(out var folder))
+            {
+                var entries = await gitea.ListDirectory(repo, folder, ct);
+                if (entries == null)
+                {
+                    if (folder == path)
+                    {
+                        if (folders.Contains(path, StringComparer.OrdinalIgnoreCase)) await IndexFolderChange(repo, ct);
+                        return new CreatedFolder(path);
+                    }
+                    throw new PortalProblem(409, "The folder changed. Refresh and try again.");
+                }
+                foreach (var entry in entries)
+                {
+                    var child = folder + "/" + entry.Name;
+                    if (entry.Type == "dir") { pending.Enqueue(child); continue; }
+                    if (entry.Type == "file" && entry.Name == "README.txt")
+                    {
+                        var marker = await gitea.ReadText(repo, child, ct);
+                        if (marker.HasValue && marker.Value.Text == FolderMarker(VaultPaths.FileName(folder)))
+                        {
+                            markers.Add((child, marker.Value.Sha));
+                            continue;
+                        }
+                    }
+                    throw new PortalProblem(409, "Move or delete the files in this folder first.");
+                }
+            }
+            if (!markers.Any(m => m.Path == path + "/README.txt"))
+                throw new PortalProblem(409, "This folder is managed by the vault.");
+            await gitea.DeleteFiles(repo, $"Delete {path}", string.IsNullOrWhiteSpace(fullName) ? user : fullName,
+                $"{user}@{_o.UserEmailDomain}", markers, ct);
+            await IndexFolderChange(repo, ct);
+            return new CreatedFolder(path);
+        }
+        finally { gate.Release(); }
+    }
+
+    private static string FolderMarker(string name) => $"Vault folder for {name}.\n";
 
     private async Task IndexFolderChange(string repo, CancellationToken ct)
     {

@@ -629,29 +629,35 @@ namespace Frc6147.Pdm.AddIn.Ui
             var item = queue.Pending().FirstOrDefault(p => p.Commit != null && p.RetryAfter <= DateTimeOffset.UtcNow);
             if (item == null) return;
             if (item.Since < DateTimeOffset.UtcNow.AddDays(-1)) { queue.SkipGeneration(item); return; }
-            string snapshot = null;
             try
             {
-                var detail = await vault.Portal.FileByPathAsync(item.Path, ct);
-                if (detail?.Latest?.LfsOid != item.Oid)
+                var file = vault.CheckedCadPath(item.Path);
+                if (!File.Exists(file) || VaultPaths.IsLfsPointer(file) ||
+                    _app.Host.UnsavedAmong(new[] { file }).Count > 0 ||
+                    await Task.Run(() => PreviewQueue.LfsOid(file), ct) != item.Oid ||
+                    vault != _app.Vault || _app.Busy || _app.Host.UnsavedAmong(new[] { file }).Count > 0)
                 {
-                    if (item.Since < DateTimeOffset.UtcNow.AddMinutes(-10)) queue.SkipGeneration(item);
-                    else queue.RetryLater(item);
+                    queue.RetryLater(item);
                     return;
                 }
-                snapshot = await MakeSnapshot(vault, item.Commit, item.Path, ct);
-                var temp = Path.GetDirectoryName(snapshot);
-                var previews = await _cadWorker.Run(_app.Host.Executable, snapshot, item.Path, vault.Root,
-                    (viewer, host) => host.MakePreviews(snapshot, temp), ct);
+                var previews = _app.Host.MakePreviews(file, queue.Folder, saveViewChanges: false);
                 if (previews == null) queue.RetryLater(item);
-                else queue.Add(item.Oid, item.Path, previews);
+                else
+                {
+                    try { queue.Add(item.Oid, item.Path, previews); }
+                    finally
+                    {
+                        if (previews.Png != null) File.Delete(previews.Png);
+                        if (previews.Glb != null) File.Delete(previews.Glb);
+                    }
+                }
             }
             catch (Exception ex) when (!(ex is OperationCanceledException))
             {
                 Log.Error("Generate preview for " + item.Path, ex);
                 queue.RetryLater(item);
             }
-            finally { if (snapshot != null) RemoveSnapshot(snapshot, item.Path); }
+            finally { _app.Host.Finish(); }
         }
 
         private static Task<string> MakeSnapshot(Vault vault, string commit, string path, CancellationToken ct) =>

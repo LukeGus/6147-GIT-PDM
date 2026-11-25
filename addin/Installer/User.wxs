@@ -1,0 +1,55 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="6147 PDM" Manufacturer="FRC Team 6147" Version="$(var.Version)"
+           UpgradeCode="{9EF4A9A7-B301-4188-9DD6-FA0917642F5B}" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of 6147 PDM is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+    <Property Id="PDM_SOLIDWORKS">
+      <RegistrySearch Id="MachineRegistration" Root="HKLM" Key="SOFTWARE\SolidWorks\Addins\$(var.ComId)"
+                      Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR PDM_SOLIDWORKS" Message="Ask your administrator to register 6147 PDM for SOLIDWORKS on this PC first." />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="PdmInstall" Name="$(var.InstallName)">
+        <Directory Id="PdmApp" Name="app" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Addin" Title="6147 PDM for SOLIDWORKS">
+      <Files Directory="PdmApp" Include="$(var.StageDir)\**">
+        <Exclude Files="$(var.StageDir)\**\*.pdb" />
+      </Files>
+      <Component Directory="PdmInstall" Id="UserRegistration" Guid="{052E587C-8B7F-40DC-8A88-EC27F24D24A0}" Bitness="always64">
+        <RegistryKey Root="HKCU" Key="Software\Classes\CLSID\$(var.ComId)">
+          <RegistryValue Type="string" Value="Frc6147.Pdm.AddIn.PdmAddin" />
+          <RegistryValue Key="ProgId" Type="string" Value="$(var.ProgId)" />
+          <RegistryValue Key="Implemented Categories\{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}" Type="string" Value="" />
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Type="string" Value="mscoree.dll" />
+            <RegistryValue Name="ThreadingModel" Type="string" Value="Both" />
+            <RegistryValue Name="Class" Type="string" Value="Frc6147.Pdm.AddIn.PdmAddin" />
+            <RegistryValue Name="Assembly" Type="string" Value="$(var.AssemblyName)" />
+            <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />
+            <RegistryValue Name="CodeBase" Type="string" Value="file:///[PdmApp]Frc6147.Pdm.AddIn.dll" />
+            <RegistryKey Key="$(var.AssemblyVersion)">
+              <RegistryValue Name="Class" Type="string" Value="Frc6147.Pdm.AddIn.PdmAddin" />
+              <RegistryValue Name="Assembly" Type="string" Value="$(var.AssemblyName)" />
+              <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />
+              <RegistryValue Name="CodeBase" Type="string" Value="file:///[PdmApp]Frc6147.Pdm.AddIn.dll" />
+            </RegistryKey>
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryKey Root="HKCU" Key="Software\Classes\$(var.ProgId)">
+          <RegistryValue Type="string" Value="Frc6147.Pdm.AddIn.PdmAddin" />
+          <RegistryValue Key="CLSID" Type="string" Value="$(var.ComId)" />
+        </RegistryKey>
+        <RegistryValue Root="HKCU" Key="Software\SolidWorks\AddInsStartup\$(var.ComId)" Type="integer" Value="1" />
+        <RegistryValue Root="HKCU" Key="Software\FRC 6147\PDM\Installer" Name="MsiVersion"
+                       Type="string" Value="$(var.Version)" KeyPath="yes" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\FRC6147.PDM_is1" Action="removeOnInstall" />
+        <Shortcut Id="ToolsShortcut" Directory="ProgramMenuFolder" Name="6147 PDM Tools"
+                  Target="[PdmApp]pdm.exe" Arguments="tools" WorkingDirectory="PdmApp" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

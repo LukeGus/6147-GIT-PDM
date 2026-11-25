@@ -336,7 +336,7 @@ namespace Frc6147.Pdm.Core.Vault
                 if (s.New || !s.Lockable) continue;
                 if (s.Lock == null || !s.LockMine)
                     res.Problems.Add(s.Lock != null
-                        ? s.Lock.Owner + " has " + s.Name + " checked out. Only they can check it in."
+                        ? s.Lock.DisplayOwner + " has " + s.Name + " checked out. Only they can check it in."
                         : s.Name + " is not checked out by you. Check it out first.");
             }
 

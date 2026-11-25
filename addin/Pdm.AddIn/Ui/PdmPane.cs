@@ -205,15 +205,18 @@ namespace Frc6147.Pdm.AddIn.Ui
                 {
                     var button = new Button { Content = name };
                     button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
+                    button.HorizontalContentAlignment = HorizontalAlignment.Left;
                     button.Click += (s, e) => _ = Library(path);
                     rows.Children.Add(button);
                 }
-                if (folder != LibraryRoot(vault)) FolderButton("Up one folder", VaultPaths.Folder(folder));
+                if (CanUpload(folder)) rows.Children.Add(FolderUploadButton(folder));
+                if (!string.Equals(folder, LibraryRoot(vault), StringComparison.OrdinalIgnoreCase)) FolderButton("Up one folder", VaultPaths.Folder(folder));
                 foreach (var child in tree.Folders) FolderButton(child.Name, child.Path);
                 if (folder == LibraryRoot(vault))
                 {
                     var materials = new Button { Content = "Materials" };
                     materials.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
+                    materials.HorizontalContentAlignment = HorizontalAlignment.Left;
                     materials.Click += (sender, args) => ShowMaterials(vault.Root);
                     rows.Children.Add(materials);
                 }
@@ -237,16 +240,27 @@ namespace Frc6147.Pdm.AddIn.Ui
                         var full = vault.Full(path);
                         if (vault.ToVault(full) != path || !string.Equals(VaultPaths.Folder(path), folder, StringComparison.OrdinalIgnoreCase))
                             throw new PdmException("Invalid library path.");
-                        var content = new StackPanel { Orientation = Orientation.Horizontal };
-                        var picture = new Image { Width = 48, Height = 40, Margin = new Thickness(0, 0, 8, 0) };
+                        var content = new DockPanel();
+                        var icon = Theme.Icon("file", "Muted");
+                        icon.Margin = new Thickness(0, 0, 6, 0);
+                        content.Children.Add(icon);
+                        var picture = new Image { Width = 40, Height = 32, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
+                        DockPanel.SetDock(picture, Dock.Right);
                         content.Children.Add(picture);
-                        content.Children.Add(new TextBlock { Text = TreeBuilder.FileLabel(path, item.File.Description, _app.Rules), VerticalAlignment = VerticalAlignment.Center });
+                        content.Children.Add(new TextBlock { Text = TreeBuilder.FileLabel(path, item.File.Description, _app.Rules),
+                            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                         var button = new Button { Content = content, ToolTip = "Click to insert or drag into an assembly" };
                         button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
+                        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                        var menu = new ContextMenu();
+                        var card = new MenuItem { Header = "Data card" };
+                        card.Click += (s, e) => _ = RunPaneAction(() => OpenCard(path));
+                        menu.Items.Add(card);
+                        button.ContextMenu = menu;
                         async System.Threading.Tasks.Task<bool> Ready()
                         {
                             if (vault != _app.Vault || _app.Busy) return false;
-                            if (!System.IO.File.Exists(full) || VaultPaths.IsLfsPointer(full)) await _app.DownloadAsync(new[] { path });
+                            await PrepareFile(path);
                             return vault == _app.Vault && System.IO.File.Exists(full) && !VaultPaths.IsLfsPointer(full);
                         }
                         button.Click += async (s, e) =>
@@ -254,23 +268,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                             try { if (await Ready()) _app.Host.InsertComponent(full); }
                             catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
                         };
-                        Point? start = null;
-                        button.PreviewMouseLeftButtonDown += (s, e) => start = e.GetPosition(button);
-                        button.PreviewMouseMove += async (s, e) =>
-                        {
-                            if (start == null || e.LeftButton != MouseButtonState.Pressed) return;
-                            var delta = e.GetPosition(button) - start.Value;
-                            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-                            start = null;
-                            try
-                            {
-                                _app.Host.InsertTarget();
-                                if (await Ready() && Mouse.LeftButton == MouseButtonState.Pressed)
-                                    DragDrop.DoDragDrop(button, new DataObject(DataFormats.FileDrop, new[] { full }), DragDropEffects.Copy);
-                            }
-                            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
-                        };
+                        WireComponentDrag(button, _ => path);
                         rows.Children.Add(button);
                         _ = LoadPreview(item.PreviewOid, picture);
                     }
@@ -301,6 +299,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                             }
                         }
                         target.Source = cached;
+                        target.Visibility = Visibility.Visible;
                     }
                     catch (Exception ex) { Log.Warn("Library preview: " + ex.Message); }
                     finally { _previewSlots.Release(); }
@@ -464,6 +463,12 @@ namespace Frc6147.Pdm.AddIn.Ui
             _confirmGo.Click += (s, e) => Safe(() => { _confirmView.Visibility = Visibility.Collapsed; var a = _confirmAction; _confirmAction = null; a?.Invoke(); });
 
             WireSearch();
+            WireComponentDrag(_tree, source =>
+            {
+                if (Ancestor<System.Windows.Controls.Primitives.ToggleButton>(source) != null) return null;
+                var node = NodeFromSource(source);
+                return node != null && !node.IsFolder ? node.Path : null;
+            });
             _tree.SelectedItemChanged += (s, e) => Safe(() =>
             {
                 _selected = (e.NewValue as Node)?.Path;
@@ -585,7 +590,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             _checkInFiles.Children.Clear();
             foreach (var f in files)
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                var row = new DockPanel();
                 var (icon, token) = Theme.ForStatus(f.Kind);
                 var ic = Theme.Icon(icon, token);
                 ic.Margin = new Thickness(0, 0, 6, 0);
@@ -606,7 +611,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             UpdateCheckInButton();
             _confirmView.Visibility = Visibility.Collapsed;
             _checkInView.Visibility = Visibility.Visible;
-            _comment.Focus();
+            _checkInGo.Focus();
         }
 
         private List<string> CheckedFiles() =>
@@ -683,6 +688,8 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
             Item("download", "Get latest", true, () => _ = _app.GetLatestAsync());
             Item("folder-open", n.IsFolder ? "Open folder" : "Show in folder", true, () => _app.OpenFolder(n.Path));
+            if (n.IsFolder && CanUpload(n.Path))
+                Item("upload", "Upload CAD files", true, () => _ = RunPaneAction(() => UploadFolder(n.Path)));
             if (n.IsFolder && FolderRules.CanCreateIn(n.Path) && _app.Vault != null)
                 Item("folder-open", "New folder", true, () => _ = RunPaneAction(() => CreateFolder(n.Path)));
             if (n.IsFolder && !string.IsNullOrEmpty(n.Path) && _app.Vault != null)
@@ -740,6 +747,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var button = new Button { Content = caption, ToolTip = path, IsEnabled = !row.Missing,
                         Margin = new Thickness(Math.Max(0, row.Level - 1) * 8, 0, 0, 4) };
                     button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
+                    WireComponentDrag(button, _ => row.Missing ? null : path);
                     button.Click += async (sender, args) =>
                     {
                         if (_app.Busy || _app.Vault != vault) return;
@@ -767,7 +775,20 @@ namespace Frc6147.Pdm.AddIn.Ui
             var children = status.Files.Values.Where(f => f.Path.StartsWith(node.Path + "/", StringComparison.OrdinalIgnoreCase) &&
                 VaultPaths.IsCad(f.Path)).OrderBy(f => f.Path).ToList();
             var paths = children.Where(f => f.Tracked).Select(f => f.Path).ToArray();
-            if (paths.Length == 0) throw new PdmException("There are no saved CAD files in this folder.");
+            if (paths.Length == 0)
+            {
+                if (children.Any(f => f.New || f.Modified || f.Queued))
+                    throw new PdmException("Move or check in your local CAD files before deleting this folder.");
+                var local = await vault.Git.CheckAsync(vault.Root, new[] { "status", "--porcelain", "--untracked-files=all", "--", node.Path });
+                if (!string.IsNullOrWhiteSpace(local.Out))
+                    throw new PdmException("Move or check in your local changes before deleting this folder.");
+                if (!Ask.Show("Delete " + VaultPaths.FileName(node.Path) + "?", "Remove this empty vault folder?",
+                    "Delete folder", "Cancel", true)) return;
+                await vault.Portal.DeleteEmptyFolderAsync(node.Path, default);
+                await _app.GetLatestAsync();
+                _app.Show(MessageKind.Info, "Deleted the empty folder.");
+                return;
+            }
             var blocked = children.FirstOrDefault(f => f.New || f.Modified || f.OutOfDate || f.Queued || f.DeletedOnServer ||
                 f.PortalState == "Released" || f.PortalState == "Revising" || f.Lock != null && !f.LockMine);
             if (!status.Online || blocked != null)
@@ -790,6 +811,11 @@ namespace Frc6147.Pdm.AddIn.Ui
             foreach (var doc in close) _app.Host.CloseClean(doc);
             var result = await vault.DeleteAsync(paths, "Delete folder " + node.Path, default);
             if (!result.Ok) throw new PdmException(string.Join("\n", result.Problems));
+            if (!result.Queued && FolderRules.CanCreateIn(node.Path))
+            {
+                try { await vault.Portal.DeleteEmptyFolderAsync(node.Path, default); await _app.GetLatestAsync(); }
+                catch (Exception ex) { _app.Show(MessageKind.Warning, "CAD files deleted. " + ex.Message); _app.SoonRefresh(true); return; }
+            }
             _app.Show(MessageKind.Info, result.Queued ? "The deletion is waiting to send." : "Folder CAD files deleted.");
             _app.SoonRefresh(true);
         }
@@ -1149,6 +1175,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 Line(n.Name, "TextTitle");
                 var files = n.All().Count(x => !x.IsFolder);
                 Line(Vault.Plural(files, "file") + (n.Attention > 0 ? ", " + n.Attention + " to look at" : ""), "TextMuted", new Thickness(0, 4, 0, 0));
+                if (CanUpload(n.Path)) _details.Children.Add(FolderUploadButton(n.Path));
                 return;
             }
             var s = n.Status;

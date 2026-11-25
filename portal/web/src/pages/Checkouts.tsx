@@ -36,14 +36,14 @@ function BreakDialog({ lock, onClose }: { lock: Lock | null; onClose: () => void
                 { id: lock.id, reason: reason.trim() },
                 {
                   onSuccess: () => {
-                    toast(`Broke ${lock.owner}'s check out of ${what}.`);
+                    toast(`Broke ${lock.ownerName || lock.owner}'s check out of ${what}.`);
                     close();
                   },
                 },
               )
             }
           >
-            {brk.isPending ? "Breaking" : `Break ${lock?.owner}'s check out`}
+            {brk.isPending ? "Breaking" : `Break ${lock?.ownerName || lock?.owner}'s check out`}
           </Button>
         </>
       }
@@ -51,10 +51,10 @@ function BreakDialog({ lock, onClose }: { lock: Lock | null; onClose: () => void
       {lock && (
         <>
           <p>
-            <strong>{lock.owner}</strong> has <strong>{what}</strong> checked out <Time value={lock.lockedAt} mode="since" />.
+            <strong>{lock.ownerName || lock.owner}</strong> has <strong>{what}</strong> checked out <Time value={lock.lockedAt} mode="since" />.
           </p>
           <Notice kind="warning">
-            <p>Any changes {lock.owner} has not shared stay on their PC. Ask them to check in first if you can.</p>
+            <p>Any changes {lock.ownerName || lock.owner} has not shared stay on their PC. Ask them to check in first if you can.</p>
           </Notice>
           <TextArea label="Why (shown in the activity feed)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Cayden is away this week" />
           {brk.isError && (
@@ -112,7 +112,7 @@ export function CheckoutsPage() {
                       </span>
                     </td>
                     <td>
-                      <CheckoutBadge owner={l.owner} me={me.data?.login} />
+                      <CheckoutBadge owner={l.owner} ownerName={l.ownerName} me={me.data?.login} />
                     </td>
                     <td className={`nowrap${l.ageHours >= 72 ? " c-warning" : ""}`} title={new Date(l.lockedAt).toLocaleString()}>
                       {age(l.ageHours)}

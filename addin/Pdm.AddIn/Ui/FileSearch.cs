@@ -30,6 +30,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             {
                 if (list.SelectedItem is SearchResult row) _ = RunPaneAction(() => OpenSearchFile(row.Path));
             }
+            WireComponentDrag(list, source => (Ancestor<ListBoxItem>(source)?.Content as SearchResult)?.Path);
             list.SelectionChanged += (sender, args) => RenderDetails();
             input.TextChanged += (sender, args) => _ = SearchFiles();
             input.PreviewKeyDown += (sender, args) =>
@@ -262,13 +263,21 @@ namespace Frc6147.Pdm.AddIn.Ui
         {
             if (!VaultPaths.IsCad(path)) throw new PdmException("Select or open a vault CAD file.");
             var vault = _app.Vault;
+            var status = _app.Status?.Get(path);
+            var editable = status?.New == true || status?.LockMine == true;
+            if (!editable && CanCheckOut(status) && status.PortalState != "Released" && !status.OutOfDate &&
+                Ask.Show("Edit data card?", "Check out this file to edit its material, notes, and other properties.",
+                    "Check out and edit", "View card"))
+            {
+                await RequireCheckout(vault, new[] { path });
+                editable = true;
+            }
             var full = await PrepareFile(path);
             try
             {
                 var info = _app.Host.Describe(full) ?? throw new PdmException("Could not open this file.");
                 var rules = VaultRules.Load(vault.Root);
-                var status = _app.Status?.Get(path);
-                if (status?.New == true || status?.LockMine == true)
+                if (editable)
                     _app.Host.EditCard(full, path, rules, info, _app.Me);
                 else CardForm.Edit(path, rules, info, _app.Me, true, MaterialCatalog.Load(vault.Root));
             }

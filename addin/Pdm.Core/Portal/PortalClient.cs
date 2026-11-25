@@ -280,11 +280,17 @@ namespace Frc6147.Pdm.Core.Portal
         public Task<List<ShopGroup>> ShopAsync(CancellationToken ct) =>
             GetAsync<List<ShopGroup>>("/done" + RepoArg("?"), ct);
 
+        public Task<List<Vault.LockInfo>> LocksAsync(CancellationToken ct) =>
+            GetAsync<List<Vault.LockInfo>>("/locks" + RepoArg("?"), ct);
+
         public Task BreakCheckoutAsync(string id, string reason, CancellationToken ct) =>
             PostAsync<JsonElement>("/locks/" + Uri.EscapeDataString(id) + "/break" + RepoArg("?"), new { reason }, ct);
 
         public Task<JsonElement> CreateFolderAsync(string parent, string name, CancellationToken ct) =>
             PostAsync<JsonElement>("/folders", new { repo = _s.Repo, parent, name }, ct);
+
+        public Task<JsonElement> DeleteEmptyFolderAsync(string path, CancellationToken ct) =>
+            PostAsync<JsonElement>("/folders/delete", new { repo = _s.Repo, path }, ct);
 
         public Task<TreeDto> TreeAsync(string folder, CancellationToken ct) =>
             GetAsync<TreeDto>("/tree?path=" + Uri.EscapeDataString(folder ?? "") + RepoArg("&"), ct);
