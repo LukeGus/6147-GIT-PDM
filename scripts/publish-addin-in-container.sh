@@ -45,16 +45,12 @@ cat > "$stage/index.html" <<EOF
 <style>
 body { color-scheme: dark; color: #eeeDE8; background: #1a1917; font: 1rem system-ui; margin: 0; }
 main { box-sizing: border-box; margin: 0 auto; max-width: 42rem; padding: 2rem 1.25rem; }
-a { color: #ffd105; } li { margin-block: 0.75rem; }
+a { color: #ffd105; }
 </style>
 <main>
 <h1>Get 6147 PDM</h1>
-<p>Version $version. Save your work and close SOLIDWORKS before you run setup.</p>
-<ul>
-<li><a href="$installer">Download 6147 PDM for Windows</a></li>
-<li><a href="$machine">Download machine setup for school IT</a></li>
-</ul>
-<p>Open SOLIDWORKS 2026 after setup, then open the 6147 PDM tab. If setup says you need machine setup, ask your admin.</p>
+<p>Version $version</p>
+<p><a href="$installer">Download 6147 PDM for Windows (.exe)</a></p>
 </main>
 </html>
 EOF

@@ -5,7 +5,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 ## Set up this PC once
 
 1. Wait for the team lead to send the portal link, your sign-in details and the steps to connect. In a browser, sign in with your temporary password. Gitea will ask you to choose your own password. Use the new password for both the portal and the add-in.
-2. Close SOLIDWORKS. Under **Downloads** in the portal, click **Get 6147 PDM for Windows** and run the student installer. If setup asks for the machine installer, ask school IT or a PC admin to run it once on that PC.
+2. Close SOLIDWORKS. Under **Downloads** in the portal, click **Get 6147 PDM for Windows**, then download and run the Windows `.exe`. If the team logo is missing after setup, ask school IT or a PC admin to run the machine installer once on that PC.
 3. In SOLIDWORKS, click the team logo in the right task pane, then **Sign in**. Finish in the browser and return to SOLIDWORKS.
 4. Click **Set up vault**. All folders download by default. Use **Downloads** at the bottom of the pane to skip folders you rarely use.
 

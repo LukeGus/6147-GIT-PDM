@@ -59,7 +59,6 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 const
-  MachineKey = 'SOFTWARE\SolidWorks\Addins\{{#ComId}}';
   StartupKey = 'Software\SolidWorks\AddInsStartup\{{#ComId}}';
   StateKey = 'Software\FRC 6147\PDM\Installer';
 
@@ -168,9 +167,8 @@ begin
     RegWriteStringValue(HKCU, StateKey, 'StartupKey', StartupKey);
     RegWriteDWordValue(HKCU, StartupKey, '', 1);
   end;
-  if not RegKeyExists(HKLM64, MachineKey) then
-    SuppressibleMsgBox('6147 PDM is installed. Ask an admin to run the 6147 PDM machine setup from the portal once on this PC.',
-      mbInformation, MB_OK, IDOK);
+  if not WizardSilent then
+    SuppressibleMsgBox('6147 PDM is installed.', mbInformation, MB_OK, IDOK);
 end;
 
 function InitializeUninstall(): Boolean;

@@ -2,6 +2,11 @@
 
 Last updated: 2026-11-24.
 
+## Windows download and setup (0.9.9)
+
+- The private download page shows the current version and a single Windows EXE link. School IT can download the machine MSI by its direct URL.
+- Interactive setup confirms success with “6147 PDM is installed.” All 46 add-in unit checks passed, and the live EXE matched the packaged checksum.
+
 ## Portal weight display and add-in footer (0.9.8)
 
 - Web release `20261124-163348-b64770d7b4` shows file and configuration weights in pounds and accepts pounds for print calibration. The Materials page labels slicer settings and notes separately. The Reopen action has spacing beside the name in Shop history.
