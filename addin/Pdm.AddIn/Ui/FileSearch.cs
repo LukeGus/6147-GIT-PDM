@@ -208,8 +208,8 @@ namespace Frc6147.Pdm.AddIn.Ui
             var rows = Find<StackPanel>("ReferenceRows");
             rows.Children.Clear();
             Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Visible;
-            Find<TextBlock>("ReferencesTitle").Text = "Shop";
-            var loading = new TextBlock { Text = "Loading jobs..." };
+            Find<TextBlock>("ReferencesTitle").Text = "Done";
+            var loading = new TextBlock { Text = "Loading released parts..." };
             rows.Children.Add(loading);
             List<Core.Portal.ShopGroup> groups;
             try { groups = await vault.Portal.ShopAsync(default); }

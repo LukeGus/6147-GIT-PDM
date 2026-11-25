@@ -77,11 +77,11 @@ export function ShopPage() {
   return (
     <>
       <PageHead
-        title={archived ? "Shop history" : "Shop"}
+        title={archived ? "Done history" : "Done"}
         sub={q.data && total > 0 ? `${made} of ${total} released parts made.` : "Released parts, ready to make, with their files."}
         actions={
           <>
-            <Button onClick={() => setArchived(!archived)}>{archived ? "Active jobs" : "Shop history"}</Button>
+            <Button onClick={() => setArchived(!archived)}>{archived ? "Released parts" : "Done history"}</Button>
             {admin && !archived && <Button disabled={made === 0} onClick={() => setConfirming(true)}>Archive completed</Button>}
           </>
         }
@@ -89,11 +89,11 @@ export function ShopPage() {
       <Dialog open={confirming} title="Archive completed jobs?" onClose={() => setConfirming(false)}
         footer={<><Button onClick={() => setConfirming(false)}>Cancel</Button>
           <Button kind="primary" disabled={archive.isPending} onClick={() => changeArchive()}>Archive completed</Button></>}>
-        <p>Move {made} completed jobs to Shop history. Their made marks stay with the release.</p>
+        <p>Move {made} completed jobs to Done history. Their made marks stay with the release.</p>
       </Dialog>
       {q.isPending ? (
         <Card>
-          <Skeleton rows={8} label="Loading the shop list" />
+          <Skeleton rows={8} label="Loading released parts" />
         </Card>
       ) : q.isError ? (
         <Card>

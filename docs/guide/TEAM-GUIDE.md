@@ -35,9 +35,9 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 
 1. Check the model and drawing. Fill in the material for parts and the process for parts and assemblies. For a bought part, choose **Purchased** and enter the supplier and part number.
 2. Save and check in the model and drawing. Right-click the model in the 6147 tab and pick **Release**. Enter a comment, choose **Make shop package** and wait for the upload. The add-in needs to check out the model and its drawings to stamp the revision. If someone else has a lock, ask them to check in first. Anyone on the team can release.
-3. Open **Shop** in SOLIDWORKS to open the released drawing or model and see who released it. In the portal, open **Shop** to download the shop files. Mark **Made** when the part is done. To change a released model later, choose **Revise** in the 6147 tab and enter a reason. Check in the changes and release the next revision.
+3. Open **Done** in SOLIDWORKS to open the released drawing or model and see who released it. In the portal, open **Done** to download the shop files. Mark **Made** when the part is done. To change a released model later, choose **Revise** in the 6147 tab and enter a reason. Check in the changes and release the next revision.
 
-![Sample Shop row showing a part number, revision and download links](images/shop.png)
+![Sample released part showing a part number, revision and download links](images/shop.png)
 
 ## Five team rules
 

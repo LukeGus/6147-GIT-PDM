@@ -13,8 +13,9 @@ test("the menu opens and closes and every page fits the screen", async ({ page }
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Browse" })).toBeHidden();
   await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("link", { name: "Shop" }).click();
+  await page.getByRole("link", { name: "Done", exact: true }).click();
   await expect(page).toHaveURL(/\/shop$/);
+  await expect(page.getByRole("heading", { name: "Done", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Browse" })).toBeHidden();
   for (const path of ["/", "/shop", "/checkouts", "/downloads", "/deleted", "/browse"]) {
     await page.goto(path);

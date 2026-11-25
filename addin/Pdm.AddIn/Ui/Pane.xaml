@@ -64,7 +64,7 @@
           <UniformGrid x:Name="PaneNavigation" Rows="1" Columns="3" KeyboardNavigation.DirectionalNavigation="Cycle">
             <RadioButton x:Name="FilesTab" GroupName="VaultViews" Content="Files" Style="{DynamicResource PaneTab}" IsChecked="True" />
             <RadioButton x:Name="LibraryTab" GroupName="VaultViews" Content="Library" Style="{DynamicResource PaneTab}" />
-            <RadioButton x:Name="ShopTab" GroupName="VaultViews" Content="Shop" Style="{DynamicResource PaneTab}" />
+            <RadioButton x:Name="ShopTab" GroupName="VaultViews" Content="Done" Style="{DynamicResource PaneTab}" />
           </UniformGrid>
           <StackPanel x:Name="FilesHeader" Margin="0,8,0,4">
             <WrapPanel x:Name="FileCommands" Margin="0,0,0,8">

@@ -15,7 +15,7 @@
 | Download more folders | **Folders** in the 6147 tab. |
 | Add a screw or motor | Open and check out your assembly. Open **Library** and click the part name. |
 | Move a file | Right-click it in the 6147 tab and choose **Rename or move**. |
-| Send a design to the shop | Check it in, right-click the model and choose **Release**. Get the right revision from **Shop** in the portal. |
+| Send a design to the shop | Check it in, right-click the model and choose **Release**. Get the right revision from **Done** in the portal. |
 | See an old version | **History**, then **Open read-only**. For a deleted file, choose **Deleted files**, then **Restore**. |
 
 ## If you get stuck

@@ -77,7 +77,7 @@ function RecentReleases() {
   if (q.data.length === 0)
     return (
       <EmptyState icon={BadgeCheck} title="Nothing is released yet">
-        When a part is ready to make, release it from SOLIDWORKS. It then shows up here and in Shop.
+        When a part is ready to make, release it from SOLIDWORKS. It then shows up here and in Done.
       </EmptyState>
     );
   return (

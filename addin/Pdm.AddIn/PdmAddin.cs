@@ -159,7 +159,11 @@ namespace Frc6147.Pdm.AddIn
 
         private int OnThemeChange(int themeType, ref object colors)
         {
-            _app.Post(() => _pane.SetTheme(Theme.DarkFor(themeType)));
+            _app.Post(() =>
+            {
+                _pane.SetTheme(Theme.DarkFor(themeType));
+                _host?.UpdateSurface();
+            });
             return 0;
         }
 

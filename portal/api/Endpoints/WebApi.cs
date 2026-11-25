@@ -38,7 +38,7 @@ public static class WebApi
             var rel = await db.Releases.AsNoTracking().FirstOrDefaultAsync(r => r.Id == releaseId, ct)
                 ?? throw new PortalProblem(404, "That release was not found.");
             var allowed = (await qs.Shop(rel.Repo, ct)).Any(g => g.Items.Any(item => item.ReleaseId == releaseId));
-            if (!allowed) throw new PortalProblem(409, "This job is not in the active Shop list.");
+            if (!allowed) throw new PortalProblem(409, "This job is not in the active Done list.");
             var me = user.User();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await LockShopRelease(db, releaseId, ct);
@@ -70,7 +70,7 @@ public static class WebApi
             foreach (var id in ids) await LockShopRelease(db, id, ct);
             var count = await db.ShopMarks.Where(m => ids.Contains(m.ReleaseId) && m.Made && m.ArchivedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.ArchivedAt, now).SetProperty(m => m.ArchivedBy, me), ct);
-            if (count > 0) ActivityLog.Add(db, "shop", me, repo, $"{me} archived {count} completed Shop jobs");
+            if (count > 0) ActivityLog.Add(db, "shop", me, repo, $"{me} archived {count} completed jobs");
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             if (count > 0) hub.Publish(new PortalEvent("shop", repo, me, null, null, "archived"));
