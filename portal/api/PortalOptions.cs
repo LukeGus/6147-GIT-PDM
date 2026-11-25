@@ -12,6 +12,7 @@ public sealed class PortalOptions
     public string Org { get; set; } = "";
     public string VaultRepo { get; set; } = "vault";
     public string Branch { get; set; } = "main";
+    public string ArchiveDir { get; set; } = "Archive";
     // More repos to index besides the vault, separated by commas (the portal test repo).
     public string ExtraRepos { get; set; } = "";
     public string TeamName { get; set; } = "Team";

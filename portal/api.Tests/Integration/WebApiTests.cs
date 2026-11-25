@@ -102,6 +102,51 @@ public class WebApiTests(PortalFixture f)
         Assert.Equal(HttpStatusCode.NotFound, (await f.A.GetAsync($"/api/files/{id}/versions/999999999/download")).StatusCode);
     }
 
+    [Fact]
+    public async Task Portal_delete_keeps_history_and_respects_checkouts_and_releases()
+    {
+        Need();
+        using var a = await Clone.Make(f.UserA, PassA);
+        const string path = Folder + "/PortalDelete/6147-27-IN-0841 Spacer.SLDPRT";
+        const string released = Folder + "/PortalDelete/6147-27-IN-0842 Bracket.SLDPRT";
+        const string archived = "Archive/6147-27-IN-0843 Archived.SLDPRT";
+        a.Cad(path, "6147-27-IN-0841");
+        a.Cad(released, "6147-27-IN-0842");
+        a.Cad(archived, "6147-27-IN-0843");
+        await a.CommitPush("Seed portal deletion test");
+        await f.Index();
+        var id = await FileId(path);
+        async Task<long> Version(long fileId) =>
+            (await Json.Read(await f.A.GetAsync($"/api/files/{fileId}"))).GetProperty("latest").GetProperty("id").GetInt64();
+
+        var version = await Version(id);
+        var url = $"/api/files/{id}?versionId={version}";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.Anon.DeleteAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.Outsider.DeleteAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync($"/api/files/{id}?versionId={version + 1}")).StatusCode);
+
+        await a.Run("lfs", "lock", path);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync(url)).StatusCode);
+        await a.Run("lfs", "unlock", path);
+
+        var releasedId = await FileId(released);
+        await Json.Read(await f.A.PostAsync($"/api/files/{releasedId}/release", Put(new { comment = "Protect this revision" })));
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync($"/api/files/{releasedId}?versionId={await Version(releasedId)}")).StatusCode);
+        var archiveId = await FileId(archived);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.DeleteAsync($"/api/files/{archiveId}?versionId={await Version(archiveId)}")).StatusCode);
+
+        await Ok(await f.B.DeleteAsync(url));
+        Assert.Equal(HttpStatusCode.NoContent, (await f.B.DeleteAsync(url)).StatusCode);
+        var deleted = await Json.Read(await f.A.GetAsync("/api/deleted"));
+        var row = Assert.Single(deleted.EnumerateArray(), x => x.GetProperty("fileId").GetInt64() == id);
+        Assert.Equal(f.UserB, row.GetProperty("deletedBy").GetString());
+        var gitea = f.App.Services.GetRequiredService<Pdm.Portal.Gitea.GiteaClient>();
+        Assert.DoesNotContain(await gitea.ListLocks(f.Repo, CancellationToken.None), item => item.Path == path);
+        Assert.Null(await gitea.ReadText(f.Repo, Pdm.Portal.Indexing.VaultPaths.CadToMeta(path), CancellationToken.None));
+        var old = await f.A.GetAsync($"/api/files/{id}/versions/{version}/download");
+        Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(a.Dir, path)), await (await Ok(old)).ReadAsByteArrayAsync());
+    }
+
     private static async Task<HttpContent> Ok(HttpResponseMessage r)
     {
         Assert.True(r.IsSuccessStatusCode, $"{(int)r.StatusCode}: {await r.Content.ReadAsStringAsync()}");

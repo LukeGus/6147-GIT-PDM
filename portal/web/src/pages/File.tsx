@@ -1,7 +1,9 @@
-import { Box, ChevronRight, Download, FileDown, Image, Layers, ListTree, Network } from "lucide-react";
+import { Box, ChevronRight, Download, FileDown, Image, Layers, ListTree, Network, Trash2 } from "lucide-react";
 import { formatWeight } from "../lib/weight";
 import { Fragment, lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "../api/client";
 import { useBom, useFile, useHistory, useMe, useWhereUsed } from "../api/hooks";
 import type { FileDetail } from "../api/types";
 import { PageHead } from "../layout/Shell";
@@ -11,7 +13,9 @@ import {
   Button,
   Card,
   CheckoutBadge,
+  Dialog,
   EmptyState,
+  errorText,
   FileStateBadge,
   Icon,
   LoadError,
@@ -378,6 +382,56 @@ function Releases({ d }: { d: FileDetail }) {
   );
 }
 
+function DeleteReferences({ id }: { id: number }) {
+  const uses = useWhereUsed(id);
+  if (uses.isPending) return <p className="muted">Checking references?</p>;
+  if (uses.isError) return <p className="muted">Any assemblies or drawings using this file may lose their references.</p>;
+  if (uses.data.length === 0) return null;
+  return (
+    <>
+      <p>These files reference it and may need to be updated.</p>
+      <ul>
+        {[...new Set(uses.data.map((row) => row.path))].map((path) => <li key={path}>{path}</li>)}
+      </ul>
+    </>
+  );
+}
+
+function DeleteFileButton({ detail, versionId }: { detail: FileDetail; versionId: number }) {
+  const [confirmedVersion, setConfirmedVersion] = useState<number | null>(null);
+  const open = confirmedVersion !== null;
+  const qc = useQueryClient();
+  const file = detail.file;
+  const remove = useMutation({
+    mutationFn: () => api<void>("/files/" + file.id + "?versionId=" + confirmedVersion, { method: "DELETE" }),
+    onSuccess: () => {
+      setConfirmedVersion(null);
+      const stale = new Set(["activity", "bom", "deleted", "file", "history", "search", "tree", "whereUsed"]);
+      return qc.invalidateQueries({ predicate: (query) => stale.has(String(query.queryKey[0])) });
+    },
+  });
+  const blocked = detail.lock ? "Check in this file before deleting it." :
+    file.state !== "WorkInProgress" ? "The file must be in work before it can be deleted." : undefined;
+  const close = () => { if (!remove.isPending) setConfirmedVersion(null); };
+  return (
+    <>
+      <Button icon={Trash2} kind="danger" title={blocked} disabled={Boolean(blocked) || remove.isPending}
+        onClick={() => { remove.reset(); setConfirmedVersion(versionId); }}>Delete file</Button>
+      <Dialog open={open} title="Delete file?" onClose={close}
+        footer={<>
+          <Button onClick={close} disabled={remove.isPending}>Cancel</Button>
+          <Button kind="danger-fill" onClick={() => remove.mutate()} disabled={Boolean(blocked) || remove.isPending}>
+            {remove.isPending ? "Deleting?" : "Delete file"}
+          </Button>
+        </>}>
+        <p>Delete <strong>{file.name}</strong> from the shared vault? It will appear under Deleted with restore instructions.</p>
+        {open && <DeleteReferences id={file.id} />}
+        {remove.isError && <p role="alert">{errorText(remove.error)}</p>}
+      </Dialog>
+    </>
+  );
+}
+
 export default function FilePage() {
   const { id: raw } = useParams();
   const id = Number(raw);
@@ -415,9 +469,12 @@ export default function FilePage() {
   return (
     <>
       <PageHead
-        actions={!d.file.deleted && d.latest && <a className="btn" href={"/api/files/" + id + "/download"} download>
-          <Icon icon={Download} /> Download CAD
-        </a>}
+        actions={!d.file.deleted && d.latest && <>
+          <a className="btn" href={"/api/files/" + id + "/download"} download>
+            <Icon icon={Download} /> Download CAD
+          </a>
+          {d.file.kind !== "other" && <DeleteFileButton key={id} detail={d} versionId={d.latest.id} />}
+        </>}
         title={
           <div className="file-head">
             <Crumbs path={d.file.path} />

@@ -11,6 +11,7 @@ using Pdm.Portal.Gitea;
 using Pdm.Portal.Indexing;
 using Pdm.Portal.Numbers;
 using Pdm.Portal.Queries;
+using Pdm.Portal.Workflow;
 
 namespace Pdm.Portal.Endpoints;
 
@@ -104,6 +105,12 @@ public static class WebApi
             hub.Publish(new PortalEvent("shop", rel.Repo, me, rel.Path, rel.Number, "reopened"));
             return Results.NoContent();
         }).RequireAuthorization(PdmAuth.AdminPolicy).WithTags("Shop");
+
+        api.MapDelete("/files/{id:long}", async (long id, long versionId, ClaimsPrincipal user, WorkflowService workflow, CancellationToken ct) =>
+        {
+            await workflow.Delete(user.User(), id, versionId, ct);
+            return Results.NoContent();
+        }).WithTags("Files").WithSummary("Delete a checked-in CAD file and keep its history");
 
         api.MapGet("/files/{id:long}/download", (long id, PortalDb db, GiteaClient gitea, CancellationToken ct) =>
             Download(id, null, db, gitea, ct)).WithTags("Files").WithSummary("Download the latest checked-in version");

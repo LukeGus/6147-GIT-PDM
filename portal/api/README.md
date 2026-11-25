@@ -15,6 +15,7 @@ The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs in t
 | New part number | `POST /api/numbers {subsystem, kind, description?}` (kind `part` or `assembly`), `GET /api/numbers/mine` |
 | Search | `GET /api/search?q=` (number, name, path, property values) |
 | File | `GET /api/files/{id}`, `GET /api/files/by-path?path=` |
+| Delete a checked-in CAD file | `DELETE /api/files/{id}?versionId=` (in-work CAD with no checkout, recoverable from Deleted) |
 | History, BOM, where used | `GET /api/files/{id}/history`, `/bom?commit=`, `/where-used?commit=` |
 | Release, revise | `POST /api/files/{id}/release {commit?, comment}`, `POST /api/files/{id}/revise {reason}`, `GET /api/files/{id}/releases`, `GET /api/releases/{id}` |
 | Manufacturing files | `PUT` and `GET /api/releases/{id}/done/{name}` (pdf, dxf, dwg, step, stp, stl, 3mf, zip) |

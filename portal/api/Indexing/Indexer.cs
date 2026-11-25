@@ -48,6 +48,12 @@ public sealed class Indexer(
         return list;
     }
 
+    internal async Task<string?> BlobSha(string repo, string commit, string path, CancellationToken ct)
+    {
+        var (code, sha, _) = await GitFor(repo).RunRaw(ct, "rev-parse", "--verify", "--quiet", $"{commit}:{path}");
+        return code == 0 ? sha.Trim() : null;
+    }
+
     public async Task<List<IndexResult>> RunAll(CancellationToken ct)
     {
         var results = new List<IndexResult>();

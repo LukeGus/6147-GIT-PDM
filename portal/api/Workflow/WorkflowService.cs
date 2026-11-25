@@ -10,7 +10,8 @@ namespace Pdm.Portal.Workflow;
 
 public sealed record HookCheckResult(bool Ok, List<string> Problems);
 
-public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer indexer, EventHub hub, IOptions<PortalOptions> options)
+public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer indexer, EventHub hub, IOptions<PortalOptions> options,
+    ILogger<WorkflowService> log)
 {
     private readonly PortalOptions _o = options.Value;
 
@@ -37,8 +38,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var releaseKey = $"{file.Repo}/{file.Number ?? file.Id.ToString()}";
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(6147001, hashtext({releaseKey}))", ct);
+        await LockRevision(file, ct);
         db.ChangeTracker.Clear();
         file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
         if (expectedRevision != null && !string.IsNullOrEmpty(requestedSha))
@@ -125,6 +125,65 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         hub.Publish(new PortalEvent("release", file.Repo, user, version.Path, file.Number, $"{file.Number} rev {rev} released",
             new { fileId = file.Id, revision = rev, releaseId = release.Id }));
         return release;
+    }
+
+    private Task LockRevision(PdmFile file, CancellationToken ct)
+    {
+        var key = $"{file.Repo}/{file.Number ?? file.Id.ToString()}";
+        return db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(6147001, hashtext({key}))", ct);
+    }
+
+    public async Task Delete(string user, long fileId, long versionId, CancellationToken ct)
+    {
+        var file = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId, ct)
+            ?? throw new PortalProblem(404, "That file was not found.");
+        if (file.Deleted) return;
+        CheckDeletion(file, versionId);
+
+        var path = file.Path;
+        var repo = file.Repo;
+        var checkout = await gitea.LockFile(repo, path, ct);
+        try
+        {
+            if ((await indexer.Run(repo, false, ct)).Error != null)
+                throw new PortalProblem(503, "The portal is waiting to index the vault.");
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await LockRevision(file, ct);
+            file = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId, ct)
+                ?? throw new PortalProblem(404, "That file was not found.");
+            if (file.Deleted) return;
+            CheckDeletion(file, versionId);
+            if (file.Path != path) throw new PortalProblem(409, "The file moved. Refresh and try again.");
+
+            var version = await db.Versions.AsNoTracking().Include(v => v.Commit).SingleAsync(v => v.Id == versionId, ct);
+            var blob = await indexer.BlobSha(repo, version.Commit.Sha, path, ct)
+                ?? throw new PortalProblem(409, "The checked-in CAD file could not be found.");
+            var files = new List<(string Path, string Sha)> { (path, blob) };
+            if (version.MetaBlob != null) files.Add((VaultPaths.CadToMeta(path), version.MetaBlob));
+            await gitea.DeleteFiles(repo, $"Delete {file.Name}", user, $"{user}@{_o.UserEmailDomain}", files, ct);
+            if ((await indexer.Run(repo, false, ct)).Error != null)
+                throw new PortalProblem(503, "The deletion was saved. It will appear in Deleted after the portal indexes it.");
+            await tx.CommitAsync(ct);
+        }
+        finally
+        {
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try { await gitea.ForceUnlock(repo, checkout, cleanup.Token); }
+            catch (Exception ex) { log.LogWarning(ex, "Could not clear the portal checkout after deleting {Repo}/{Path}", repo, path); }
+        }
+    }
+
+    private void CheckDeletion(PdmFile file, long versionId)
+    {
+        if (!_o.IsWatched(file.Repo) || VaultPaths.KindFromPath(file.Path) == "other")
+            throw new PortalProblem(409, "Only checked-in CAD files can be deleted here.");
+        if (file.Path.StartsWith(_o.ArchiveDir.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase))
+            throw new PortalProblem(409, "The Archive is read-only.");
+        if (file.State != FileState.WorkInProgress)
+            throw new PortalProblem(409, "The file must be in work before it can be deleted.");
+        if (file.LatestVersionId != versionId)
+            throw new PortalProblem(409, "The file changed. Refresh and review the latest version before deleting it.");
     }
 
     public async Task<PdmFile> Revise(string user, long fileId, string? reason, CancellationToken ct)

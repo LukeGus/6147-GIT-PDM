@@ -152,6 +152,16 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         return all;
     }
 
+    public async Task<string> LockFile(string repo, string path, CancellationToken ct)
+    {
+        using var res = await http.SendAsync(Lfs(HttpMethod.Post, repo, "locks", new { path }), ct);
+        if (res.StatusCode == HttpStatusCode.Conflict)
+            throw new PortalProblem(409, "This file is checked out. Check it in before deleting it.");
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "POST lfs/locks", ct);
+        return (await res.Content.ReadFromJsonAsync<LockResponse>(Json, ct))?.Lock?.Id
+            ?? throw new GiteaException("Gitea returned no checkout ID.");
+    }
+
     public async Task ForceUnlock(string repo, string lockId, CancellationToken ct)
     {
         using var res = await http.SendAsync(Lfs(HttpMethod.Post, repo, $"locks/{Uri.EscapeDataString(lockId)}/unlock",
@@ -289,21 +299,30 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
     }
 
     // One commit on the branch that creates or updates text files. Sha is the old blob for updates (null to create).
-    public async Task<string> CommitFiles(string repo, string message, string authorName, string authorEmail,
-        IEnumerable<(string Path, string Text, string? Sha)> files, CancellationToken ct)
+    public Task<string> CommitFiles(string repo, string message, string authorName, string authorEmail,
+        IEnumerable<(string Path, string Text, string? Sha)> files, CancellationToken ct) =>
+        ChangeFiles(repo, message, authorName, authorEmail, files.Select(f => new
+        {
+            operation = f.Sha == null ? "create" : "update",
+            path = f.Path,
+            content = Convert.ToBase64String(Encoding.UTF8.GetBytes(f.Text)),
+            sha = f.Sha,
+        }), ct);
+
+    public Task<string> DeleteFiles(string repo, string message, string authorName, string authorEmail,
+        IEnumerable<(string Path, string Sha)> files, CancellationToken ct) =>
+        ChangeFiles(repo, message, authorName, authorEmail,
+            files.Select(f => new { operation = "delete", path = f.Path, sha = f.Sha }), ct);
+
+    private async Task<string> ChangeFiles<T>(string repo, string message, string authorName, string authorEmail,
+        IEnumerable<T> files, CancellationToken ct)
     {
         var body = new
         {
             branch = _o.Branch,
             message,
             author = new { name = authorName, email = authorEmail },
-            files = files.Select(f => new Dictionary<string, object?>
-            {
-                ["operation"] = f.Sha == null ? "create" : "update",
-                ["path"] = f.Path,
-                ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(f.Text)),
-                ["sha"] = f.Sha,
-            }).ToList(),
+            files = files.ToList(),
         };
         using var res = await http.SendAsync(Api(HttpMethod.Post, $"/repos/{_o.Org}/{repo}/contents", body), ct);
         if (res.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
@@ -327,5 +346,6 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
     private sealed record LockOwner(string Name);
     private sealed record LockDto(string Id, string Path, DateTimeOffset LockedAt, LockOwner? Owner);
     private sealed record LockList(List<LockDto>? Locks, string? NextCursor);
+    private sealed record LockResponse(LockDto? Lock);
     private sealed record TokenDto([property: JsonPropertyName("access_token")] string? AccessToken);
 }
