@@ -9,6 +9,7 @@ Last updated: 2026-11-25.
 - Fixed: after a check in or undo, a file that was still open in SOLIDWORKS stayed editable, so editing it never asked you to check it out. The add-in now sets the open file back to read-only, and an edit to any vault file you have not checked out asks you to check it out (or says who has it).
 - Fixed: a model that was deleted and restored lost its earlier releases in its release list, so the add-in picked the wrong next letter. Model releases are now also matched by part number.
 - Checks: portal API suite 78 tests (4 that failed during the run passed on rerun; a hook was briefly on the test repo), add-in suite 64 tests (the Windows credential test failed once in the full run and passed alone), 20 web tests, `scripts/test-server.sh` all checks, and `Test-CadVault.ps1 -G12` all 66 SOLIDWORKS checks. The SOLIDWORKS run covered changing and checking in a released part, the open part going read-only after check in, and rev B replacing rev A for the part and its drawing.
+- CT 104 runs API `20261125-220054-74a318dfcf` and the matching web release. The private feed serves add-in 0.9.18. The G12 test repo and its portal records were removed after the run.
 - `Test-CadVault.ps1` was out of date after the 0.9.6 and 0.9.7 UI changes and the folder rename. It now uses PLA, fills the card through Data card, skips old test library folders, waits longer for background previews and for automatic Get latest, reads the Library rows, and accepts display names in lock messages.
 
 ## File pane background while dialogs are open (0.9.12)
