@@ -22,7 +22,7 @@ Use a personal Admins account in the portal. Use the separate Gitea server admin
 ## Restore a file
 
 1. In the 6147 tab, get latest and open **History**. For a deleted file, open **Deleted files**, select it and choose **Restore**. If a folder was deleted, choose **All CAD files from the same deletion** to restore its parts together.
-2. For a file that still exists, open its history and use **Open read-only** to check the old version. Then choose **Roll back as a new version** if that is the one the team needs. A released design needs to be revised first.
+2. For a file that still exists, open its history and use **Open read-only** to check the old version. Then choose **Roll back as a new version** if that is the one the team needs. Release it again if the shop should make that version.
 3. After the restore is sent, run **Get latest**. Open the file and an assembly or drawing that uses it.
 
 ## Rebuild or update the server

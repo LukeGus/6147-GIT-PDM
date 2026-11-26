@@ -35,7 +35,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 
 1. Check the model and drawing. Fill in the material for parts and the process for parts and assemblies. For a bought part, choose **Purchased** and enter the supplier and part number.
 2. Save and check in the model and drawing. Right-click the model in the 6147 tab and pick **Release**. Enter a comment, choose **Make shop package** and wait for the upload. The add-in needs to check out the model and its drawings to stamp the revision. If someone else has a lock, ask them to check in first. Anyone on the team can release.
-3. Open **Done** in SOLIDWORKS to open the released drawing or model and see who released it. In the portal, open **Done** to download the shop files. Mark **Made** when the part is done. To change a released model later, choose **Revise** in the 6147 tab and enter a reason. Check in the changes and release the next revision.
+3. Open **Done** in SOLIDWORKS to open the released drawing or model and see who released it. In the portal, open **Done** to download the shop files. Mark **Made** when the part is done. You can keep working on a released part: check it out, change it and check it in like normal. The shop keeps making the released revision. When the new version is ready, choose **Release new revision**. It replaces the old one in **Done**.
 
 ![Sample released part showing a part number, revision and download links](images/shop.png)
 
@@ -50,7 +50,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 ## Help when something goes wrong
 
 - **Red lock.** Select the file to see who has it. Ask them to check in. If they are away, ask a team admin. Only an admin can break someone else's lock.
-- **Push refused.** The server stopped the check-in. Read the message in the 6147 tab, keep your edits and follow the note. If a file is released, talk to the team about revising it. If you are stuck, send the team lead the file name and the error text.
+- **Push refused.** The server stopped the check-in. Read the message in the 6147 tab, keep your edits and follow the note. If you are stuck, send the team lead the file name and the error text.
 - **Missing references.** Cancel the browse prompt before picking a copy from another folder. In the 6147 tab, run **Get latest** and download the missing parts or their folders. Reopen the assembly or drawing. Ask the team lead if the warning stays.
 - **Cannot connect.** Check the team connection and open the portal in your browser. Keep working only on files you already have checked out. Save on this PC. Check-ins that show **waiting to send** go through after you reconnect. Check that they finish before switching PCs.
 - **Saved outside the vault.** Keep the file where it is and ask the team lead how to bring it in. If an assembly uses it, keep the assembly too. The team lead can help keep the links between files intact.

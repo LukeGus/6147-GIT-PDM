@@ -202,15 +202,22 @@ if [[ -n "$fid" ]]; then
     if (
         cd "$work/live" || exit 1
         chmod u+w "$part"; head -c 64 /dev/urandom >> "$part"
-        git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "Change a released part" &&
+        # The add-in stamps the next revision on the card before it releases.
+        jq '.properties.Revision = "B"' ".pdm/meta/$part.json" > "$work/meta.json" && mv "$work/meta.json" ".pdm/meta/$part.json"
+        git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "Keep working on a released part" &&
             gitea_git "$GITEA_TEST_USER_A" "$apw" push -o "pdm-client=$ADDIN_VERSION" "${GITEA_URL}$GITEA_ORG/$TR.git" "HEAD:$VAULT_BRANCH" > "$work/push.txt" 2>&1
     ); then
-        fail "the hook let a released part change"
-    elif grep -q "is released (revision A)" "$work/push.txt"; then
-        ok "hook refuses a change to a released part:"
-        grep -E '^remote: +.*released' "$work/push.txt" | sed 's/^remote: */      /'
+        ok "hook lets work continue on a released part"
+        relb=""
+        for _ in $(seq 1 30); do
+            relb="$(papi POST "/files/$fid/release" -H "Content-Type: application/json" -d '{"comment": "Live check second release"}' 2>/dev/null)" &&
+                [[ "$(jq -r '.revision // empty' <<< "$relb" 2>/dev/null)" == B ]] && break
+            sleep 1
+        done
+        check "next release gives revision B and a Gitea tag" test "$(jq -r '"\(.revision) \(.tag)"' <<< "$relb")" = "B release/$num/B"
+        check "revision B replaces revision A" test "$(papi GET "/files/$fid/releases" | jq -r '.[1].revisedReason')" = "Replaced by rev B"
     else
-        fail "push was refused for another reason: $(grep '^remote:' "$work/push.txt" | head -3)"
+        fail "the hook refused a change to a released part: $(grep '^remote:' "$work/push.txt" | head -3)"
     fi
 fi
 

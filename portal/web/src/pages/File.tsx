@@ -356,12 +356,18 @@ function Releases({ d }: { d: FileDetail }) {
             </p>
             <p className="muted small">
               {r.releasedBy} released this <Time value={r.releasedAt} />.
-              {r.revisedAt && (
-                <>
-                  {" "}
-                  {r.revisedBy} started a revise <Time value={r.revisedAt} />: {r.revisedReason}
-                </>
-              )}
+              {r.revisedAt &&
+                (r.revisedReason?.startsWith("Replaced by") ? (
+                  <>
+                    {" "}
+                    {r.revisedReason} <Time value={r.revisedAt} />.
+                  </>
+                ) : (
+                  <>
+                    {" "}
+                    {r.revisedBy} started a revise <Time value={r.revisedAt} />: {r.revisedReason}
+                  </>
+                ))}
             </p>
             {r.packageStatus && <p className="muted small">{
               { Pending: "Exports pending", NeedsAttention: "Exports need attention", Ready: "Exports ready" }[r.packageStatus]
@@ -459,6 +465,7 @@ export default function FilePage() {
     );
 
   const d = q.data;
+  const current = d.releases.find((r) => !r.revisedAt);
   const tabs: { id: Tab; label: string }[] = [
     { id: "preview", label: "Preview" },
     { id: "card", label: "Data card" },
@@ -502,6 +509,11 @@ export default function FilePage() {
           <p>
             It is kept in history. See <Link to="/deleted">Deleted</Link> for how to get it back.
           </p>
+        </Notice>
+      )}
+      {d.file.state === "Released" && d.latest && current && d.latest.commit !== current.commit && (
+        <Notice title={`Changed since rev ${current.revision}`}>
+          <p>The shop still makes rev {current.revision}. Release again when the new version is ready, and it replaces rev {current.revision}.</p>
         </Notice>
       )}
       {d.file.state === "Revising" && (

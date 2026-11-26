@@ -59,21 +59,20 @@ namespace Frc6147.Pdm.AddIn
             try { return Doc.GetPathName(); } catch { return null; }
         }
 
-        // Editing a read-only vault file: offer to check it out (G1 showed this works without reopening).
+        // Editing a vault file you have not checked out: offer to check it out (G1 showed this works without reopening).
+        // The file can be open read-write without a check out, for example right after a check in, so the app decides.
         private int OnModify()
         {
+            if (_asked) return 0;
+            _asked = true;
             bool ro;
             try { ro = Doc.IsOpenedReadOnly(); } catch { ro = false; }
-            if (ro && !_asked)
-            {
-                _asked = true;
-                var path = PathNow();
-                _app.Post(() => _app.OfferCheckOut(path, this));
-            }
+            var path = PathNow();
+            _app.Post(() => _app.OfferCheckOut(path, this, ro));
             return 0;
         }
 
-        // After a check out or undo the file can be asked about again.
+        // After a check out, check in or undo the file can be asked about again.
         public void Reset() => _asked = false;
 
         // A save changes the file's status (changed, not checked in).

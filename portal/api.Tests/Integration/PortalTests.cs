@@ -298,7 +298,7 @@ public class PortalTests(PortalFixture f)
         Assert.Equal(drawing, releaseA.GetProperty("drawingPaths")[0].GetString());
         Assert.Equal(releaseA.GetProperty("id").GetInt64(), (await Json.Read(await f.B.GetAsync($"/api/files/{drawingId}/releases")))[0].GetProperty("id").GetInt64());
         foreach (var path in new[] { model, drawing, VaultPaths.CadToMeta(drawing) })
-            Assert.False((await Check(new { repo = f.Repo, pusher = f.UserA, paths = new[] { path } })).GetProperty("ok").GetBoolean());
+            Assert.True((await Check(new { repo = f.Repo, pusher = f.UserB, paths = new[] { path } })).GetProperty("ok").GetBoolean());
         await Json.Read(await f.A.PostAsync($"/api/files/{drawingId}/revise", Json.Body(new { reason = "Fit it to the frame" })));
         var opt = new[] { "pdm-revise=" + number };
         Assert.False((await Check(new { repo = f.Repo, pusher = f.UserA, options = opt, paths = new[] { model } })).GetProperty("ok").GetBoolean());
@@ -356,10 +356,9 @@ public class PortalTests(PortalFixture f)
         Assert.Contains($"{c1}	refs/tags/release/6147-27-IN-0401/A^{{}}", tags);
         Assert.Equal(HttpStatusCode.Conflict, (await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { comment = "again" }))).StatusCode);
 
-        // Released: everyone is refused, for the file and its meta file.
-        var r1 = await Check(new { repo = f.Repo, pusher = f.UserA, options = Array.Empty<string>(), paths = new[] { VaultPaths.CadToMeta(p) } });
-        Assert.False(r1.GetProperty("ok").GetBoolean());
-        Assert.Contains("released (revision A)", r1.GetProperty("problems")[0].GetString());
+        // Released files stay open for work. The next release replaces this one.
+        var r1 = await Check(new { repo = f.Repo, pusher = f.UserB, options = Array.Empty<string>(), paths = new[] { p, VaultPaths.CadToMeta(p) } });
+        Assert.True(r1.GetProperty("ok").GetBoolean());
         using (var bad = new HttpRequestMessage(HttpMethod.Post, "/api/hooks/check")
                { Content = Json.Body(new { repo = f.Repo, pusher = "x", paths = new[] { p } }) })
         {
@@ -370,7 +369,7 @@ public class PortalTests(PortalFixture f)
                    $"/api/hooks/check?repo={f.Repo}&pusher={f.UserA}&path={Uri.EscapeDataString(p)}&path=README.txt"))
         {
             get.Headers.Add("X-Pdm-Hook-Secret", "hook-secret");
-            Assert.False((await Json.Read(await f.Anon.SendAsync(get))).GetProperty("ok").GetBoolean());
+            Assert.True((await Json.Read(await f.Anon.SendAsync(get))).GetProperty("ok").GetBoolean());
         }
 
         var revised = await Json.Read(await f.A.PostAsync($"/api/files/{id}/revise", Json.Body(new { reason = "Hole too small" })));
@@ -404,6 +403,61 @@ public class PortalTests(PortalFixture f)
             (await f.A.PutAsync($"/api/releases/{relId}/done/big.stl", new ByteArrayContent(big))).StatusCode);
         var withShop = await Json.Read(await f.A.GetAsync($"/api/releases/{relId}"));
         Assert.Equal("Bracket.pdf", withShop.GetProperty("shopFiles").EnumerateArray().Single().GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Released_files_stay_open_and_the_next_release_replaces_it()
+    {
+        Need();
+        using var a = await Clone.Make(f.UserA, PassA);
+        using var b = await Clone.Make(f.UserB, PassB);
+        const string number = "6147-27-IN-0431";
+        var p = Folder + "/KeepWorking/" + number + " Spacer.SLDPRT";
+        a.Cad(p, number, revision: "A");
+        var c1 = await a.CommitPush("Prototype spacer");
+        await f.Index();
+        var id = await FileId(p);
+        var relA = await Json.Read(await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { commit = c1, comment = "Prototype" })));
+        Assert.Equal("A", relA.GetProperty("revision").GetString());
+
+        // Someone else keeps working on it without a revise.
+        await b.Run("pull", "-q", "--rebase", "origin", TestEnv.Need("BRANCH"));
+        b.Cad(p, number, revision: "B");
+        var c2 = await b.CommitPush("Thinner spacer");
+        await f.Index();
+        var working = await Json.Read(await f.A.GetAsync($"/api/files/{id}"));
+        Assert.Equal("Released", working.GetProperty("file").GetProperty("state").GetString());
+        Assert.Equal("A", working.GetProperty("file").GetProperty("revision").GetString());
+        Assert.Contains((await Json.Read(await f.A.GetAsync("/api/done"))).EnumerateArray()
+            .SelectMany(g => g.GetProperty("items").EnumerateArray()), i => i.GetProperty("number").GetString() == number &&
+            i.GetProperty("revision").GetString() == "A");
+
+        var relB = await Json.Read(await f.B.PostAsync($"/api/files/{id}/release", Json.Body(new { commit = c2, comment = "Final" })));
+        Assert.Equal("B", relB.GetProperty("revision").GetString());
+        var rels = await Json.Read(await f.A.GetAsync($"/api/files/{id}/releases"));
+        Assert.Equal("Replaced by rev B", rels[1].GetProperty("revisedReason").GetString());
+        Assert.Equal(JsonValueKind.Null, rels[0].GetProperty("revisedAt").ValueKind);
+        var items = (await Json.Read(await f.A.GetAsync("/api/done"))).EnumerateArray()
+            .SelectMany(g => g.GetProperty("items").EnumerateArray()).Where(i => i.GetProperty("number").GetString() == number).ToList();
+        Assert.Equal("B", Assert.Single(items).GetProperty("revision").GetString());
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await f.A.PostAsync($"/api/files/{id}/release", Json.Body(new { commit = c2, comment = "Same again" }))).StatusCode);
+
+        await f.App.Services.GetRequiredService<Indexer>().Run(f.Repo, true, CancellationToken.None);
+        var rebuilt = await Json.Read(await f.A.GetAsync($"/api/files/{await FileId(p)}"));
+        Assert.Equal("Released", rebuilt.GetProperty("file").GetProperty("state").GetString());
+        Assert.Equal("B", rebuilt.GetProperty("file").GetProperty("revision").GetString());
+
+        // A deleted and restored model still lists its earlier releases.
+        await a.Run("pull", "-q", "--rebase", "origin", TestEnv.Need("BRANCH"));
+        await a.Run("rm", "-q", "--", p, VaultPaths.CadToMeta(p));
+        await a.CommitPush("Delete spacer");
+        await f.Index();
+        a.Cad(p, number, revision: "B");
+        await a.CommitPush("Restore spacer");
+        await f.Index();
+        var restored = await Json.Read(await f.A.GetAsync($"/api/files/{await FileId(p)}/releases"));
+        Assert.Equal(["B", "A"], restored.EnumerateArray().Select(r => r.GetProperty("revision").GetString()).ToArray());
     }
 
     [Fact]

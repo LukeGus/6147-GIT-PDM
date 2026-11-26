@@ -265,7 +265,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             var vault = _app.Vault;
             var status = _app.Status?.Get(path);
             var editable = status?.New == true || status?.LockMine == true;
-            if (!editable && CanCheckOut(status) && status.PortalState != "Released" && !status.OutOfDate &&
+            if (!editable && CanCheckOut(status) && !status.OutOfDate &&
                 Ask.Show("Edit data card?", "Check out this file to edit its material, notes, and other properties.",
                     "Check out and edit", "View card"))
             {

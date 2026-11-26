@@ -21,7 +21,7 @@ Both print OK or FAIL for each check and end with "All checks passed".
 3. Run `powershell -STA -File scripts/Update-Library.ps1`. It opens a separate SOLIDWORKS session, checks in and releases the parts. The log is under `%LOCALAPPDATA%\6147 PDM\library-work`. One part can be retried by passing `-PartNumber` and its catalog number.
 4. After kickoff, open the official field page and SOLIDWORKS Kit of Parts page. Add the season under `seasons` in the catalog with separate `Field` and `KoP` arrays. Use the same fields as a vendor item. For a ZIP, add `zipEntry` with the exact path to the STEP file inside it, and hash the ZIP. Use small models for items the team needs. Run the update once with `-Content Field` and once with `-Content KoP`.
 
-Imported parts are fixed models for fit checks. The release gives the model a revision and locks it. Students pick `Library` in the vault folder list and use **Get latest** before inserting.
+Imported parts are fixed models for fit checks. The release gives the model a revision and tags it. Students pick `Library` in the vault folder list and use **Get latest** before inserting.
 
 Run `scripts/Test-Library.ps1 -PartNumber @('REV-21-1650', 'REV-21-3005', 'REV-21-2102')` from Windows PowerShell to check a real assembly. It checks the live library with a second account and puts the assembly in the portal test repo.
 
@@ -203,7 +203,7 @@ The material database uses the SOLIDWORKS 2026 entries for 6061-T6 (SS), 7075-T6
 - `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main`, `journalctl -u pdm-portal` (in the container, with sudo).
 
 ## Portal API
-All scripts run from your PC in Git Bash and are safe to run again. On a new server the order is: `run-setup.sh`, `admin-setup.sh`, `run-deploy.sh`, then `push-seed.sh`. The server hook asks the portal about released files, so check-ins stop until the portal is up.
+All scripts run from your PC in Git Bash and are safe to run again. On a new server the order is: `run-setup.sh`, `admin-setup.sh`, `run-deploy.sh`, then `push-seed.sh`. The server hook asks the portal about files being revised, so check-ins stop until the portal is up.
 
 1. Gitea side (service account `pdm-portal`, its token, the OAuth2 apps "6147 Portal" and "6147 PDM add-in", the push webhooks, the hook settings). `admin-setup.sh` runs it too:
    ```
@@ -273,7 +273,7 @@ The seed (`portal/web/e2e/seed.sh`) remakes `frc6147/pdm-portal-test` with sampl
 ### Restore CAD files
 
 1. Get latest in SOLIDWORKS. To bring back a deleted file, choose **Deleted files** at the bottom of the 6147 tab and select **Restore**. To restore a folder deletion, choose **All CAD files from the same deletion**.
-2. For a file still in the vault, select its version in **History**. Use **Open read-only** to check it. Then use **Roll back as a new version**. For a released file, use **Revise** first and release the corrected version after the check-in.
+2. For a file still in the vault, select its version in **History**. Use **Open read-only** to check it. Then use **Roll back as a new version**. For a released file, release the corrected version after the check-in. It replaces the old revision in Done.
 3. Confirm the restore was sent and open any assembly or drawing that uses the file. For release mistakes, confirm the revision and shop downloads too.
 
 ### Season and subsystems (Admin page)

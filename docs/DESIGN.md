@@ -14,7 +14,7 @@ We have no SOLIDWORKS PDM license, so we build the same thing on Git and Git LFS
 | Check in | Commit with a comment, push, release the lock |
 | Get latest | Pull, then reload anything open in SOLIDWORKS |
 | Data card | SOLIDWORKS custom properties, plus a small JSON meta file per CAD file |
-| Workflow | Work in progress, Released (rev A, B, C), Revise. Tracked by the portal |
+| Workflow | Work in progress, Released (rev A, B, C). Work goes on after a release, and the next release replaces it. Tracked by the portal |
 
 Students never see Git. The add-in does all of it.
 Why: Git LFS has file locking built in, which is the same idea as PDM check out, and Gitea gives us a free server with LFS and locks.
@@ -28,7 +28,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 | Container | CT 104 `pdm-git` on hera: Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on `local` (300 GB later), vmbr1 at 10.10.10.11/24, gateway 10.10.10.1, starts on boot. The firewall allows SSH, portal, Gitea and update feed ports from 10.10.10.0/24. Unattended security updates. | One small box is easy to rebuild from scripts. Unprivileged is safer. Tailscale traffic arrives NATed from hera, so the subnet rule covers it. |
 | Gitea | Pinned version (`GITEA_VERSION`). Org `frc6147`, repo `vault`, teams Team and Admins. LFS and LFS locks on. No open registration, no anonymous access. `main` is protected: no force push, no deletion. | Free, light, has LFS locks, an OAuth2 provider and a good API. |
 | PostgreSQL | Debian package, local only. Databases `gitea` and `portal`, each with its own user. | One database server for both, already in Debian. |
-| Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else, Released files, or anything in `Archive`. Reads locks with the read only `pdm-bot` account and asks the portal for the released check. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
+| Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else or anything in `Archive`. Reads locks with the read only `pdm-bot` account and asks the portal about files in the older revise state. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
 | Portal API | ASP.NET Core on .NET 10, EF Core, PostgreSQL. Hands out part numbers, indexes each push (Gitea webhook) from the meta files, stores previews and shop files by LFS oid, tracks release state, mirrors locks, sends live events (Server-Sent Events). | Gitea does not know about part numbers, properties, BOMs or releases. |
 | Portal web | React, Vite, TypeScript, three.js. Search, file pages (data card, history, where used, BOM, downloads), 3D viewer, Shop, Who has what, Activity, Admin. | One place for the whole team, including people without SOLIDWORKS open. |
 | Caddy | Port 3000 to Gitea (127.0.0.1:3001). Port 80 to the portal web app and `/api` to the API (127.0.0.1:5080). The download page and add-in update feed use private HTTPS on port 8443. Large bodies and long timeouts for LFS. | One front door. Gitea and the API only listen on localhost. |
@@ -113,10 +113,14 @@ Why rebase: history stays a straight line, which makes history and rollback simp
 | State | Means | Who moves it |
 |---|---|---|
 | Work in progress | Being designed. Anyone can check it out. | Starts here |
-| Released | Ready to make. The model and its saved drawings with the same number share a revision, a Git tag and a shop package. The server refuses changes to all files in the release. | Anyone on the team, with a comment |
-| Revise | Back to work in progress. The next release bumps the letter. | Anyone on the team, with a reason |
+| Released | Ready to make. The model and its saved drawings with the same number share a revision, a Git tag and a shop package. The tag keeps that exact version. People can keep checking out and checking in the file. | Anyone on the team, with a comment |
+| Release again | The next letter (rev B) is tagged from the newest check in and replaces rev A in Done. Rev A stays in history. | Anyone on the team, with a comment |
 
 Why anyone can release: the team is small and builds fast. The comment and the Git tag keep a record.
+
+Why work goes on after a release: the build team can make rev A while design keeps improving the part. Nobody has to stop and revise first. The shop always sees the newest release only.
+
+Files revised with the older Revise action keep its rules until they are checked in or released again.
 
 ## 6. Part numbers
 
@@ -134,7 +138,7 @@ Why: a number on every part is what the shop, the BOM and the build team talk in
 Three layers:
 1. On the PC: lockable files are read-only until checked out. Editing one in SOLIDWORKS asks "Check out?"
 2. In the add-in: check in only includes files you hold the lock for, plus new files.
-3. On the server: the pre-receive hook refuses a push that changes a file locked by someone else, a Released file (unless the push carries the revise option from the person who revised it), or anything under `Archive/`. Messages are plain, for example "Bracket.SLDPRT is checked out by Cayden. Ask Cayden to check it in first."
+3. On the server: the pre-receive hook refuses a push that changes a file locked by someone else, a file in the older revise state (unless the push carries the revise option from the person who revised it), or anything under `Archive/`. Messages are plain, for example "Bracket.SLDPRT is checked out by Cayden. Ask Cayden to check it in first."
 
 Why the hook: the Git LFS lock spec leaves enforcement to the server. G3 tested it (`docs/notes/lock-test.md`): Gitea alone accepts a push that changes a file someone else has locked, and git-lfs on the PC only warns unless `locksverify` is on. With the hook every such push is refused, even from plain Git. Only the admin account may change `Archive/`, with the push option `pdm-archive`.
 
@@ -144,7 +148,7 @@ Why the hook: the Git LFS lock spec leaves enforcement to the server. G3 tested 
 |---|---|---|
 | Get latest, check out, check in | yes | yes |
 | New part numbers | yes | yes |
-| Release and revise (with a comment) | yes | yes |
+| Release (with a comment) | yes | yes |
 | Delete a file (it stays in history) | yes | yes |
 | Break someone else's lock | no | yes |
 | Remove a Deleted record from the portal | no | yes |
@@ -203,10 +207,10 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 | Delete | Check out; `git rm -- "<p>" "<meta>"`; check in; `git lfs unlock --id <lock id>` |
 | Restore deleted | `git log --diff-filter=D --format=%H -1 -- "<p>"` gives `<c>`; `git restore --source=<c>^ -- "<p>" "<meta>"`; check in |
 | Release | Check in the model and its same-number drawings together. `POST /api/files/<id>/release` records them and creates one annotated tag `release/<number>/<rev>` through the Gitea API. |
-| Revise | `POST /api/files/<id>/revise` with a reason, then the next check in uses `git push -o pdm-revise=<number> origin main` |
+| Revise (older files only) | `POST /api/files/<id>/revise` with a reason, then the next check in uses `git push -o pdm-revise=<number> origin main`. The add-in no longer offers it. |
 | Who has what | `git lfs locks --json`, or the portal's mirror of Gitea's LFS locks |
 | Free disk space | `git lfs prune` (on a schedule) |
-| Server side check | pre-receive hook (`hooks/pre-receive.d/pdm`) reads old and new refs from stdin, lists the paths each new commit changes with `git diff-tree`, checks locks (Gitea LFS locks endpoint `/<owner>/<repo>.git/info/lfs/locks`), released files (portal) and `Archive/`. The pusher is `GITEA_PUSHER_NAME`; push options are in `GIT_PUSH_OPTION_*` |
+| Server side check | pre-receive hook (`hooks/pre-receive.d/pdm`) reads old and new refs from stdin, lists the paths each new commit changes with `git diff-tree`, checks locks (Gitea LFS locks endpoint `/<owner>/<repo>.git/info/lfs/locks`), files being revised (portal) and `Archive/`. The pusher is `GITEA_PUSHER_NAME`; push options are in `GIT_PUSH_OPTION_*` |
 
 git-lfs only makes lockable files read-only when they change between two commits, so a new clone's first checkout leaves them writable. The `post-checkout` call in Setup fixes that once; after it, `git lfs pull`, Get latest, lock and unlock keep them right (G4, `vault-seed/test-vault.sh`).
 

@@ -140,15 +140,22 @@ namespace Frc6147.Pdm.AddIn.Ui
         {
             ReleaseStage("Checking release requirements");
             var detail = await vault.Portal.FileByPathAsync(path, ct);
-            if (detail?.File?.Id != id || detail.File.State != "WorkInProgress" || string.IsNullOrWhiteSpace(detail.File.Number))
+            if (detail?.File?.Id != id || detail.File.State == "Revising" || string.IsNullOrWhiteSpace(detail.File.Number))
                 throw new PdmException("Check in a numbered working version before releasing.");
+            var drawingPaths = await vault.Portal.GetAsync<List<string>>("/files/" + id + "/release-drawings", ct) ?? new List<string>();
+            var latest = (await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + id + "/releases", ct))?.FirstOrDefault();
+            if (latest != null && detail.File.State == "Released" && detail.Latest?.Commit == latest.Commit)
+            {
+                var changed = false;
+                foreach (var drawing in drawingPaths)
+                    changed |= (await vault.Portal.FileByPathAsync(drawing, ct))?.Latest?.Commit != latest.Commit;
+                if (!changed) throw new PdmException("Nothing changed since rev " + latest.Revision + ". Check in your changes, then release again.");
+            }
             var form = new InputForm("Release " + VaultPaths.FileName(path));
             var comment = form.Text("What is this release for?");
             if (!form.Show("Release", () => string.IsNullOrWhiteSpace(comment.Text) ? "Enter a release comment." : null)) return null;
 
-            var drawingPaths = await vault.Portal.GetAsync<List<string>>("/files/" + id + "/release-drawings", ct) ?? new List<string>();
             var paths = new[] { path }.Concat(drawingPaths).ToList();
-            var latest = (await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + id + "/releases", ct))?.FirstOrDefault();
             var rules = VaultRules.Load(vault.Root);
             var revision = latest == null ? rules.Revisions.First : rules.Revisions.Next(latest.Revision);
             var initialLocks = await vault.LocksAsync(ct);

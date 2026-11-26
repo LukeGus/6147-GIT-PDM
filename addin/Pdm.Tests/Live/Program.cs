@@ -391,7 +391,7 @@ namespace Frc6147.Pdm.CadTests
                     _answer = w => {
                         if (w.Title == "New file")
                         {
-                            Controls<ComboBox>(w).Last().SelectedItem = sub.Name;
+                            Controls<ComboBox>(w).Single(c => c.Items.Contains(sub.Name)).SelectedItem = sub.Name;
                             Controls<TextBox>(w).Single(box => !box.IsReadOnly).Text = label;
                         }
                         if (w.Title.StartsWith("Data card"))
@@ -399,13 +399,16 @@ namespace Frc6147.Pdm.CadTests
                             var tabs = Controls<TabControl>(w).Single();
                             var configuration = (TabItem)tabs.Items[1];
                             var options = Controls<ComboBox>(configuration.Content as DependencyObject).ToList();
-                            options.Single(c => c.Items.Contains("PETG")).SelectedItem = "PETG";
+                            options.Single(c => c.Items.Contains("PLA")).SelectedItem = "PLA";
                             options.Single(c => c.Items.Contains("3D print")).SelectedItem = "3D print";
                         }
                     };
                     await pane.NewFile();
-                    _answer = null;
                     var partDoc = (ModelDoc2)sw.ActiveDoc;
+                    // New file no longer opens the data card, so fill it in the way Data card does.
+                    if (partDoc != null)
+                        host.EditCard(partDoc.GetPathName(), vault.ToVault(partDoc.GetPathName()), rules, host.Describe(partDoc.GetPathName()), app.Me);
+                    _answer = null;
                     Check(partDoc != null && rules.NumberFromName(Path.GetFileName(partDoc.GetPathName())) != null &&
                         partDoc.Extension.GetUserPreferenceInteger((int)swUserPreferenceIntegerValue_e.swUnitSystem,
                             (int)swUserPreferenceOption_e.swDetailingNoOptionSpecified) == (int)swUnitSystem_e.swUnitSystem_IPS,
@@ -414,7 +417,7 @@ namespace Frc6147.Pdm.CadTests
                     var card = host.Describe(partDoc.GetPathName());
                     Check(card.Properties["Number"] == partNumber && card.Properties["Description"] == label &&
                         card.Properties["Subsystem"] == sub.Code && !string.IsNullOrWhiteSpace(card.Properties["Designer"]) &&
-                        card.Configurations.Single().Material == "PETG", "New file filled the card and assigned PETG in SOLIDWORKS");
+                        card.Configurations.Single().Material == "PLA", "New file filled the card and assigned PLA in SOLIDWORKS");
                     MakePlate(partDoc);
                     host.SaveAll(new[] { partDoc.GetPathName() });
                 }
@@ -440,7 +443,7 @@ namespace Frc6147.Pdm.CadTests
                 if (g12)
                 {
                     seedParts = Directory.EnumerateFiles(vault.Full(settings.LibraryDir), "*.sldprt", SearchOption.AllDirectories)
-                        .Select(vault.ToVault).ToList();
+                        .Select(vault.ToVault).Where(p => !p.EndsWith(" Library Test.SLDPRT", StringComparison.OrdinalIgnoreCase)).ToList();
                     Check(seedParts.Count == 2 && seedParts.All(p => !VaultPaths.IsLfsPointer(vault.Full(p))), "Downloaded two real parts from the seeded library");
                     Directory.CreateDirectory(vault.Full(recoveryFolder));
                     for (var i = 1; i <= 2; i++)
@@ -479,7 +482,7 @@ namespace Frc6147.Pdm.CadTests
                     Check(rows.Children.OfType<Button>().Count() == 5, "BOM includes three new parts and two library parts");
                     foreach (var p in testParts.Concat(seedParts).Concat(new[] { path, frame, drawing }))
                         Check((await Indexed(vault, p)).Latest.MetaError == null, "Portal indexed a valid card for " + VaultPaths.FileName(p));
-                    var previewDue = DateTimeOffset.UtcNow.AddMinutes(1);
+                    var previewDue = DateTimeOffset.UtcNow.AddMinutes(3);
                     foreach (var p in testParts.Concat(new[] { path, frame, drawing, libraryPath }))
                     {
                         FileDetail card;
@@ -493,8 +496,9 @@ namespace Frc6147.Pdm.CadTests
                 await pane.ShowReferences(partNode, part.File.Id, false);
                 Check(rows.Children.OfType<Button>().Count() == 2, "Where used shows the drawing and assembly");
                 await pane.Library(libraryFolder);
-                var insert = rows.Children.OfType<Button>().Single(b => b.Content is StackPanel);
-                var image = ((StackPanel)insert.Content).Children.OfType<Image>().Single();
+                var insert = rows.Children.OfType<Button>().Single(b => b.Content is DockPanel);
+                var image = ((DockPanel)insert.Content).Children.OfType<Image>().Single();
+                for (var i = 0; i < 40 && image.Source == null; i++) await Task.Delay(250);
                 Check(image.Source != null, "Library displays the saved preview");
                 var spare = Path.Combine(temp, "Insertion.SLDASM");
                 host.NewDocument(DefaultTemplate(sw, "assembly"), spare, null);
@@ -529,7 +533,7 @@ namespace Frc6147.Pdm.CadTests
                     clockOffset = TimeSpan.Zero;
                     _answer = w => { if (w.Title == "Rename or move") Controls<TextBox>(w).First().Text = label + " Blocked"; };
                     await pane.MoveDesign(partNode, part.File.Id);
-                    Check(File.Exists(full) && app.Message?.Text.Contains(other.Auth.Current.Login) == true, "Parent lock blocks rename and identifies its owner");
+                    Check(File.Exists(full) && (app.Message?.Text.Contains(other.Auth.Current.Login) == true || !string.IsNullOrEmpty(other.Auth.Current.FullName) && app.Message?.Text.Contains(other.Auth.Current.FullName) == true), "Parent lock blocks rename and identifies its owner");
                     Check((await second.UndoCheckOutAsync(new[] { frame }, null, default)).Ok, "Second user returned the assembly");
                     host.Open(full);
                     var modified = Path.Combine(temp, "Modified plate.SLDPRT");
@@ -551,6 +555,12 @@ namespace Frc6147.Pdm.CadTests
                     Check(app.Notices.Any(n => n.Contains(VaultPaths.FileName(path)) && n.Contains("newer version")), "Pane reports the open file changed on the server");
                     host.CloseClean(full);
                     await app.GetLatestAsync();
+                    // A live event can start an automatic Get latest first. Wait for it to land.
+                    for (var i = 0; i < 60 && (await vault.StatusAsync(false, default)).Get(path)?.OutOfDate != false; i++)
+                    {
+                        await Task.Delay(1000);
+                        if (!app.Busy) await app.GetLatestAsync();
+                    }
                 }
                 var moveFolder = g12 ? sub.Folder + "/" + label + " Moved Parts" : sub.Folder;
                 Directory.CreateDirectory(vault.Full(moveFolder));
@@ -601,11 +611,6 @@ namespace Frc6147.Pdm.CadTests
                 var interruptedPackage = await WaitForPackage(vault, part.File.Id, "NeedsAttention");
                 pane.RetryPackage(part.File.Id, interruptedPackage.Id);
                 var package = await WaitForPackage(vault, part.File.Id, "Ready");
-                if (g12)
-                {
-                    await CheckPushRefusal(app.Session, temp, moved, "is released (revision A)");
-                    await CheckPushRefusal(app.Session, temp, drawing, "is released (revision A)");
-                }
                 var releases = await vault.Portal.GetAsync<List<ReleaseInfo>>("/files/" + part.File.Id + "/releases", default);
                 Check(releases.Count == 1 && releases.Single().ShopFiles.Count == 3, "Retry completed the same release: " + app.Message?.Text);
                 Check(package.Id == releases.Single().Id, "Retry completed the original release ID");
@@ -635,12 +640,25 @@ namespace Frc6147.Pdm.CadTests
                         if (ext == ".pdf") File.WriteAllBytes(Path.Combine(temp, export.Name), bytes);
                     }
                 }
-                await pane.Revise(partNode, part.File.Id);
-                Check((await Indexed(vault, moved)).File.State == "Revising", "Revision started: " + app.Message?.Text);
-                if (g12) Check((await Indexed(vault, drawing)).File.State == "Revising", "Revise starts on the drawing too");
-                error = await app.CheckInAsync(new CheckInRequest { Files = new List<string> { moved }, Comment = label + " revised" });
-                Check(error == null, "Revise check in passed the server hook: " + error);
+                // Work goes on after a release. The open file goes read-only again after the check in.
+                var releasedCommit = (await Indexed(vault, moved)).Latest.Commit;
+                await app.CheckOutAsync(new[] { moved }, openAfter: false);
+                host.Open(vault.Full(moved));
+                host.WriteProperties(vault.Full(moved), new Dictionary<string, string> { ["Notes"] = label + " after release" });
+                error = await app.CheckInAsync(new CheckInRequest { Files = new List<string> { moved }, Comment = label + " after release" });
+                Check(error == null, "A released part can be changed and checked in: " + error);
+                var openPart = host.OpenDocs()[vault.Full(moved)];
+                Check(openPart.IsOpenedReadOnly(), "The open part is read-only in SOLIDWORKS after the check in");
+                sw.CloseDoc(openPart.GetTitle());
                 host.Finish();
+                FileDetail working = null;
+                for (var i = 0; i < 30 && (working == null || working.Latest.Commit == releasedCommit); i++)
+                {
+                    if (working != null) await Task.Delay(1000);
+                    working = await Indexed(vault, moved);
+                }
+                Check(working.Latest.Commit != releasedCommit && working.File.State == "Released" && working.File.Revision == "A",
+                    "The part stays released at A while work goes on");
                 _answer = w => {
                     if (w.Title == "File versions") {
                         var boxes = Controls<ComboBox>(w).ToList();

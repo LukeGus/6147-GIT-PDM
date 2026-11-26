@@ -1,6 +1,15 @@
 # State
 
-Last updated: 2026-11-24.
+Last updated: 2026-11-25.
+
+## Keep working after a release, and the check out prompt (0.9.18)
+
+- A release no longer freezes the file. Rev A is tagged and goes to Done, and people can keep checking the file out and in. The next release (rev B) is tagged from the newest check in and replaces rev A in Done. Rev A shows "Replaced by rev B" in the portal and stays in history. Releasing the same check in twice is refused.
+- The add-in has **Release new revision** on released files and no longer shows **Revise**. Rename, move and delete work on released files too. The portal file page says when a released file has changed since its release. Files revised with the older Revise action keep its rules until they are checked in or released.
+- Fixed: after a check in or undo, a file that was still open in SOLIDWORKS stayed editable, so editing it never asked you to check it out. The add-in now sets the open file back to read-only, and an edit to any vault file you have not checked out asks you to check it out (or says who has it).
+- Fixed: a model that was deleted and restored lost its earlier releases in its release list, so the add-in picked the wrong next letter. Model releases are now also matched by part number.
+- Checks: portal API suite 78 tests (4 that failed during the run passed on rerun; a hook was briefly on the test repo), add-in suite 64 tests (the Windows credential test failed once in the full run and passed alone), 20 web tests, `scripts/test-server.sh` all checks, and `Test-CadVault.ps1 -G12` all 66 SOLIDWORKS checks. The SOLIDWORKS run covered changing and checking in a released part, the open part going read-only after check in, and rev B replacing rev A for the part and its drawing.
+- `Test-CadVault.ps1` was out of date after the 0.9.6 and 0.9.7 UI changes and the folder rename. It now uses PLA, fills the card through Data card, skips old test library folders, waits longer for background previews and for automatic Get latest, reads the Library rows, and accepts display names in lock messages.
 
 ## File pane background while dialogs are open (0.9.12)
 

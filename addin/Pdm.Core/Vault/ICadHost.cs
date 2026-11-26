@@ -55,6 +55,9 @@ namespace Frc6147.Pdm.Core.Vault
         // The files are now checked out and writable.
         void AfterCheckOut(IEnumerable<string> fullPaths);
 
+        // The files are read-only again. Open ones without unsaved changes become read-only too.
+        void AfterCheckOutEnds(IEnumerable<string> fullPaths);
+
         // Null when the host can't read this file.
         CadInfo Describe(string fullPath);
 
@@ -85,6 +88,7 @@ namespace Frc6147.Pdm.Core.Vault
         public void BeforeFilesChange(IEnumerable<string> fullPaths) { }
         public void AfterFilesChange(IEnumerable<string> fullPaths) { }
         public void AfterCheckOut(IEnumerable<string> fullPaths) { }
+        public void AfterCheckOutEnds(IEnumerable<string> fullPaths) { }
         public CadInfo Describe(string fullPath) => null;
         public void WriteProperties(string fullPath, IDictionary<string, string> fileProps) { }
         public void SaveAll(IEnumerable<string> fullPaths) { }

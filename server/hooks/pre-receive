@@ -3,7 +3,7 @@
 # Refuses a push that changes:
 #   a) a file checked out (LFS locked) by someone else
 #   b) anything in the Archive folder (only the admin account with push option pdm-archive may)
-#   c) a Released file, or one being revised by someone else (asks the portal)
+#   c) a file being revised by someone else (asks the portal). Released files stay open for work.
 # Settings come from pdm-hook.env next to app.ini. Messages are shown to the student, so keep them plain.
 set -uo pipefail
 
@@ -129,7 +129,7 @@ for ((i=0; i<${GIT_PUSH_OPTION_COUNT:-0}; i++)); do
     fi
 done
 
-# c) Released files. The portal knows which files are released or being revised.
+# c) Files being revised. The portal knows which ones.
 if [[ -n "$portal_url" ]]; then
     [[ -n "$hook_secret" ]] || broken "hook settings are missing"
     opts=()
@@ -144,7 +144,7 @@ if [[ -n "$portal_url" ]]; then
     # The secret goes in through a config on a pipe, so it never shows in the process list.
     answer="$(curl -fsS --max-time 20 -K <(printf 'header = "X-Pdm-Hook-Secret: %s"\n' "$hook_secret") \
         -H "Content-Type: application/json" --data-binary @- "$portal_url" <<< "$req" 2>/dev/null)" ||
-        broken "could not ask the portal which files are released"
+        broken "could not ask the portal which files are being revised"
     jq -e 'has("ok")' >/dev/null 2>&1 <<< "$answer" || broken "bad answer from the portal"
     while IFS= read -r line; do
         [[ -n "$line" ]] && problems+=("$line")

@@ -21,7 +21,7 @@ namespace Frc6147.Pdm.Core.Vault
         {
             if (s == null) throw new PdmException("An affected file is outside the indexed vault.");
             if (s.Lock != null && !s.LockMine) throw new PdmException(s.Lock.DisplayOwner + " has " + s.Name + " checked out.");
-            if (s.OutOfDate || s.PortalState == "Released" || s.Modified || s.New || s.DeletedOnServer || s.Queued)
+            if (s.OutOfDate || s.Modified || s.New || s.DeletedOnServer || s.Queued)
                 throw new PdmException("Check the status of " + s.Name + " before moving it.");
         }
 

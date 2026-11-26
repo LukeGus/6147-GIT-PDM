@@ -471,13 +471,22 @@ namespace Frc6147.Pdm.AddIn
         public async Task CheckOutAsync(IList<string> paths, bool openAfter = true)
         {
             var err = await Run("Checking out", (p, ct) => Vault.CheckOutAsync(paths, p, ct));
-            foreach (var w in _docs.Values) w.Reset();
+            ResetWatches();
             var first = paths.FirstOrDefault();
             if (err == null && openAfter && first != null && VaultPaths.IsCad(first) && Status?.Get(first)?.LockMine == true)
                 OpenFile(first);
         }
 
-        public Task UndoAsync(IList<string> paths) => Run("Undoing the check out", (p, ct) => Vault.UndoCheckOutAsync(paths, p, ct));
+        public async Task UndoAsync(IList<string> paths)
+        {
+            await Run("Undoing the check out", (p, ct) => Vault.UndoCheckOutAsync(paths, p, ct));
+            ResetWatches();
+        }
+
+        private void ResetWatches()
+        {
+            foreach (var w in _docs.Values) w.Reset();
+        }
 
         public Task DownloadAsync(IList<string> paths) => Run("Downloading", (p, ct) => Vault.DownloadAsync(paths, p, ct));
 
@@ -491,6 +500,7 @@ namespace Frc6147.Pdm.AddIn
         public async Task<string> CheckInAsync(CheckInRequest req)
         {
             var err = await Run("Checking in", (p, ct) => Vault.CheckInAsync(req, p, ct));
+            ResetWatches();
             if (err == null && Online && !_previewRetryScheduled) _ = FlushPreviewsSoon();
             return err;
         }
@@ -568,14 +578,16 @@ namespace Frc6147.Pdm.AddIn
             StopLive();
         }
 
-        // A student edited a read-only vault file. Offer to check it out.
-        public void OfferCheckOut(string fullPath, DocWatch w)
+        // A student edited a vault file they have not checked out. Offer to check it out.
+        public void OfferCheckOut(string fullPath, DocWatch w, bool readOnly)
         {
-            if (Vault == null || string.IsNullOrEmpty(fullPath)) return;
+            if (Vault == null || string.IsNullOrEmpty(fullPath)) { w.Reset(); return; }
             var vp = Vault.ToVault(fullPath);
             if (vp == null || !Vault.IsLockable(vp)) return;
             var name = Path.GetFileName(fullPath);
             var st = Status?.Get(vp);
+            // New files and your own check outs are fine. Look again on the next edit in case that changes.
+            if (!readOnly && (st == null || !st.Tracked || st.LockMine)) { w.Reset(); return; }
             if (st?.Lock != null && !st.LockMine)
             {
                 Ask.Tell(name + " is checked out by " + st.Lock.Owner,
@@ -583,7 +595,9 @@ namespace Frc6147.Pdm.AddIn
                     ". You can look and try things, but you can't save changes to it. Ask " + st.Lock.Owner + " to check it in first.");
                 return;
             }
-            if (!Ask.Show("Check out " + name + "?", name + " is read-only because it is not checked out. Check it out now so you can save your changes.",
+            if (!Ask.Show("Check out " + name + "?", readOnly
+                    ? name + " is read-only because it is not checked out. Check it out now so you can save your changes."
+                    : name + " is not checked out, so you can't check in your changes. Check it out now to keep working on it.",
                     "Check out")) return;
             _ = CheckOutAsync(new[] { vp }, openAfter: false);
         }

@@ -40,8 +40,8 @@ namespace Frc6147.Pdm.Core.Vault
             if (string.IsNullOrWhiteSpace(comment)) throw new PdmException("Enter a reason for deleting the file.");
             var status = await StatusAsync(true, ct).ConfigureAwait(false);
             var files = paths.Select(status.Get).ToArray();
-            if (!status.Online || files.Any(file => file == null || !file.LockMine || file.Modified || file.OutOfDate || file.DeletedOnServer ||
-                file.PortalState == "Released")) throw new PdmException("Get latest and check in any edits before deleting these files.");
+            if (!status.Online || files.Any(file => file == null || !file.LockMine || file.Modified || file.OutOfDate || file.DeletedOnServer))
+                throw new PdmException("Get latest and check in any edits before deleting these files.");
             foreach (var path in paths) CheckedCadPath(path);
             var args = paths.Concat(paths.Select(VaultPaths.MetaFor).Where(meta => File.Exists(Full(meta)))).ToList();
             var changed = await Git.CheckAsync(Root, new[] { "status", "--porcelain", "--" }.Concat(args), ct).ConfigureAwait(false);

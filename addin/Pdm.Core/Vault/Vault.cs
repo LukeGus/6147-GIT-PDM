@@ -251,6 +251,7 @@ namespace Frc6147.Pdm.Core.Vault
         // Lockable files are read-only unless I hold the lock. git-lfs mostly does this; this pass makes sure.
         public void FixReadOnly(IEnumerable<string> vaultPaths, ICollection<string> mine)
         {
+            var locked = new List<string>();
             foreach (var p in vaultPaths)
             {
                 if (!IsLockable(p)) continue;
@@ -261,9 +262,14 @@ namespace Frc6147.Pdm.Core.Vault
                     if (!fi.Exists) continue;
                     var shouldBeRO = !mine.Contains(p, StringComparer.OrdinalIgnoreCase);
                     if (fi.IsReadOnly != shouldBeRO) fi.IsReadOnly = shouldBeRO;
+                    if (shouldBeRO) locked.Add(f);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Warn("Read-only flag on " + p + ": " + ex.Message); }
             }
+            // SOLIDWORKS keeps an open file read-write until told, so an edit would not ask to check it out.
+            if (locked.Count == 0) return;
+            try { Host.AfterCheckOutEnds(locked); }
+            catch (Exception ex) { Log.Warn("Read-only state in SOLIDWORKS: " + ex.Message); }
         }
 
         // Runs git lfs with a progress file, so we can say "Downloading 12 of 40 files".

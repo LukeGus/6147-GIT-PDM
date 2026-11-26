@@ -53,9 +53,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         }
         if (file.Deleted) throw new PortalProblem(409, "That file was deleted. Restore it first.");
         if (string.IsNullOrEmpty(file.Number)) throw new PortalProblem(409, "This file has no part number, so it cannot be released.");
-        if (file.State == FileState.Released)
-            throw new PortalProblem(409, $"{file.Number} is already released at revision {file.Revision}. Revise it first.");
-        if (file.State == FileState.Revising)
+        if (file.State == FileState.Revising && !string.Equals(file.RevisingBy, user, StringComparison.OrdinalIgnoreCase))
             throw new PortalProblem(409, $"{file.Number} is being revised by {file.RevisingBy}. Check in the changes first.");
 
         IndexedCommit? commit;
@@ -74,6 +72,10 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         if (version == null || version.Change == "D")
             throw new PortalProblem(400, "The file is not in that check-in.");
 
+        var current = await db.Releases.Where(r => r.Repo == file.Repo && r.Number == file.Number && r.RevisedAt == null)
+            .OrderByDescending(r => r.ReleasedAt).FirstOrDefaultAsync(ct);
+        if (current != null && current.CommitSha == commit.Sha)
+            throw new PortalProblem(409, $"Revision {current.Revision} already covers this check-in. Check in your changes first.");
         var settings = await NumberService.LatestSettings(db, file.Repo, ct) ?? VaultSettings.Default(0, 0);
         var last = await db.Releases.Where(r => r.Repo == file.Repo && r.Number == file.Number)
             .OrderByDescending(r => r.ReleasedAt).Select(r => r.Revision).FirstOrDefaultAsync(ct);
@@ -91,7 +93,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         foreach (var drawing in drawings)
         {
             var saved = await db.Versions.FindAsync([drawing.LatestVersionId!.Value], ct);
-            if (drawing.State != FileState.WorkInProgress || saved == null || saved.Seq > commit.Seq || saved.Meta == null ||
+            if (saved == null || saved.Seq > commit.Seq || saved.Meta == null ||
                 !saved.Meta.RootElement.TryGetProperty("properties", out var props) || props.ValueKind != System.Text.Json.JsonValueKind.Object ||
                 !props.TryGetProperty("Revision", out var revision) || revision.ValueKind != System.Text.Json.JsonValueKind.String || revision.GetString() != rev)
                 throw new PortalProblem(409, $"Release from the 6147 tab to save {drawing.Name} at revision {rev}.");
@@ -106,21 +108,32 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         else if (tagCommit != commit.Sha)
             throw new PortalProblem(409, $"The tag {tag} points to a different check-in.");
 
+        var now = DateTimeOffset.UtcNow;
         var release = new Release
         {
             FileId = file.Id, Repo = file.Repo, Number = file.Number!, Revision = rev, Comment = comment.Trim(),
-            ReleasedBy = user, ReleasedAt = DateTimeOffset.UtcNow, CommitSha = commit.Sha, Path = version.Path,
+            ReleasedBy = user, ReleasedAt = now, CommitSha = commit.Sha, Path = version.Path,
             LfsOid = version.LfsOid, MetaBlob = version.MetaBlob, TagName = tag,
             DrawingPaths = drawings.Select(d => d.Path).Order().ToArray(),
             PackageStatus = exportPending ? "Pending" : null,
         };
-        db.Releases.Add(release);
-        file.State = FileState.Released;
-        file.Revision = rev;
-        foreach (var drawing in drawings)
+        // The new revision replaces the current one, so the Done list only shows the newest.
+        var replaced = await db.Releases.Where(r => r.Repo == file.Repo && r.Number == file.Number && r.RevisedAt == null)
+            .ToListAsync(ct);
+        foreach (var old in replaced)
         {
-            drawing.State = FileState.Released;
-            drawing.Revision = rev;
+            old.RevisedBy = user;
+            old.RevisedAt = now;
+            old.RevisedReason = $"Replaced by rev {rev}";
+        }
+        db.Releases.Add(release);
+        foreach (var member in drawings.Append(file))
+        {
+            member.State = FileState.Released;
+            member.Revision = rev;
+            member.RevisingBy = null;
+            member.RevisingSince = null;
+            member.RevisingReason = null;
         }
         ActivityLog.Add(db, "release", user, file.Repo, $"{user} released {file.Number} revision {rev}: {comment.Trim()}",
             file.Id, file.Number, version.Path, commit.Sha);
@@ -243,21 +256,15 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         var revise = pushOptions.Where(o => o.StartsWith("pdm-revise=", StringComparison.Ordinal))
             .Select(o => o["pdm-revise=".Length..].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Released files stay open for work. The release is a tagged snapshot, and the next release replaces it.
+        // Only the older revise flow still limits who can check in.
         var files = await db.Files.AsNoTracking()
-            .Where(f => f.Repo == repo && !f.Deleted && f.State != FileState.WorkInProgress && cad.Contains(f.Path.ToLower()))
+            .Where(f => f.Repo == repo && !f.Deleted && f.State == FileState.Revising && cad.Contains(f.Path.ToLower()))
             .ToListAsync(ct);
         foreach (var f in files.OrderBy(f => f.Path))
         {
             var name = VaultPaths.FileName(f.Path);
-            if (f.State == FileState.Released)
-            {
-                // The contents API runs the same Git hook. Allow the service account's protected deletion
-                // only while the portal holds this exact path's checkout and is submitting that commit.
-                if (!pusher.Equals(_o.ServiceUser, StringComparison.OrdinalIgnoreCase) ||
-                    !PortalDeletions.ContainsKey(DeletionKey(repo, f.Path)))
-                    problems.Add($"{name} is released (revision {f.Revision}). Use Revise in SOLIDWORKS before you change it.");
-            }
-            else if (!string.Equals(f.RevisingBy, pusher, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(f.RevisingBy, pusher, StringComparison.OrdinalIgnoreCase))
             {
                 problems.Add($"{name} is being revised by {f.RevisingBy}. Only {f.RevisingBy} can check in changes to it.");
             }

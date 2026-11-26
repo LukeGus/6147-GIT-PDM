@@ -697,15 +697,14 @@ namespace Frc6147.Pdm.AddIn.Ui
             if (!n.IsFolder && _app.Vault != null && PortalId(n) is long id && id > 0)
             {
                 Item("clock", "History", true, () => _ = RunPaneAction(() => History(n)));
-                Item("pencil", "Rename or move", s.Tracked && s.PortalState != "Released", () => _ = RunPaneAction(() => MoveDesign(n, id)));
+                Item("pencil", "Rename or move", s.Tracked, () => _ = RunPaneAction(() => MoveDesign(n, id)));
                 if (VaultPaths.Kind(n.Path) == "assembly") Item("file-plus", "Copy design", true, () => _ = RunPaneAction(() => CopyDesign(n)));
                 var pending = System.IO.File.Exists(JobFile(_app.Vault, id));
-                if (pending || s.PortalState != "Released")
-                    Item("badge-check", pending ? "Resume release" : "Release", true, () => _ = RunPaneAction(() => Release(n, id)));
+                Item("badge-check", pending ? "Resume release" : s.PortalState == "Released" ? "Release new revision" : "Release", true,
+                    () => _ = RunPaneAction(() => Release(n, id)));
                 if (PendingPackage(_app.Vault, id) != null)
                     Item("upload", "Retry manufacturing exports", true, () => RetryPackage(id));
-                Item("rotate-ccw", "Revise", s.PortalState == "Released", () => _ = RunPaneAction(() => Revise(n, id)));
-                Item("trash-2", "Delete file", s.Tracked && !s.Modified && s.PortalState != "Released", () => _ = RunPaneAction(() => Delete(n, id)));
+                Item("trash-2", "Delete file", s.Tracked && !s.Modified,() => _ = RunPaneAction(() => Delete(n, id)));
                 Item("file", "Where used", true, () => _ = ShowReferences(n, id, false));
                 if (VaultPaths.Kind(n.Path) == "assembly")
                     Item("file", "Bill of materials", true, () => _ = ShowReferences(n, id, true));
@@ -790,7 +789,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 return;
             }
             var blocked = children.FirstOrDefault(f => f.New || f.Modified || f.OutOfDate || f.Queued || f.DeletedOnServer ||
-                f.PortalState == "Released" || f.PortalState == "Revising" || f.Lock != null && !f.LockMine);
+                f.PortalState == "Revising" || f.Lock != null && !f.LockMine);
             if (!status.Online || blocked != null)
                 throw new PdmException(blocked == null ? "Connect to the server before deleting a folder." :
                     "Check the status of " + blocked.Path + " before deleting this folder. " + blocked.Words);
@@ -836,6 +835,8 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var warning = uses.Count == 0 ? "You can restore it from History." :
                     "These files use it and will lose their reference:\n" + string.Join("\n", uses);
                 if (openParents.Count > 0) warning += "\nOpen parents will close.";
+                if (node.Status?.PortalState == "Released")
+                    warning += "\nIt is released at rev " + node.Status.Revision + ". The release stays in history but leaves the Done list.";
                 if (!Ask.Show("Delete " + VaultPaths.FileName(node.Path) + "?", warning, "Delete file", "Cancel", true)) return;
                 var lockResult = await vault.CheckOutAsync(new[] { node.Path }, null, default);
                 if (!lockResult.Ok) throw new PdmException(string.Join("\n", lockResult.Problems.Concat(lockResult.OutOfDate)));

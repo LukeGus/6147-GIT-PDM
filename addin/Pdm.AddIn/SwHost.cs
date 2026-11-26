@@ -139,6 +139,18 @@ namespace Frc6147.Pdm.AddIn
             }
         });
 
+        public void AfterCheckOutEnds(IEnumerable<string> fullPaths) => On(() =>
+        {
+            var open = OpenDocs();
+            foreach (var p in fullPaths.Select(Norm).Where(open.ContainsKey))
+            {
+                var doc = open[p];
+                if (doc.IsOpenedReadOnly() || doc.GetSaveFlag() || !File.Exists(p) || !new FileInfo(p).IsReadOnly) continue;
+                Log.Info("SetReadOnlyState(true) for " + Path.GetFileName(p) + ": " + doc.SetReadOnlyState(true) +
+                    (doc.GetSaveFlag() ? ", marked changed" : "") + (doc.Visible ? "" : ", hidden"));
+            }
+        });
+
         private ModelDoc2 Get(string fullPath, bool openIfClosed)
         {
             var p = Norm(fullPath);

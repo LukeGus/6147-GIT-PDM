@@ -91,7 +91,9 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, M
             DisplayOptional(await membership.DisplayNames(ct), f.RevisingBy), f.RevisingSince, f.RevisingReason, previews, await Releases(f.Id, ct));
     }
 
+    // A restored model is a new file row, so its earlier releases are found by number too.
     private IQueryable<Release> ReleasesFor(long fileId) => db.Releases.Where(r => r.FileId == fileId ||
+        db.Files.Any(f => f.Id == fileId && f.Repo == r.Repo && f.Kind != "drawing" && f.Number != null && f.Number == r.Number) ||
         db.Files.Any(f => f.Id == fileId && f.Repo == r.Repo && f.Kind == "drawing" &&
             (r.DrawingPaths.Contains(f.Path) || db.Versions.Any(v => v.FileId == f.Id && r.DrawingPaths.Contains(v.Path)))));
 
