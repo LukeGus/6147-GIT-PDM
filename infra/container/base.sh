@@ -119,8 +119,8 @@ enabled = true
 port = $SSH_PORT
 backend = systemd
 banaction = nftables-multiport
-# Tailscale traffic arrives from the gateway, so banning it would lock everyone out.
-ignoreip = 127.0.0.1/8 ::1 $CT_GATEWAY
+# Tailscale traffic arrives from the gateway and WireGuard traffic from its server, so banning either locks everyone out.
+ignoreip = 127.0.0.1/8 ::1 $CT_GATEWAY ${SSH_TRUSTED_IPS:-}
 EOF
 systemctl enable fail2ban
 systemctl restart fail2ban

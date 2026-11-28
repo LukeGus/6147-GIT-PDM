@@ -53,6 +53,11 @@ a { color: #ffd105; }
 <main>
 <h1>Get 6147 PDM</h1>
 <p>Version $version</p>
+<h2>1. Machine setup (once per PC, needs admin)</h2>
+<p>A PC admin runs this once on each PC. Skip it if 6147 PDM already works for someone on this PC.</p>
+<p><a href="$machine">Download machine setup (.msi)</a></p>
+<h2>2. 6147 PDM (each person)</h2>
+<p>Close SOLIDWORKS, then run this from your own Windows account. No admin needed.</p>
 <p><a href="$msi">Download 6147 PDM for Windows (.msi)</a></p>
 </main>
 </html>

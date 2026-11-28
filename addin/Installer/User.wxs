@@ -8,7 +8,7 @@
       <RegistrySearch Id="MachineRegistration" Root="HKLM" Key="SOFTWARE\SolidWorks\Addins\$(var.ComId)"
                       Type="raw" Bitness="always64" />
     </Property>
-    <Launch Condition="Installed OR PDM_SOLIDWORKS" Message="Ask your administrator to register 6147 PDM for SOLIDWORKS on this PC first." />
+    <Launch Condition="Installed OR PDM_SOLIDWORKS" Message="This PC needs the 6147 PDM machine setup first. Ask a PC admin to run the Machine .msi from the Get 6147 PDM page, then run this again." />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="PdmInstall" Name="$(var.InstallName)">
         <Directory Id="PdmApp" Name="app" />

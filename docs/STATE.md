@@ -1,6 +1,13 @@
 # State
 
-Last updated: 2026-11-25.
+Last updated: 2026-11-28.
+
+## WireGuard access and the machine setup link (0.9.19)
+
+- Luke's WireGuard server runs in VM 100 (10.10.10.10). hera sends UDP 51820 to it. Clients get 10.8.0.x and reach CT 104 from 10.10.10.10, so the CT firewall already lets them in. Checked from Luke's PC over WireGuard: the portal, Gitea and the update feed all answered, and CT 104 saw the connections come from 10.10.10.10. While Tailscale is on, Windows still prefers Tailscale for 10.10.10.0/24.
+- fail2ban now never bans `SSH_TRUSTED_IPS` (10.10.10.10), since every WireGuard user shares that address.
+- The private download page now links the machine setup MSI as step 1 and the student MSI as step 2. The student MSI's message on a PC without machine setup now says to run the Machine .msi from that page.
+- The private feed serves add-in 0.9.19.
 
 ## Keep working after a release, and the check out prompt (0.9.18)
 
@@ -185,7 +192,7 @@ G8 verified add-in 0.8.0 in SOLIDWORKS. Click and drag to insert both passed (dr
 | Time zone | America/Chicago |
 | Login | `ssh pdmadmin@10.10.10.11` with your `id_ed25519` key. sudo without password. Root login and passwords are off. |
 | Firewall | nftables, inbound policy drop. Allows loopback, established connections, ping, and TCP 22, 80, 3000 and 8443 from 10.10.10.0/24. Rules in `/etc/nftables.conf`, written by `base.sh`. |
-| fail2ban | sshd jail, systemd backend, nftables bans. 10.10.10.1 (hera) is never banned, because all Tailscale traffic arrives from it. |
+| fail2ban | sshd jail, systemd backend, nftables bans. 10.10.10.1 (hera) and `SSH_TRUSTED_IPS` (10.10.10.10, the WireGuard server) are never banned, because all Tailscale and WireGuard traffic arrives from them. |
 | Updates | unattended-upgrades, daily, Debian security archive only |
 | Time | chrony runs with `-x` (watch only). An unprivileged CT cannot set the clock; it uses hera's clock. |
 | SSH service | `ssh.service`; the template's `ssh.socket` is turned off (both on broke reloads) |
