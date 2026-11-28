@@ -525,7 +525,8 @@ namespace Frc6147.Pdm.AddIn
 
         // Files that could go in a check in: mine, new or changed.
         public List<FileStatus> CheckInCandidates() =>
-            Status?.Files.Values.Where(f => f.Kind == StatusKind.CheckedOutByMe || f.Kind == StatusKind.New || f.Kind == StatusKind.Modified)
+            Status?.Files.Values.Where(f => !f.NotOnThisPc &&
+                    (f.Kind == StatusKind.CheckedOutByMe || f.Kind == StatusKind.New || f.Kind == StatusKind.Modified))
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList() ?? new List<FileStatus>();
 
         // Children of an assembly that live in the vault, for "include children".

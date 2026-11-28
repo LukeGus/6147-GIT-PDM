@@ -100,6 +100,21 @@ namespace Frc6147.Pdm.Tests
         }
 
         [Fact]
+        public void MyLockOnAFileNotDownloadedHereIsNotOnThisPc()
+        {
+            var i = Inputs();
+            i.Server.Add(new StatusEntry { Code = "A", Path = "a/Brand.SLDPRT" });
+            i.Locks.Add(new LockInfo { Path = "a/Brand.SLDPRT", Owner = "luke" });
+            i.Locks.Add(new LockInfo { Path = "a/One.SLDPRT", Owner = "luke" });
+            i.Local.Add(new StatusEntry { Code = "D", Path = "a/Two.SLDPRT" });
+            var m = StatusMerge.Merge(i);
+            Assert.Equal(StatusKind.CheckedOutByMe, m["a/Brand.SLDPRT"].Kind);
+            Assert.True(m["a/Brand.SLDPRT"].NotOnThisPc);
+            Assert.False(m["a/One.SLDPRT"].NotOnThisPc);
+            Assert.False(m["a/Two.SLDPRT"].NotOnThisPc);
+        }
+
+        [Fact]
         public void QueuedBeatsMineAndOthersBeatEverything()
         {
             var i = Inputs();

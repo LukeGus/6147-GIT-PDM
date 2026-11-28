@@ -333,6 +333,7 @@ namespace Frc6147.Pdm.Core.Vault
             {
                 var s = st.Get(p);
                 if (s == null) { res.Problems.Add(VaultPaths.FileName(p) + " is not in the vault."); continue; }
+                if (s.NotOnThisPc) { res.Problems.Add(s.Name + " is not on this PC yet. Choose Get latest first."); continue; }
                 if (s.New || !s.Lockable) continue;
                 if (s.Lock == null || !s.LockMine)
                     res.Problems.Add(s.Lock != null

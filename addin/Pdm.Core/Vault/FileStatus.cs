@@ -54,6 +54,9 @@ namespace Frc6147.Pdm.Core.Vault
 
         public string Name => VaultPaths.FileName(Path);
 
+        // Locked or listed, but never downloaded here (for example new on the server).
+        public bool NotOnThisPc => !Exists && !DeletedLocally;
+
         public string Notice(bool isOpen, VaultRules rules, IList<string> picked, DateTimeOffset now)
         {
             if (isOpen && (DeletedOnServer || OutOfDate))
