@@ -74,15 +74,15 @@ test("admins add a person, reset the password, turn them off and on", async ({ p
 test("admins change subsystems, which checks in the settings", async ({ page }) => {
   await page.goto("/admin");
   await page.getByRole("tab", { name: "Season and subsystems" }).click();
-  const save = page.getByRole("button", { name: /^Save|No changes to save/ });
-  await expect(save).toHaveText("No changes to save");
+  const save = page.getByRole("button", { name: /^Save|Ensure season folders/ });
+  await expect(save).toHaveText("Ensure season folders");
   await page.getByRole("button", { name: "Add a subsystem" }).click();
-  const last = page.locator(".sub-edit").last();
+  const last = page.locator(".sub-edit:not(.sub-edit--one)").last();
   await last.getByLabel("Code").fill("zz");
   await last.getByLabel("Name").fill("Test Bay");
   await expect(save).toHaveText("Save: add ZZ");
   await save.click();
-  await expect(page.getByText("Saved. The change is checked in to the vault.")).toBeVisible();
+  await expect(page.getByText("Season settings and folders are up to date.")).toBeVisible();
 
   await page.goto(`/browse/${env.season}/Robot`);
   await expect(page.getByRole("link", { name: "ZZ Test Bay" })).toBeVisible();
@@ -92,13 +92,13 @@ test("admins change subsystems, which checks in the settings", async ({ page }) 
   await page.getByRole("button", { name: "Remove ZZ" }).click();
   await expect(save).toHaveText("Save: remove ZZ");
   await save.click();
-  await expect(page.getByText("Saved. The change is checked in to the vault.")).toBeVisible();
+  await expect(page.getByText("Season settings and folders are up to date.")).toBeVisible();
 
   await page.getByRole("button", { name: "Remove IN" }).click();
   await save.click();
   await expect(page.getByText("IN Intake already has part numbers or files, so it cannot be removed.")).toBeVisible();
   await page.getByRole("button", { name: "Undo my edits" }).click();
-  await expect(save).toHaveText("No changes to save");
+  await expect(save).toHaveText("Ensure season folders");
 });
 
 test("admins see storage, add-in versions and the restore command", async ({ page }) => {

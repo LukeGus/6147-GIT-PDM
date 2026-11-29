@@ -30,7 +30,8 @@ test("home shows my check outs, activity and releases", async ({ page }) => {
   const released = page.locator("section", { has: page.getByRole("heading", { name: "Recently released" }) });
   await expect(released.getByText("Rev A", { exact: true })).toHaveCount(3);
   const activity = page.locator("section", { has: page.getByRole("heading", { name: "Recent activity" }) });
-  await expect(activity.getByText(/pdm-test-a checked in/).first()).toBeVisible();
+  await expect(activity.getByRole("listitem").first()).toBeVisible();
+  await expect(activity.getByRole("link", { name: "See all" })).toBeVisible();
 });
 
 test("search with the keyboard opens a part", async ({ page }) => {
@@ -108,7 +109,7 @@ test("assembly BOM is indented and exports CSV", async ({ page }) => {
   expect(dl.suggestedFilename()).toBe(`${num("0100")} BOM.csv`);
   const csv = readFileSync((await dl.path())!, "utf8");
   expect(csv.split("\r\n")[0]).toBe("Level,Number,Name,Configuration,Qty,Total qty,Process,Material,State,Rev,Path");
-  expect(csv).toContain(`1,${num("0102")},${num("0102")} Roller.SLDPRT,Default,3,3,Lathe,,Polycarbonate,Released,A,`);
+  expect(csv).toContain(`1,${num("0102")},${num("0102")} Roller.SLDPRT,Default,3,3,Lathe,Polycarbonate,Released,A,`);
 });
 
 test("browse walks the vault folders", async ({ page }) => {

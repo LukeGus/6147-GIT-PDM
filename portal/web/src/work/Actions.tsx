@@ -1,7 +1,6 @@
 import { Download, Pencil, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
-import { useCardRules, useCheckOut, useUndoCheckOut } from "../api/hooks";
+import { useCheckOut, useUndoCheckOut } from "../api/hooks";
 import type { Kind } from "../api/types";
 import { Button, Dialog, errorText, Icon, useToast } from "../ui";
 
@@ -23,79 +22,26 @@ export function DownloadToEdit({ file, primary }: { file: FileLike; primary?: bo
   );
 }
 
-// Where to save the download, in plain steps. Shown after a check out and on the check in page.
-export function SaveSteps({ kind }: { kind: Kind }) {
-  const rules = useCardRules();
-  const vault = rules.data?.vaultPath || "C:\\6147 Vault";
-  return (
-    <ol className="steps">
-      {kind === "part" ? (
-        <li>Save the download anywhere, for example in Documents.</li>
-      ) : (
-        <li>
-          Unzip it into <span className="mono">{vault}</span> if you can. If not, unzip it into Documents. Keep the folders, so SOLIDWORKS finds every part.
-        </li>
-      )}
-      <li>Open it in SOLIDWORKS and make your changes.</li>
-      <li>
-        Press Save{kind === "assembly" ? " (File, Save All for an assembly)" : ""}. Keep the same file name. Do not use Save As with a new name.
-      </li>
-      <li>
-        Come back and choose <Link to="/check-in">Check in</Link>.
-      </li>
-    </ol>
-  );
-}
-
+// One click: check out, then the download starts.
 export function CheckOutButton({ file, primary = true }: { file: FileLike; primary?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [done, setDone] = useState(false);
   const co = useCheckOut();
-  const close = () => {
-    if (co.isPending) return;
-    setOpen(false);
-    setDone(false);
-    co.reset();
-  };
+  const toast = useToast();
+  const go = () =>
+    co.mutate({ id: file.id }, {
+      onSuccess: () => {
+        const d = editDownload(file);
+        const a = document.createElement("a");
+        a.href = d.href;
+        a.download = "";
+        a.click();
+        toast(`${file.name} is yours. It is downloading. Edit it in SOLIDWORKS, save, then use Check in.`);
+      },
+      onError: (e) => toast(errorText(e), "error"),
+    });
   return (
-    <>
-      <Button kind={primary ? "primary" : "secondary"} icon={Pencil} onClick={() => setOpen(true)}>
-        Check out
-      </Button>
-      <Dialog
-        open={open}
-        title={done ? `${file.name} is checked out to you` : `Check out ${file.name}?`}
-        onClose={close}
-        footer={
-          done ? (
-            <>
-              <Button onClick={close}>Close</Button>
-              <DownloadToEdit file={file} primary />
-            </>
-          ) : (
-            <>
-              <Button onClick={close} disabled={co.isPending}>
-                Cancel
-              </Button>
-              <Button
-                kind="primary"
-                disabled={co.isPending}
-                onClick={() => co.mutate({ id: file.id }, { onSuccess: () => setDone(true) })}
-              >
-                {co.isPending ? "Checking out" : "Check out"}
-              </Button>
-            </>
-          )
-        }
-      >
-        {done ? (
-          <SaveSteps kind={file.kind} />
-        ) : (
-          <p>Nobody else can change it until you check it in or undo the check out.</p>
-        )}
-        {co.isError && <p role="alert" className="c-danger">{errorText(co.error)}</p>}
-      </Dialog>
-    </>
+    <Button kind={primary ? "primary" : "secondary"} icon={Pencil} disabled={co.isPending} onClick={go}>
+      {co.isPending ? "Checking out" : "Check out and download"}
+    </Button>
   );
 }
 

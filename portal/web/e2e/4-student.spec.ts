@@ -13,25 +13,21 @@ test("check out and check in from the website", async ({ page }) => {
   await page.goto("/check-in");
   await page.locator(".dropzone input[type=file]").setInputFiles({ name, mimeType: "application/octet-stream", buffer: bytes(4096, 1) });
   await expect(page.locator(".check-head").getByText("New file")).toBeVisible();
-  await expect(page.getByText(`The name starts with the number ${num(seq)}.`)).toBeVisible();
+  await expect(page.getByText("Looks good.")).toBeVisible();
   await page.getByLabel("What did you change?").fill("New plate from the website");
   await page.getByRole("button", { name: "Check in 1 file" }).click();
   await expect(page.getByText("Checked in 1 file")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("link", { name }).click();
   await expect(page).toHaveURL(/\/files\/\d+/);
 
-  await page.getByRole("button", { name: "Check out" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Check out" }).click();
-  await expect(page.getByRole("heading", { name: `${name} is checked out to you` })).toBeVisible();
-  await expect(page.getByRole("dialog").getByRole("link", { name: "Download to edit" })).toBeVisible();
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Check out and download" }).click()]);
+  expect(dl.suggestedFilename()).toBe(name);
   await expect(page.getByText("Checked out by you")).toBeVisible();
 
   await page.goto("/check-in");
   await page.locator(".dropzone input[type=file]").setInputFiles({ name, mimeType: "application/octet-stream", buffer: bytes(4200, 7) });
-  await expect(page.locator(".check-head").getByText("Changes to your check out")).toBeVisible();
-  await expect(page.getByText("It has your changes.")).toBeVisible();
-  await page.getByLabel("Notes (optional)").fill("Changed on the website");
+  await expect(page.locator(".check-head").getByText("Your changes")).toBeVisible();
+  await expect(page.getByText("Looks good.")).toBeVisible();
   await page.getByLabel("What did you change?").fill("Wider plate");
   await page.getByRole("button", { name: "Check in 1 file" }).click();
   await expect(page.getByText("Checked in 1 file")).toBeVisible({ timeout: 30_000 });

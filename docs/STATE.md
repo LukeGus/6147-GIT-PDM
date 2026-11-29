@@ -18,7 +18,8 @@ Last updated: 2026-11-29.
 - Smaller data card everywhere: Description is now Name (also in the title block and BOM templates), and Vendor, Vendor PN, Finish and Notes are gone. Old cards with Description still read as Name. Material is picked from the team material list and sets the weight from the saved model volume. Processes are an admin setting like subsystems, now 3D print and Machined. `vault-seed/migrate-card-fields.sh` moved the vault over.
 - **Edit data card** on a file page saves the card without a check out. **New file** downloads the team's empty part or assembly already named with its new number. Check in gives a number to new files that have none and has a real folder list. Copy works for assemblies too, and Move or rename works for any file (cards of the files that use it are updated).
 - Templates rebuilt with `scripts/Build-CadTemplates.ps1` (Name in the title block and BOM, plus the two empty files) and released as `release/templates/C`. Fixed the builder, which broke when `SwSession.Start` got more parameters.
-- Checks: CHECKS_PLACEHOLDER
+- **Check out and download** is one click now.
+- Checks: 84 portal unit tests, 6 website integration tests and the other integration groups when run one at a time (a single batch still stalls, as before), 55 add-in unit tests, 23 web unit tests, 24 Playwright desktop and phone tests, `vault-seed/test-seed.sh`, and `scripts/test-server.sh` all checks, including a website check in through the server hook. CT 104 runs API `20261129-032106-59c26b966b`. The feed serves add-in 0.9.21. Templates `release/templates/C` are tagged.
 
 ## WireGuard access, the machine setup link and a check in fix (0.9.19, 0.9.20)
 
