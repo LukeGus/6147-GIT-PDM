@@ -127,6 +127,11 @@ public static class PortalApp
             .AddPolicy(PdmAuth.TeamPolicy, teamPolicy)
             .AddPolicy(PdmAuth.AdminPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new AccessRequirement(true)));
 
+        // Caddy on the same server ends TLS. Trust its X-Forwarded headers (loopback only, the default) so
+        // requests count as https and cookies get the Secure flag.
+        builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(f =>
+            f.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
+                Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto);
         builder.Services.AddProblemDetails();
         builder.Services.AddOpenApi(oa => oa.AddDocumentTransformer((doc, _, _) =>
         {
@@ -138,6 +143,7 @@ public static class PortalApp
         }));
 
         var app = builder.Build();
+        app.UseForwardedHeaders();
         app.UseExceptionHandler(e => e.Run(async ctx =>
         {
             var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;

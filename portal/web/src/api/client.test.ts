@@ -47,7 +47,7 @@ describe("api client", () => {
     );
     const err = await api("/me").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).message).toContain("Tailscale");
+    expect((err as ApiError).message).toContain("internet connection");
   });
 
   it("sends people to sign in on 401", async () => {

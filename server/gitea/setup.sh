@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs PostgreSQL, Gitea and Caddy in the container. Run as root by server/gitea/run-setup.sh. Safe to run again.
+# Installs PostgreSQL, Gitea and Caddy on the server. Run as root by server/gitea/run-setup.sh. Safe to run again.
 # Reads env.sh (config values and secrets) from its own folder, which run-setup.sh deletes afterwards.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -9,13 +9,13 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 # shellcheck disable=SC1091
 source ./env.sh
 
-KEYS=(CT_IP GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION CADDY_GPG_FINGERPRINT
+KEYS=(GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION CADDY_GPG_FINGERPRINT
     POSTGRES_MAJOR POSTGRES_PORT GITEA_USER GITEA_DATA_DIR GITEA_CONFIG_DIR GITEA_LFS_DIR GITEA_INTERNAL_PORT
-    GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER VAULT_BRANCH
+    GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER VAULT_BRANCH
     WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
     PG_MAX_CONNECTIONS GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET
     GITEA_OAUTH2_JWT_SECRET PORTAL_INTERNAL_PORT PORTAL_MAX_CHECKIN_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER PORTAL_WEB_DIR
-    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_PORT ADDIN_UPDATE_DIR CADDY_ADMIN_PORT)
+    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_DIR CADDY_ADMIN_PORT GITEA_HOST PORTAL_HOST)
 for k in "${KEYS[@]}"; do [[ -n "${!k:-}" ]] || die "$k is not set"; done
 for k in GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD; do
     [[ "${!k}" =~ ^[A-Za-z0-9]+$ ]] || die "$k must be letters and digits only"
@@ -168,7 +168,7 @@ fi
 apt-mark hold caddy >/dev/null
 # The web app is put here by portal/web/run-deploy.sh.
 install -d -m 755 -o root -g root "$PORTAL_WEB_DIR" "$PORTAL_WEB_DIR/releases"
-# Retry if the private address is not assigned yet during a reboot.
+# Retry if the network is late during a reboot.
 install -d -m 755 /etc/systemd/system/caddy.service.d
 if put_file /etc/systemd/system/caddy.service.d/pdm.conf 644 root:root <<'EOF'
 [Service]
@@ -186,8 +186,35 @@ if put_file /etc/caddy/Caddyfile 644 root:root <<< "$conf"; then
     systemctl restart caddy
 fi
 systemctl enable --now caddy
-for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$GITEA_PUBLIC_PORT/api/healthz" >/dev/null 2>&1 && break; sleep 1; done
-curl -fsS "http://127.0.0.1:$GITEA_PUBLIC_PORT/api/healthz" >/dev/null || die "Caddy does not reach Gitea on port $GITEA_PUBLIC_PORT"
+# The certificate only comes once DNS points here, so a missing one is a warning, not a stop.
+ok=0
+for _ in $(seq 1 30); do
+    curl -fsS --resolve "$GITEA_HOST:443:127.0.0.1" "https://$GITEA_HOST/api/healthz" >/dev/null 2>&1 && { ok=1; break; }
+    sleep 2
+done
+if ((ok)); then log "Caddy serves https://$GITEA_HOST with a valid certificate"
+else log "WARNING: no valid certificate for $GITEA_HOST yet. Check DNS, then: journalctl -u caddy"; fi
+
+# fail2ban for Gitea sign in. Generous limits, because a whole school shares one public IP.
+put_file /etc/fail2ban/filter.d/pdm-gitea.local 644 root:root <<'EOF' || true
+[Definition]
+failregex = .*(Failed authentication attempt|invalid credentials|Attempted access of unknown user).* from <HOST>
+ignoreregex =
+journalmatch = _SYSTEMD_UNIT=gitea.service
+EOF
+put_file /etc/fail2ban/jail.d/pdm-gitea.conf 644 root:root <<'EOF' || true
+[pdm-gitea]
+enabled = true
+filter = pdm-gitea
+backend = systemd
+port = http,https
+banaction = nftables-multiport
+maxretry = 10
+findtime = 10m
+bantime = 30m
+ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10
+EOF
+systemctl reload-or-restart fail2ban
 
 log "Versions: gitea $("$bin" --version | awk '{print $3}'), caddy $(dpkg-query -W -f='${Version}' caddy), postgresql $(dpkg-query -W -f='${Version}' "postgresql-$POSTGRES_MAJOR")"
 log "Done"

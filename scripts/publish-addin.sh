@@ -3,7 +3,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/lib.sh"
 pdm_load_config
-pdm_require CT_IP CT_HOSTNAME CT_ADMIN_USER ADDIN_UPDATE_DIR ADDIN_CA_FILE
+pdm_require CT_IP CT_HOSTNAME CT_ADMIN_USER ADDIN_UPDATE_DIR
 
 target="$(pdm_quote "$CT_HOSTNAME" "$CT_IP")"
 pdm_ssh_ct "bash -s -- $target" <<'EOF'
@@ -11,11 +11,6 @@ set -euo pipefail
 [[ "$(hostname -s)" == "$1" ]]
 ip -4 -o addr show | awk -v expected="$2" '{ split($4, addr, "/"); if (addr[1] == expected) found=1 } END { exit !found }'
 EOF
-
-if [[ "${1:-}" == --ca ]]; then
-    pdm_ssh_ct "sudo cat -- $(pdm_quote "$ADDIN_CA_FILE")"
-    exit
-fi
 
 version="${1:-}"
 package_dir="${2:-}"

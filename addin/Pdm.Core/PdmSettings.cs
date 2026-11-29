@@ -12,6 +12,8 @@ namespace Frc6147.Pdm.Core
         public string PortalUrl { get; set; } = "";
         public string UpdateUrl { get; set; } = "";
         public string UpdateCaSha256 { get; set; } = "";
+        // True for installer builds. Dev builds skip updates and the SOLIDWORKS file locations.
+        public bool Released { get; set; }
         public string InstallDir { get; set; } = "";
         public string TemplatesDir { get; set; } = "";
         public string TemplatesRelease { get; set; } = "";

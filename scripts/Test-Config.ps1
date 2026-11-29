@@ -7,7 +7,7 @@ Import-Module (Join-Path $PSScriptRoot 'Lib.psm1') -Force
 $secretNames = Get-PdmSecretNames
 
 Import-PdmConfig -Path $Path | Out-Null
-Write-Host "Config: $(if ($Path) { $Path } elseif ($env:PDM_CONFIG) { $env:PDM_CONFIG } else { 'config\hera.env' })"
+Write-Host "Config: $(if ($Path) { $Path } elseif ($env:PDM_CONFIG) { $env:PDM_CONFIG } else { 'config\vultr.env' })"
 $fails = Assert-PdmConfig
 
 $file = Get-PdmSecretsFile

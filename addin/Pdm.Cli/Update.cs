@@ -29,7 +29,7 @@ namespace Frc6147.Pdm.Cli
         {
             if (!string.Equals(PdmPaths.AddinDir, Path.Combine(settings.InstallPath, "app"), StringComparison.OrdinalIgnoreCase) ||
                 !Uri.TryCreate(settings.UpdateUrl, UriKind.Absolute, out var feed) ||
-                feed.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(settings.UpdateCaSha256))
+                feed.Scheme != Uri.UriSchemeHttps)
                 return;
 
             var cache = Path.Combine(settings.InstallPath, "updates");
@@ -114,6 +114,7 @@ namespace Frc6147.Pdm.Cli
 
         private static X509Certificate2 LoadCa(string pin)
         {
+            if (string.IsNullOrEmpty(pin)) return null;
             var file = Path.Combine(PdmPaths.AddinDir, CaFileName);
             if (!File.Exists(file)) return null;
             var ca = new X509Certificate2(file);
@@ -128,6 +129,8 @@ namespace Frc6147.Pdm.Cli
             // Keep the HTTPS hostname and certificate checks from the transport.
             if (certificate == null || (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None)
                 return false;
+            // No pin: the feed has a public certificate, so normal Windows trust decides.
+            if (string.IsNullOrEmpty(pin)) return errors == SslPolicyErrors.None;
             if (ca == null)
                 return errors == SslPolicyErrors.None && peerChain != null && HasPinnedRoot(peerChain, pin);
 

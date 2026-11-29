@@ -1,6 +1,6 @@
 # 6147 PDM design
 
-How the 6147 PDM works and why. Values like IPs, ports and names come from `config/hera.env`; the ones shown here are the hera values.
+How the 6147 PDM works and why. Values like IPs, ports and names come from `config/vultr.env`; the ones shown here are the Vultr values.
 
 ## 1. The idea
 
@@ -23,22 +23,22 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 
 | Piece | What it is | Why |
 |---|---|---|
-| Config | `config/hera.env` holds every value: CT id, IP, sizes, versions, ports, URLs. All scripts read it through `scripts/lib.sh` or `scripts/Lib.psm1`. | Moving to a school server only needs a new config file. |
+| Config | `config/vultr.env` holds every value: IPs, data disk, versions, ports, URLs. All scripts read it through `scripts/lib.sh` or `scripts/Lib.psm1`. | Moving to another server only needs a new config file and `scripts/migrate-server.sh`. |
 | Secrets | `C:\Users\Luke\.6147-pdm\secrets.env` on the admin PC, read by name. | Passwords never go in the repo. |
-| Container | CT 104 `pdm-git` on hera: Debian 13, unprivileged, 4 cores, 8 GB RAM, 200 GB on `local` (300 GB later), vmbr1 at 10.10.10.11/24, gateway 10.10.10.1, starts on boot. The firewall allows SSH, portal, Gitea and update feed ports from 10.10.10.0/24. Unattended security updates. | One small box is easy to rebuild from scripts. Unprivileged is safer. Tailscale traffic arrives NATed from hera, so the subnet rule covers it. |
+| Server | Vultr VPS `6147-pdm`: Debian 13, 1 vCPU, 2 GB RAM, 55 GB root disk, plus a 200 GB volume that holds all live data (bind mounted onto the Gitea, PostgreSQL, portal and feed folders). Public IP 64.177.15.186. The firewall opens only TCP 80 and 443 (and UDP 443) to the internet. Admin SSH is Tailscale SSH only, OpenSSH is off. fail2ban watches Gitea sign ins. Unattended security updates. | Moved off hera on 2026-11-29 so the team can reach it from anywhere. One small box is easy to rebuild from scripts. Data on the volume can move to a new VPS. |
 | Gitea | Pinned version (`GITEA_VERSION`). Org `frc6147`, repo `vault`, teams Team and Admins. LFS and LFS locks on. No open registration, no anonymous access. `main` is protected: no force push, no deletion. | Free, light, has LFS locks, an OAuth2 provider and a good API. |
 | PostgreSQL | Debian package, local only. Databases `gitea` and `portal`, each with its own user. | One database server for both, already in Debian. |
 | Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else or anything in `Archive`. Reads locks with the read only `pdm-bot` account and asks the portal about files in the older revise state. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
 | Portal API | ASP.NET Core on .NET 10, EF Core, PostgreSQL. Hands out part numbers, indexes each push (Gitea webhook) from the meta files, stores previews and shop files by LFS oid, tracks release state, mirrors locks, sends live events (Server-Sent Events). | Gitea does not know about part numbers, properties, BOMs or releases. |
 | Portal web | React, Vite, TypeScript, three.js. Search, file pages (data card, history, where used, BOM, downloads), 3D viewer, Shop, Who has what, Activity, Admin. | One place for the whole team, including people without SOLIDWORKS open. |
-| Caddy | Port 3000 to Gitea (127.0.0.1:3001). Port 80 to the portal web app and `/api` to the API (127.0.0.1:5080). The download page and add-in update feed use private HTTPS on port 8443. Large bodies and long timeouts for LFS. | One front door. Gitea and the API only listen on localhost. |
+| Caddy | HTTPS with Let's Encrypt certificates for `git.tonkabots.site` (Gitea on 127.0.0.1:3001) and `pdm.tonkabots.site` (web app, `/api` to 127.0.0.1:5080, `/updates/` for the download page and add-in feed). http goes to https. HSTS. Large bodies and long timeouts for LFS. | One front door. Gitea and the API only listen on localhost. A public certificate means no certificate setup on PCs. |
 | Add-in | .NET Framework 4.8 COM add-in with a WPF task pane (the 6147 tab). `Pdm.Core` (netstandard2.0) holds all logic, shared with `pdm.exe` (Pdm.Cli) and the tests. Ships its own MinGit and git-lfs. Token in Windows Credential Manager. Installs per user, updates itself. One HKLM key per PC needs admin once (G1). | SOLIDWORKS loads .NET Framework add-ins. Bundled Git means nothing else to install on school PCs. |
 | Vault on PCs | A Git clone at `C:\6147 Vault`, or `%USERPROFILE%\6147 Vault` if C:\ is not writable. LFS downloads all folders unless the user excludes them in Downloads. | SOLIDWORKS saves full reference paths, so every PC uses the same path. |
 
 Logins: local Gitea accounts made by a script. The portal and add-in sign in through Gitea OAuth2 (PKCE), so each person has one password.
 Why: no outside identity provider, nothing to pay for, works offline from the internet.
 
-Access now: only Luke over Tailscale (hera advertises 10.10.10.0/24). Nothing is reachable from the internet. Team access is on the Later list.
+Access now: the portal and Gitea are on the internet at https://pdm.tonkabots.site/ and https://git.tonkabots.site/, behind a Gitea sign in (no sign up, no anonymous pages). Cloudflare (proxy and maybe Access) goes in front later. Admin SSH is Tailscale only.
 
 ## 3. Vault layout
 
@@ -239,7 +239,6 @@ Why git plumbing and not the Gitea file API: the hook needs push options (`pdm-c
 
 ## 13. Later (not in G0 to G14)
 
-1. Private team access after the server moves. Tailscale is temporary admin access at the current location. Luke will choose the first users and how their devices get access.
-2. Backups are deferred. If approved later, choose where copies go, how often to make them, and how to test a restore.
-3. Old VM: once there are surely no PDM licenses, delete VM 6147 (`qm destroy 6147`) and run `pct resize 104 rootfs 300G`. Needs Luke's OK.
-4. Season rollover: a script starts the next season folder (Field, Robot, Offseason) and its number counters. Old seasons stay where they are.
+1. Cloudflare in front of the server. Turning on the proxy limits uploads to 100 MB per request on the free plan, so big LFS files and the website check in need a plan. Cloudflare Access cannot do a browser login for Git and the add-in, so those need a bypass rule or service tokens.
+2. Backups are deferred. A copy on the same server does not help after a break in, so keep one off the server. If approved later, choose where copies go, how often to make them, and how to test a restore.
+3. Season rollover: a script starts the next season folder (Field, Robot, Offseason) and its number counters. Old seasons stay where they are.

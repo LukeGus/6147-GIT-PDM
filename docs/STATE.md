@@ -2,6 +2,48 @@
 
 Last updated: 2026-11-29.
 
+## Moved to a public Vultr server (add-in 0.9.23)
+
+- The PDM now runs on a Vultr VPS (`6147-pdm`, Debian 13, 1 vCPU, 2 GB RAM) instead of CT 104 on hera. It is on the internet:
+  - Portal: https://pdm.tonkabots.site/ (API at `/api`, add-in feed and download page at `/updates/`)
+  - Gitea: https://git.tonkabots.site/
+  - Caddy gets Let's Encrypt certificates and sends http to https.
+- Only TCP 80 and 443 (and UDP 443, UDP 41641 for Tailscale) are open. Admin SSH is Tailscale SSH only (`ssh pdmadmin@100.126.255.55`). OpenSSH is off. See "Server (Vultr)" below.
+- All live data is on the 200 GB volume at `/mnt/pdm-data` (bind mounts). No backups yet.
+- `scripts/migrate-server.sh` moved everything: the `gitea`, `portal` and `portal_test` databases, repos, LFS, portal keys, previews, shop files and the feed. All 6527 files matched their SHA256. Users, repos, LFS objects (108), locks (1), OAuth apps, tokens, webhooks, portal rows and every repo's refs matched CT 104 exactly. Existing passwords and tokens work.
+- `admin-setup.sh` pointed the portal sign in at the new URL, so Gitea gave the portal a new `PORTAL_OAUTH_CLIENT_SECRET` (in the secrets file).
+- Everyone signs in once more, because sign ins on PCs are tied to the server address.
+- Add-in 0.9.23:
+  - It uses the new URLs.
+  - Updates use normal Windows HTTPS trust (no pinned CA, new `released` setting).
+  - An existing clone that points at the old address is moved to the new one by itself (`VaultSetup.FollowServerAsync`).
+  - The credential helper answers with the server's own scheme.
+- 0.9.22 and older pinned the old private CA, so they cannot update by themselves. Install 0.9.23 by hand once. Installed on Luke's PC. Luke's clone moves on the next SOLIDWORKS start after he signs in.
+- Portal API: trusts Caddy's `X-Forwarded` headers (loopback only), so cookies get the Secure flag.
+- Gitea:
+  - `DOMAIN` is the Gitea host.
+  - `COOKIE_SECURE` is on, Swagger is off, and only Caddy is trusted as a proxy.
+  - fail2ban jail `pdm-gitea` is on. Tested: a failed web sign in counts against the real client IP.
+- Web text "Check that Tailscale is on" is now "Check your internet connection".
+- Fixed a search box bug the faster server exposed: a close timer left over from the last blur could close a new search's results.
+- PostgreSQL is tuned for 2 GB: shared_buffers 256 MB, effective_cache_size 768 MB, maintenance_work_mem 64 MB. max_connections stays 100, because the portal test with 50 parallel requests ran out of slots at 50.
+- hera cleanup:
+  - CT 104, its disk and the Debian template were removed from hera, together with the 10.10.10.11 host key on Luke's PC.
+  - `config/hera.env` and `infra/hera/` were deleted.
+  - Nothing else on hera was touched.
+- Checks:
+  - `infra/container/check.sh`: all pass, also after a reboot (mounts came back).
+  - `scripts/test-server.sh`: 124 checks pass, including the public port checks, the http to https redirect, HSTS, the hook, locks, a website check in and the 50 MB LFS round trip at 3.2 MB/s up.
+  - Playwright: 26 pass, 1 skipped (G12).
+  - Add-in suite: 71 pass, including integration against the new server.
+  - Portal suite: 119 pass.
+  - Unit tests: 56 add-in and 26 web.
+- The server runs API `20261129-145034-b1c2246d72-dirty`, web `20261129-150613-b1c2246d72-dirty`, Gitea 28.4.0, Caddy 2.11.9 and PostgreSQL 17.12. The feed serves add-in 0.9.23.
+- Not done yet:
+  - Cloudflare proxy and Access.
+  - Backups.
+  - A check in from SOLIDWORKS on the moved clone (needs Luke's sign in).
+
 ## Easier website work (add-in 0.9.22)
 
 - A second browser download is saved as `Name (1).SLDPRT`. Check in now drops that copy number, so the file matches its vault name and nobody has to rename it.
@@ -179,13 +221,13 @@ G8 verified add-in 0.8.0 in SOLIDWORKS. Click and drag to insert both passed (dr
 
 ## What exists now
 - The repo layout, with a one-line README in each folder (see the repo map in `CLAUDE.md`).
-- `config/hera.env` (live values), `config/example.env` (same keys, with comments), `config/secret-names.txt`.
+- `config/vultr.env` (live values), `config/example.env` (same keys, with comments), `config/secret-names.txt`.
 - `scripts/lib.sh` and `scripts/Lib.psm1`: load and check config, read and write secrets by name.
 - `scripts/check-config.sh` and `scripts/Test-Config.ps1`: config checks, both pass.
 - `scripts/Initialize-Secrets.ps1`: adds missing secret names to the secrets file. Run once; the six Git PDM names exist and are empty.
 - `docs/DESIGN.md`, this file, `docs/RUNBOOK.md`.
-- CT 104 `pdm-git` on hera, running, set up by `infra/hera/create-ct.sh` and `infra/container/run-base.sh`. `infra/container/check.sh` passes, also after a reboot of the CT.
-- Git server in CT 104 (G3): PostgreSQL, Gitea and Caddy, set up by `server/gitea/run-setup.sh` and `server/gitea/admin-setup.sh`. See "Git server" below.
+- The Vultr server `6147-pdm`, set up by `infra/container/run-base.sh` (data disk, firewall, admin user). `infra/container/check.sh` passes, also after a reboot.
+- Git server (G3): PostgreSQL, Gitea and Caddy, set up by `server/gitea/run-setup.sh` and `server/gitea/admin-setup.sh`. See "Git server" below.
 - `server/hooks/pre-receive`: refuses pushes that change files checked out by someone else, anything in `Archive/`, and (asking the portal) released files or files being revised by someone else. Installed in `frc6147/vault` by `server/hooks/install-hook.sh`. If the portal is down, check-ins stop with a plain message.
 - `server/hooks/test-locks.sh` (lock test) and `scripts/test-server.sh` (all server checks). Both pass. Results: `docs/notes/lock-test.md`.
 - `scripts/lib.sh` can now write secrets (`pdm_set_secret`, `pdm_ensure_secret`) and run a folder of files in the CT (`pdm_ct_run_dir`). `scripts/gitea-api.sh` has Gitea API, CLI and git helpers.
@@ -210,24 +252,19 @@ G8 verified add-in 0.8.0 in SOLIDWORKS. Click and drag to insert both passed (dr
 - `addin/Spike`: the G1 test add-in, with build and register scripts. Kept as a reference (see below).
 - `docs/notes/sw-api-facts.md` (SOLIDWORKS API facts with links) and `docs/notes/spike-results.md` (G1 results).
 
-## Container (CT 104)
+## Server (Vultr)
 | Item | Value |
 |---|---|
-| Id, hostname | 104, `pdm-git` (id 147 was dropped: ids are cluster wide, zeus has 101 to 103) |
-| OS | Debian 13.8 (from template `debian-13-standard_13.6-1_amd64.tar.zst`, then full-upgrade) |
-| Type | Unprivileged, nesting on, starts when hera boots |
-| CPU, RAM, swap | 4 cores, 8192 MB, 2048 MB |
-| Disk | 200 GB on `local` (raw file `local:104/vm-104-disk-0.raw`) |
-| Network | `vmbr1`, 10.10.10.11/24, gateway 10.10.10.1, DNS 1.1.1.1 and 9.9.9.9 |
-| Time zone | America/Chicago |
-| Login | `ssh pdmadmin@10.10.10.11` with your `id_ed25519` key. sudo without password. Root login and passwords are off. |
-| Firewall | nftables, inbound policy drop. Allows loopback, established connections, ping, and TCP 22, 80, 3000 and 8443 from 10.10.10.0/24. Rules in `/etc/nftables.conf`, written by `base.sh`. |
-| fail2ban | sshd jail, systemd backend, nftables bans. 10.10.10.1 (hera) and `SSH_TRUSTED_IPS` (10.10.10.10, the WireGuard server) are never banned, because all Tailscale and WireGuard traffic arrives from them. |
+| Host | Vultr VPS `6147-pdm`, Debian 13 (trixie), kernel 6.12.118 |
+| CPU, RAM, swap | 1 vCPU, 2 GB, 5.4 GB swap |
+| Disks | 55 GB root (`/dev/vda2`). 200 GB volume `/dev/vdb` (ext4, label `pdm-data`) on `/mnt/pdm-data`, bind mounted onto `/var/lib/gitea`, `/var/lib/postgresql`, `/var/lib/pdm-portal` and `/srv/6147-pdm` (fstab, no `nofail`) |
+| Network | Public 64.177.15.186, Tailscale 100.126.255.55 |
+| DNS | `pdm.tonkabots.site` and `git.tonkabots.site`, A records for 64.177.15.186 in Cloudflare, DNS only (gray cloud) |
+| Time zone | America/Chicago, chrony keeps the clock |
+| Login | Tailscale SSH only: `ssh pdmadmin@100.126.255.55` (sudo without password) or root. OpenSSH is off. If Tailscale is down, use the Vultr console. |
+| Firewall | nftables table `inet pdm` (only this table is replaced, so Tailscale's rules stay). Inbound policy drop. Allows loopback, established, ping, all on `tailscale0`, TCP 80 and 443, UDP 443 (HTTP/3), UDP 41641 (Tailscale direct). ufw was removed. Rules in `/etc/nftables.conf`, written by `base.sh`. |
+| fail2ban | `pdm-gitea` jail (Gitea log in the journal, filter from the Gitea docs). 10 failures in 10 minutes bans the IP for 30 minutes on 80 and 443. Tailscale addresses are never banned. The sshd jail is off. |
 | Updates | unattended-upgrades, daily, Debian security archive only |
-| Time | chrony runs with `-x` (watch only). An unprivileged CT cannot set the clock; it uses hera's clock. |
-| SSH service | `ssh.service`; the template's `ssh.socket` is turned off (both on broke reloads) |
-
-Package versions in the CT: openssh-server 1:10.0p1-7+deb13u4, git 1:2.47.3-0+deb13u1, git-lfs 3.6.1-1+deb13u1, nftables 1.1.3-1, fail2ban 1.1.0-8, chrony 4.6.1-3+deb13u2, unattended-upgrades 2.12, jq 1.7.1-6+deb13u4, curl 8.14.1-2+deb13u7.
 
 ## Git server (G3)
 | Item | Value |
@@ -334,26 +371,18 @@ Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22
 | Proxmox VE on hera | pve-manager 9.2.21, kernel 7.0.14 | Read only check |
 
 ## Ports and URLs
-SSH, Gitea, the portal API, the web app and the private update feed are live.
-
 | What | Where |
 |---|---|
-| SSH to the container | 10.10.10.11:22 |
-| Gitea (through Caddy), live | http://10.10.10.11:3000/ (log in as `pdm-admin`) |
-| Gitea itself, live | 127.0.0.1:3001 in the container |
-| Portal API (through Caddy), live | http://10.10.10.11/api (team sign-in for /api/openapi.json, health /api/health) |
-| Portal web app, live | http://10.10.10.11/ |
-| Portal API itself, live | 127.0.0.1:5080 in the container |
-| Add-in update feed and download page | https://10.10.10.11:8443/updates/ |
-| PostgreSQL, live | 127.0.0.1:5432 in the container |
-
-## hera facts (2026-11-22)
-- Storage `local` has about 417 GB free. `nvme2` is 97.7% full (VM 100), not used.
-- Before G2: 64 GB RAM (about 42 GB free), 12 threads, load about 0.15.
-- hera is in a Proxmox cluster with node zeus. Guest ids are shared: 100 and 6147 on hera, 101 to 103 on zeus (on zeus's own 192.168.1.0/24). All are in `PVE_PROTECTED_VMIDS`.
-- VM 100 "services" (10.10.10.10) running, VM 6147 "pdm-6147" stopped.
-- hera NATs 10.10.10.0/24 out through vmbr0, and Tailscale traffic to vmbr1 arrives from 10.10.10.1.
-- Your `known_hosts` had an old key for 10.10.10.11 from some earlier machine. `create-ct.sh` replaced it with the CT's real key, read through hera.
+| Portal web app | https://pdm.tonkabots.site/ |
+| Portal API | https://pdm.tonkabots.site/api (health /api/health) |
+| Add-in update feed and download page | https://pdm.tonkabots.site/updates/ |
+| Gitea | https://git.tonkabots.site/ (log in as `pdm-admin`) |
+| http | Port 80 sends everything to https (308) and answers Let's Encrypt |
+| Gitea itself | 127.0.0.1:3001 on the server |
+| Portal API itself | 127.0.0.1:5080 on the server |
+| PostgreSQL | 127.0.0.1:5432 on the server |
+| Caddy admin | localhost:2019 on the server |
+| SSH | Tailscale SSH on 100.126.255.55 only |
 
 ## Checklist
 - [x] G0 Repo foundation, config and design doc
@@ -384,8 +413,8 @@ SSH, Gitea, the portal API, the web app and the private update feed are live.
 - G9: use the portal installer for normal installs. Run the separate machine MSI once per PC. See the runbook for the update certificate and publishing steps.
 - To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile. Add `-WindowsUser PdmRehearsal` to run B under a separate Windows account.
 ## Later
-- [ ] Revisit private team access and the roster after the server moves
+- [ ] Add the team roster now that the server is public
+- [ ] Cloudflare proxy and maybe Access (see DESIGN section 13)
 - [ ] Revisit backups if Luke asks. Include a restore test if approved.
 - [ ] Add official 2027 Field and Kit of Parts CAD after kickoff
-- [ ] Delete VM 6147, then grow CT 104 to 300 GB
 - [ ] Season rollover script

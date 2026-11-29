@@ -471,16 +471,30 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void CredentialHelperOnlyAnswersForOurServer()
         {
-            var s = new PdmSettings { GiteaUrl = "http://10.10.10.11:3000/", PortalUrl = "http://10.10.10.11/", Repo = "vault" };
+            var s = new PdmSettings { GiteaUrl = "https://git.example.org/", PortalUrl = "https://pdm.example.org/", Repo = "vault" };
             var store = new MemoryTokenStore(new TokenSet { Login = "cayden", AccessToken = "tok123" });
             var auth = new AuthService(s, store, new System.Net.Http.HttpClient());
-            var ours = CredentialHelper.Parse(new StringReader("protocol=http\nhost=10.10.10.11:3000\n\n"));
+            var ours = CredentialHelper.Parse(new StringReader("protocol=https\nhost=git.example.org\n\n"));
             var answer = CredentialHelper.Answer("get", ours, s, auth);
             Assert.Contains("username=cayden\n", answer);
             Assert.Contains("password=tok123\n", answer);
+            Assert.Contains("protocol=https\n", answer);
+            var plain = CredentialHelper.Parse(new StringReader("protocol=http\nhost=git.example.org\n\n"));
+            Assert.Equal("", CredentialHelper.Answer("get", plain, s, auth));
             var other = CredentialHelper.Parse(new StringReader("protocol=https\nhost=github.com\n"));
             Assert.Equal("", CredentialHelper.Answer("get", other, s, auth));
             Assert.Equal("", CredentialHelper.Answer("store", ours, s, auth));
+        }
+
+        [Fact]
+        public void MovedServerIsTheSameVaultOnANewAddress()
+        {
+            const string now = "https://git.example.org/frc6147/vault.git";
+            Assert.True(Core.Vault.VaultSetup.IsMovedServer("http://10.10.10.11:3000/frc6147/vault.git", now));
+            Assert.True(Core.Vault.VaultSetup.IsMovedServer("http://10.10.10.11:3000/frc6147/vault", now));
+            Assert.False(Core.Vault.VaultSetup.IsMovedServer(now, now));
+            Assert.False(Core.Vault.VaultSetup.IsMovedServer("http://10.10.10.11:3000/frc6147/other.git", now));
+            Assert.False(Core.Vault.VaultSetup.IsMovedServer("", now));
         }
 
         [Fact]
@@ -514,12 +528,12 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void ScrubRemovesSecrets()
         {
-            var s = Log.Scrub("Authorization: Bearer abc.def password=hunter2 http://cayden:tok@10.10.10.11:3000/x access_token\":\"eyJabc.eyJdef.sig\"");
+            var s = Log.Scrub("Authorization: Bearer abc.def password=hunter2 https://cayden:tok@git.example.org/x access_token\":\"eyJabc.eyJdef.sig\"");
             Assert.DoesNotContain("abc.def", s);
             Assert.DoesNotContain("hunter2", s);
             Assert.DoesNotContain("cayden:tok", s);
             Assert.DoesNotContain("eyJabc", s);
-            Assert.Contains("10.10.10.11:3000/x", s);
+            Assert.Contains("git.example.org/x", s);
         }
 
         [Fact]

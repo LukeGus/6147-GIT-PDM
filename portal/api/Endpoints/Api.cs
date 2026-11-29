@@ -212,7 +212,7 @@ public static class Api
             var back = IsLocal(returnUrl) ? returnUrl! : "/";
             var protector = dp.CreateProtector("pdm-oauth").ToTimeLimitedDataProtector();
             ctx.Response.Cookies.Append("pdm_oauth", protector.Protect($"{state}|{verifier}|{back}", TimeSpan.FromMinutes(10)),
-                new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/api/auth", MaxAge = TimeSpan.FromMinutes(10) });
+                new CookieOptions { HttpOnly = true, Secure = ctx.Request.IsHttps, SameSite = SameSiteMode.Lax, Path = "/api/auth", MaxAge = TimeSpan.FromMinutes(10) });
             var url = o.Value.GiteaPublicUrl.TrimEnd('/') + "/login/oauth/authorize" +
                 $"?client_id={Uri.EscapeDataString(o.Value.OAuthClientId)}" +
                 $"&redirect_uri={Uri.EscapeDataString(CallbackUrl(o.Value))}" +

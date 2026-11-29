@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../scripts/lib.sh"
 pdm_load_config
-pdm_require CT_ID CT_IP CT_ADMIN_USER PORTAL_WEB_DIR PORTAL_URL NODE_MAJOR
+pdm_require CT_HOSTNAME CT_IP CT_ADMIN_USER PORTAL_WEB_DIR PORTAL_URL NODE_MAJOR
 
 command -v node >/dev/null 2>&1 || pdm_die "Node.js is not installed. Install Node.js $NODE_MAJOR LTS from nodejs.org."
 major="$(node -p 'process.versions.node.split(".")[0]')"
@@ -33,7 +33,7 @@ tar -C dist --owner=0 --group=0 -czf "$work/run/web.tar.gz" .
 cp "$here/deploy/deploy.sh" "$work/run/"
 pdm_write_env "$work/run/env.sh" RELEASE PORTAL_WEB_DIR
 
-pdm_log "Installing in CT $CT_ID ($CT_IP), $(du -h "$work/run/web.tar.gz" | cut -f1) to send"
+pdm_log "Installing on $CT_HOSTNAME ($CT_IP), $(du -h "$work/run/web.tar.gz" | cut -f1) to send"
 pdm_ct_run_dir "$work/run" deploy.sh
 code="$(curl -s -o /dev/null -w '%{http_code}' "$PORTAL_URL")"
 [[ "$code" == 200 ]] || pdm_die "The web app answers $code at $PORTAL_URL"

@@ -98,7 +98,7 @@ Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button 
 - Short, friendly, plain. Write like you are telling a teammate.
 - Say "check out" and "check in". Never "lock", "commit", "push", "repo", "LFS" or "merge" in text students see. Admin pages may say "Git" when they must.
 - Who, what and when: "Cayden has this checked out since Tuesday", "Sam released rev B 2 hours ago".
-- Errors say what happened and what to do: "Could not reach the server. Check that Tailscale is on, then try again."
+- Errors say what happened and what to do: "Could not reach the server. Check your internet connection, then try again."
 - Destructive actions confirm in a dialog that names the thing: "Break Cayden's check out of 6147-27-DT-0104 Bracket? Cayden loses changes they have not checked in."
 - No em dashes or en dashes. Use a period, a comma or "to" ("A to Z").
 - Numbers: "3 files", not "3 file(s)".

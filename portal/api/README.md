@@ -1,6 +1,6 @@
 # portal/api
 
-The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs in the CT as `pdm-portal.service` on 127.0.0.1:5080, behind Caddy at `http://10.10.10.11/api`. The full spec is at `/api/openapi.json`.
+The portal API (G5): ASP.NET Core on .NET 10, EF Core with PostgreSQL. Runs on the server as `pdm-portal.service` on 127.0.0.1:5080, behind Caddy at `https://pdm.tonkabots.site/api`. The full spec is at `/api/openapi.json`.
 
 ## Signing in
 - Web: open `/api/auth/login?returnUrl=/`. The portal sends you to Gitea (auth code + PKCE), then sets the `pdm_session` cookie. Cookie requests that change data must send the header `X-Pdm-Csrf: 1`.

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Base setup inside the PDM container. Run as root by infra/container/run-base.sh. Safe to run again.
+# Base setup on the PDM server. Run as root by infra/container/run-base.sh. Safe to run again.
 # Values are passed by run-base.sh.
 set -euo pipefail
-log() { printf '[ct] %s\n' "$*" >&2; }
+log() { printf '[srv] %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-for v in TIMEZONE CT_ADMIN_USER CT_SUBNET CT_GATEWAY SSH_PORT GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT ADDIN_UPDATE_PORT; do
+for v in TIMEZONE CT_HOSTNAME CT_ADMIN_USER ADMIN_INTERFACE DATA_DISK DATA_MOUNT DATA_BIND_DIRS; do
     [[ -n "${!v:-}" ]] || die "$v is not set"
 done
 [[ $EUID -eq 0 ]] || die "Run as root"
@@ -16,18 +16,23 @@ log "Updating packages"
 apt-get update -q
 apt-get "${apt_opts[@]}" full-upgrade
 apt-get "${apt_opts[@]}" install unattended-upgrades apt-listchanges locales chrony curl git git-lfs jq \
-    nftables fail2ban python3-systemd sudo openssh-server ca-certificates
+    nftables fail2ban python3-systemd sudo ca-certificates rsync e2fsprogs
+# Our nftables rules replace ufw.
+if dpkg -s ufw >/dev/null 2>&1; then
+    ufw --force disable || true
+    apt-get -y purge ufw
+fi
 apt-get -y autoremove
 
-log "Locale and time zone"
+log "Host name, locale and time zone"
+hostnamectl set-hostname "$CT_HOSTNAME"
 if ! grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen; then
     sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
     locale-gen
 fi
 update-locale LANG=en_US.UTF-8
-timedatectl set-timezone "$TIMEZONE" 2>/dev/null || ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
-# Unprivileged containers share hera's clock and may not set it, so chrony only watches (-x).
-sed -i 's/^DAEMON_OPTS=.*/DAEMON_OPTS="-F 1 -x"/' /etc/default/chrony
+timedatectl set-timezone "$TIMEZONE"
+sed -i 's/^DAEMON_OPTS=.*/DAEMON_OPTS="-F 1"/' /etc/default/chrony
 systemctl enable chrony
 systemctl restart chrony
 
@@ -46,65 +51,71 @@ if ! id "$CT_ADMIN_USER" >/dev/null 2>&1; then
     adduser --disabled-password --gecos "" "$CT_ADMIN_USER"
 fi
 usermod -aG sudo "$CT_ADMIN_USER"
-home="$(getent passwd "$CT_ADMIN_USER" | cut -d: -f6)"
-install -d -m 700 -o "$CT_ADMIN_USER" -g "$CT_ADMIN_USER" "$home/.ssh"
-# Copy root's keys (put there by pct create) and keep any the admin already has.
-if [[ -s /root/.ssh/authorized_keys ]]; then
-    touch "$home/.ssh/authorized_keys"
-    while IFS= read -r key; do
-        [[ -z "$key" ]] || grep -qxF "$key" "$home/.ssh/authorized_keys" || echo "$key" >> "$home/.ssh/authorized_keys"
-    done < /root/.ssh/authorized_keys
-fi
-[[ -s "$home/.ssh/authorized_keys" ]] || die "No SSH key for $CT_ADMIN_USER, not locking down SSH"
-chown "$CT_ADMIN_USER:$CT_ADMIN_USER" "$home/.ssh/authorized_keys"
-chmod 600 "$home/.ssh/authorized_keys"
-# Key only account with no password, so sudo must not ask for one.
+# Login is Tailscale SSH only, so the account has no password and sudo must not ask for one.
 echo "$CT_ADMIN_USER ALL=(ALL:ALL) NOPASSWD:ALL" > /etc/sudoers.d/pdm-admin
 chmod 440 /etc/sudoers.d/pdm-admin
 visudo -cq
 
-log "SSH: keys only, no root login"
-cat > /etc/ssh/sshd_config.d/10-pdm.conf <<EOF
-Port $SSH_PORT
-PermitRootLogin no
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PubkeyAuthentication yes
-X11Forwarding no
-EOF
-sshd -t
-# The template enables both ssh.socket and ssh.service, which fight over the port. Keep the service.
-if systemctl is-enabled --quiet ssh.socket 2>/dev/null; then
-    systemctl disable --now ssh.socket
-    systemctl enable ssh.service
-    systemctl restart ssh.service
-else
-    systemctl enable ssh.service
-    systemctl reload-or-restart ssh.service
+log "OpenSSH off (admin login is Tailscale SSH)"
+systemctl disable --now ssh.socket ssh.service 2>/dev/null || true
+
+log "Data disk $DATA_DISK on $DATA_MOUNT"
+[[ -b "$DATA_DISK" ]] || die "$DATA_DISK is not a disk. Attach the volume first."
+fstype="$(blkid -o value -s TYPE "$DATA_DISK" || true)"
+if [[ -z "$fstype" ]]; then
+    # Never format a disk that has partitions or anything else on it.
+    [[ "$(lsblk -no NAME "$DATA_DISK" | wc -l)" == 1 ]] || die "$DATA_DISK has partitions, not formatting it"
+    log "Formatting $DATA_DISK (it has no file system)"
+    mkfs.ext4 -q -L pdm-data "$DATA_DISK"
+    fstype=ext4
 fi
+[[ "$fstype" == ext4 ]] || die "$DATA_DISK has $fstype, expected ext4"
+uuid="$(blkid -o value -s UUID "$DATA_DISK")"
+install -d -m 755 "$DATA_MOUNT"
+fstab_line="UUID=$uuid $DATA_MOUNT ext4 defaults 0 2"
+grep -qF "$fstab_line" /etc/fstab || { sed -i "\# $DATA_MOUNT ext4 #d" /etc/fstab; echo "$fstab_line" >> /etc/fstab; }
+mountpoint -q "$DATA_MOUNT" || mount "$DATA_MOUNT"
+for dir in $DATA_BIND_DIRS; do
+    [[ "$dir" == /* && "$dir" != / ]] || die "Bad folder in DATA_BIND_DIRS: $dir"
+    src="$DATA_MOUNT$dir"
+    install -d "$src"
+    if [[ -d "$dir" ]] && ! mountpoint -q "$dir" && [[ -n "$(ls -A "$dir")" ]]; then
+        log "Moving what is already in $dir onto the data disk"
+        rsync -aHAX "$dir/" "$src/"
+        rm -rf "${dir:?}"/*
+    fi
+    install -d "$dir"
+    line="$src $dir none bind,x-systemd.requires-mounts-for=$DATA_MOUNT 0 0"
+    grep -qF "$line" /etc/fstab || echo "$line" >> /etc/fstab
+    mountpoint -q "$dir" || mount "$dir"
+done
+systemctl daemon-reload
 
 log "Firewall"
 cat > /etc/nftables.conf <<EOF
 #!/usr/sbin/nft -f
-# 6147 PDM container firewall. Written by infra/container/base.sh, do not edit by hand.
-flush ruleset
+# 6147 PDM server firewall. Written by infra/container/base.sh, do not edit by hand.
+# Only our own table is replaced, so the rules Tailscale adds stay in place.
+table inet pdm
+delete table inet pdm
 
-table inet filter {
+table inet pdm {
     chain input {
         type filter hook input priority filter; policy drop;
         iif "lo" accept
         ct state established,related accept
         ct state invalid drop
+        iifname "$ADMIN_INTERFACE" accept
         ip protocol icmp accept
         ip6 nexthdr ipv6-icmp accept
-        ip saddr $CT_SUBNET tcp dport { $SSH_PORT, $PORTAL_PUBLIC_PORT, $GITEA_PUBLIC_PORT, $ADDIN_UPDATE_PORT } counter accept
+        udp sport 67 udp dport 68 accept
+        tcp dport { 80, 443 } counter accept
+        udp dport 443 counter accept
+        udp dport 41641 accept comment "Tailscale direct"
         counter comment "dropped"
     }
     chain forward {
         type filter hook forward priority filter; policy drop;
-    }
-    chain output {
-        type filter hook output priority filter; policy accept;
     }
 }
 EOF
@@ -112,15 +123,11 @@ nft -c -f /etc/nftables.conf
 systemctl enable nftables
 nft -f /etc/nftables.conf
 
-log "fail2ban for SSH"
-cat > /etc/fail2ban/jail.d/pdm-sshd.conf <<EOF
+log "fail2ban"
+# No OpenSSH, so the Debian sshd jail has nothing to watch. The Gitea jail is added by server/gitea/setup.sh.
+cat > /etc/fail2ban/jail.d/pdm-sshd.conf <<'EOF'
 [sshd]
-enabled = true
-port = $SSH_PORT
-backend = systemd
-banaction = nftables-multiport
-# Tailscale traffic arrives from the gateway and WireGuard traffic from its server, so banning either locks everyone out.
-ignoreip = 127.0.0.1/8 ::1 $CT_GATEWAY ${SSH_TRUSTED_IPS:-}
+enabled = false
 EOF
 systemctl enable fail2ban
 systemctl restart fail2ban

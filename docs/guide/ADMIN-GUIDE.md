@@ -39,6 +39,6 @@ Use a personal Admins account in the portal. Use the separate Gitea server admin
 
 ## Later
 
-- **Team access.** Wait for the team lead to schedule access and give members connection steps.
+- **Team access.** The portal is at https://pdm.tonkabots.site/. Add people from the Admin page, then send them the download page.
 - **Backups.** Wait for approval before setting up backups.
-- **Old VM and more space.** Keep VM 6147 stopped. Wait for the team lead's approval to delete it and grow CT 104 to 300 GB.
+- **Cloudflare.** Put Cloudflare in front later. See DESIGN section 13 first, because of the upload limit.

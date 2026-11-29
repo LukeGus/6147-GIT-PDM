@@ -19,6 +19,7 @@ export function SearchBox() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nav = useNavigate();
   const loc = useLocation();
   const q = useDebounced(text.trim(), 150);
@@ -95,8 +96,14 @@ export function SearchBox() {
           setText(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onFocus={() => {
+          // A close left over from the last blur must not shut the list on a new search.
+          clearTimeout(closeTimer.current);
+          setOpen(true);
+        }}
+        onBlur={() => {
+          closeTimer.current = setTimeout(() => setOpen(false), 150);
+        }}
         onKeyDown={onKey}
       />
       <kbd className="search-kbd" aria-hidden="true">

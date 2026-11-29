@@ -200,7 +200,7 @@ namespace Frc6147.Pdm.AddIn
             Host.TeamMaterialDatabase = string.IsNullOrEmpty(Settings.TemplatesRelease) ? null :
                 Vault.Full(Settings.TemplatesDir + "/" + Frc6147.Pdm.Core.Vault.Vault.TeamMaterials);
             if (_sw != null && Settings.SolidWorksYear > 0 && !string.IsNullOrEmpty(Settings.TemplatesDir) &&
-                !string.IsNullOrEmpty(Settings.UpdateCaSha256) &&
+                (Settings.Released || !string.IsNullOrEmpty(Settings.UpdateCaSha256)) &&
                 string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PDM_SETTINGS")))
             {
                 try { SolidWorksSettings.Apply(Settings, Vault.Root, applyInSolidWorks: ApplyFileLocations); }
@@ -241,9 +241,11 @@ namespace Frc6147.Pdm.AddIn
             CheckVersion();
             try
             {
-                // The credential helper path may have moved with an update. Put it right.
+                // The server or the credential helper path may have moved with an update. Put it right.
+                var moved = await vault.Exclusive(() => VaultSetup.FollowServerAsync(vault, CancellationToken.None), CancellationToken.None);
                 var helper = await Vault.Git.RunAsync(Vault.Root, new[] { "config", "--local", "--get-all", "credential.helper" });
-                if (!helper.Out.Contains(VaultSetup.HelperCommand(Vault.Profile))) await VaultSetup.ConfigureAsync(Vault, CancellationToken.None);
+                if (!moved && !helper.Out.Contains(VaultSetup.HelperCommand(Vault.Profile))) await VaultSetup.ConfigureAsync(Vault, CancellationToken.None);
+                if (moved) await RefreshAsync(true);
                 await vault.Exclusive(async () =>
                 {
                     var exclusions = await VaultSetup.DownloadExclusionsAsync(vault, CancellationToken.None);

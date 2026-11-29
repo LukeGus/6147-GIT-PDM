@@ -102,7 +102,7 @@ namespace Frc6147.Pdm.AddIn
             _sw.InterfaceBrightnessThemeChangeNotify += OnThemeChange;
             AddMenus();
             _app.Start();
-            if (!string.IsNullOrEmpty(settings.UpdateCaSha256) &&
+            if ((settings.Released || !string.IsNullOrEmpty(settings.UpdateCaSha256)) &&
                 string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PDM_SETTINGS")))
             {
                 try

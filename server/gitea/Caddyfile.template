@@ -1,7 +1,6 @@
-# Caddy for the 6147 PDM. Made from server/gitea/Caddyfile.template by setup.sh. Do not edit in the container.
+# Caddy for the 6147 PDM. Made from server/gitea/Caddyfile.template by setup.sh. Do not edit on the server.
+# Caddy gets and renews the Let's Encrypt certificates itself and sends http to https.
 {
-	auto_https disable_redirects
-	skip_install_trust
 	admin localhost:{{CADDY_ADMIN_PORT}}
 	servers {
 		# No body or write timeouts, so big LFS uploads and downloads can take as long as they need.
@@ -12,29 +11,26 @@
 	}
 }
 
-https://{{CT_IP}}:{{ADDIN_UPDATE_PORT}} {
-	bind {{CT_IP}}
-	tls internal
-	header X-Content-Type-Options nosniff
-	header Cache-Control "no-cache"
-	handle_path /updates/* {
-		root * {{ADDIN_UPDATE_DIR}}
-		file_server {
-			hide .publish.lock
-		}
+(common_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
 	}
-	respond 404
 }
 
 # Gitea. No request body limit.
-http://:{{GITEA_PUBLIC_PORT}} {
+{{GITEA_HOST}} {
+	import common_headers
 	reverse_proxy 127.0.0.1:{{GITEA_INTERNAL_PORT}} {
 		flush_interval -1
 	}
 }
 
-# Portal. /api goes to the portal API, everything else is the web app (G6), a single page app.
-http://:{{PORTAL_PUBLIC_PORT}} {
+# Portal. /api goes to the portal API, /updates is the add-in feed, everything else is the web app, a single page app.
+{{PORTAL_HOST}} {
+	import common_headers
 	@hooks path /api/hooks /api/hooks/*
 	@api path /api /api/*
 	handle @hooks {
@@ -49,14 +45,17 @@ http://:{{PORTAL_PUBLIC_PORT}} {
 			flush_interval -1
 		}
 	}
+	handle_path /updates/* {
+		header Cache-Control "no-cache"
+		root * {{ADDIN_UPDATE_DIR}}
+		file_server {
+			hide .publish.lock
+		}
+	}
 	handle {
 		root * {{PORTAL_WEB_DIR}}/current
 		encode zstd gzip
-		header {
-			X-Content-Type-Options nosniff
-			X-Frame-Options DENY
-			Referrer-Policy same-origin
-		}
+		header X-Frame-Options DENY
 		# Built files have a hash in the name, so they can be kept for a year.
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
 		# route keeps this order: the rewrite to index.html first, then its no-cache header.

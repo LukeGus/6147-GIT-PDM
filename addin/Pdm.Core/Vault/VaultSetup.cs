@@ -54,8 +54,9 @@ namespace Frc6147.Pdm.Core.Vault
             if (Vault.IsClone(root))
             {
                 var url = await v.Git.RunAsync(root, new[] { "config", "--get", "remote.origin.url" }, ct).ConfigureAwait(false);
-                if (!SameUrl(url.Out.Trim(), v.Settings.RepoUrl))
+                if (!SameUrl(url.Out.Trim(), v.Settings.RepoUrl) && !IsMovedServer(url.Out.Trim(), v.Settings.RepoUrl))
                     throw new PdmException(root + " holds a different vault (" + url.Out.Trim() + "). Move it away first.");
+                await FollowServerAsync(v, ct).ConfigureAwait(false);
                 progress?.Report(new OpProgress("Checking your vault settings"));
             }
             else
@@ -92,6 +93,30 @@ namespace Frc6147.Pdm.Core.Vault
 
         private static bool SameUrl(string a, string b) =>
             string.Equals(a.TrimEnd('/').Replace(".git", ""), b.TrimEnd('/').Replace(".git", ""), StringComparison.OrdinalIgnoreCase);
+
+        // True when a clone points at the same vault on an old server address.
+        public static bool IsMovedServer(string current, string wanted)
+        {
+            if (!Uri.TryCreate(current?.Trim(), UriKind.Absolute, out var a) || !Uri.TryCreate(wanted, UriKind.Absolute, out var b))
+                return false;
+            string RepoPath(Uri u) => u.AbsolutePath.TrimEnd('/').Replace(".git", "");
+            var sameServer = string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(a.Authority, b.Authority, StringComparison.OrdinalIgnoreCase);
+            return !sameServer && RepoPath(a).Length > 1 && string.Equals(RepoPath(a), RepoPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Points the clone at the current server address after the server moved. Returns true if it changed.
+        public static async Task<bool> FollowServerAsync(Vault v, CancellationToken ct)
+        {
+            var r = await v.Git.RunAsync(v.Root, new[] { "config", "--get", "remote.origin.url" }, ct).ConfigureAwait(false);
+            var current = r.Out.Trim();
+            if (!IsMovedServer(current, v.Settings.RepoUrl)) return false;
+            await v.GCheck(ct, "remote", "set-url", "origin", v.Settings.RepoUrl).ConfigureAwait(false);
+            await v.G(ct, "config", "--local", "--unset", "lfs." + current + "/info/lfs.locksverify").ConfigureAwait(false);
+            await ConfigureAsync(v, ct).ConfigureAwait(false);
+            Log.Info("The server moved. The vault now uses " + v.Settings.RepoUrl);
+            return true;
+        }
 
         // The clone's own settings (DESIGN.md section 11).
         public static async Task ConfigureAsync(Vault v, CancellationToken ct)

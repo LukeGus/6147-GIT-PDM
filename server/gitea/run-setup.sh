@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-# Installs PostgreSQL, Gitea and Caddy in the container. Run from your PC: bash server/gitea/run-setup.sh
+# Installs PostgreSQL, Gitea and Caddy on the server. Run from your PC: bash server/gitea/run-setup.sh
 # Safe to run again. Makes any missing passwords and keys in the secrets file first.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../scripts/lib.sh"
 pdm_load_config
 
-KEYS=(CT_IP GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION CADDY_GPG_FINGERPRINT
+KEYS=(GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION CADDY_GPG_FINGERPRINT
     POSTGRES_MAJOR POSTGRES_PORT GITEA_USER GITEA_DATA_DIR GITEA_CONFIG_DIR GITEA_LFS_DIR GITEA_INTERNAL_PORT
-    GITEA_PUBLIC_PORT PORTAL_PUBLIC_PORT GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER VAULT_BRANCH
+    GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER VAULT_BRANCH
     WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
     PG_MAX_CONNECTIONS PORTAL_INTERNAL_PORT PORTAL_MAX_CHECKIN_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER PORTAL_WEB_DIR)
-pdm_require CT_ID CT_ADMIN_USER "${KEYS[@]}"
-KEYS+=(ADDIN_UPDATE_PORT ADDIN_UPDATE_DIR CADDY_ADMIN_PORT)
-pdm_require ADDIN_UPDATE_PORT ADDIN_UPDATE_DIR CADDY_ADMIN_PORT
+pdm_require CT_IP CT_ADMIN_USER "${KEYS[@]}"
+KEYS+=(ADDIN_UPDATE_DIR CADDY_ADMIN_PORT)
+pdm_require ADDIN_UPDATE_DIR CADDY_ADMIN_PORT
+# Host names Caddy gets certificates for, taken from the URLs.
+GITEA_HOST="${GITEA_URL#https://}"; GITEA_HOST="${GITEA_HOST%%/*}"
+PORTAL_HOST="${PORTAL_URL#https://}"; PORTAL_HOST="${PORTAL_HOST%%/*}"
+KEYS+=(GITEA_HOST PORTAL_HOST)
 
 pdm_ensure_secret GITEA_DB_PASSWORD
 pdm_ensure_secret PORTAL_DB_PASSWORD
@@ -34,5 +38,5 @@ cp "$here/setup.sh" "$here/app.ini.template" "$here/Caddyfile.template" "$here/g
 pdm_write_env "$work/env.sh" "${KEYS[@]}" GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD GITEA_SECRET_KEY \
     GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET GITEA_OAUTH2_JWT_SECRET
 
-pdm_log "Running server/gitea/setup.sh in CT $CT_ID ($CT_IP)"
+pdm_log "Running server/gitea/setup.sh on $CT_HOSTNAME ($CT_IP)"
 pdm_ct_run_dir "$work" setup.sh

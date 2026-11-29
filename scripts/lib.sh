@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # Shared helpers for 6147 PDM bash scripts. Use with: source "$(dirname "$0")/lib.sh"
-# Config: config/hera.env, or the file in $PDM_CONFIG.
+# Config: config/vultr.env, or the file in $PDM_CONFIG.
 # Secrets: read by name from the secrets file, never printed or logged.
 
 PDM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PDM_EXAMPLE_CONFIG="$PDM_ROOT/config/example.env"
-PDM_INT_KEYS=(TEAM_NUMBER SEASON CT_ID CT_CIDR CT_CORES CT_MEMORY_MB CT_SWAP_MB CT_DISK_GB
-    CT_DISK_GB_LATER CT_UNPRIVILEGED CT_NESTING CT_ONBOOT SSH_PORT CADDY_ADMIN_PORT GITEA_PUBLIC_PORT
-    GITEA_INTERNAL_PORT PORTAL_PUBLIC_PORT PORTAL_INTERNAL_PORT ADDIN_UPDATE_PORT SW_MAJOR SW_YEAR POSTGRES_PORT POSTGRES_MAJOR LFS_TEST_SIZE_MB ADDIN_LOG_KEEP_DAYS LFS_CONCURRENT_TRANSFERS LFS_PRUNE_DAYS
+PDM_INT_KEYS=(TEAM_NUMBER SEASON SSH_PORT CADDY_ADMIN_PORT
+    GITEA_INTERNAL_PORT PORTAL_INTERNAL_PORT SW_MAJOR SW_YEAR POSTGRES_PORT POSTGRES_MAJOR LFS_TEST_SIZE_MB ADDIN_LOG_KEEP_DAYS LFS_CONCURRENT_TRANSFERS LFS_PRUNE_DAYS
     PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB PG_MAX_CONNECTIONS PORTAL_LOCK_POLL_SECONDS PORTAL_MAX_PREVIEW_MB
-    PORTAL_MAX_SHOP_FILE_MB PORTAL_MAX_CHECKIN_MB PORTAL_TEST_TUNNEL_PORT REBUILD_CT_ID)
-PDM_IP_KEYS=(CT_IP CT_GATEWAY REBUILD_CT_IP)
+    PORTAL_MAX_SHOP_FILE_MB PORTAL_MAX_CHECKIN_MB PORTAL_TEST_TUNNEL_PORT)
+PDM_IP_KEYS=(CT_IP PUBLIC_IP)
 PDM_URL_KEYS=(GITEA_URL PORTAL_URL ADDIN_UPDATE_URL)
 
 pdm_log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -43,7 +42,7 @@ pdm_env_keys() { pdm_read_env "$1" | cut -f1; }
 
 # Loads the config into exported variables. Sets PDM_CONFIG_FILE and PDM_CONFIG_KEYS.
 pdm_load_config() {
-    local file="${1:-${PDM_CONFIG:-$PDM_ROOT/config/hera.env}}" data key val
+    local file="${1:-${PDM_CONFIG:-$PDM_ROOT/config/vultr.env}}" data key val
     data="$(pdm_read_env "$file")" || pdm_die "Could not read config $file"
     PDM_CONFIG_FILE="$file"
     PDM_CONFIG_KEYS=()
@@ -68,22 +67,6 @@ pdm_is_ipv4() {
     local ip="$1" part
     [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
     for part in "${BASH_REMATCH[@]:1}"; do ((part <= 255)) || return 1; done
-}
-
-pdm_ip_to_int() {
-    local IFS=.
-    # shellcheck disable=SC2086
-    set -- $1
-    echo $((($1 << 24) + ($2 << 16) + ($3 << 8) + $4))
-}
-
-# True if IP $1 is inside subnet $2 (a.b.c.d/n).
-pdm_ip_in_subnet() {
-    local net="${2%/*}" bits="${2#*/}" mask
-    pdm_is_ipv4 "$1" && pdm_is_ipv4 "$net" || return 1
-    [[ "$bits" =~ ^[0-9]+$ ]] && ((bits <= 32)) || return 1
-    mask=$(((0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF))
-    ((($(pdm_ip_to_int "$1") & mask) == ($(pdm_ip_to_int "$net") & mask) ))
 }
 
 # Checks the loaded config. Prints OK or FAIL per check, returns the number of FAILs.
@@ -116,23 +99,14 @@ pdm_check_config() {
         pdm_is_ipv4 "${!key:-}" || _fail "$key is not an IPv4 address"
     done
     ((fails == before)) && _ok "IP values are valid"
-    if pdm_ip_in_subnet "${CT_IP:-}" "${CT_SUBNET:-}" && pdm_ip_in_subnet "${CT_GATEWAY:-}" "${CT_SUBNET:-}"; then
-        _ok "CT_IP and CT_GATEWAY are inside CT_SUBNET"
-    else
-        _fail "CT_IP or CT_GATEWAY is outside CT_SUBNET"
-    fi
 
     before=$fails
     for key in "${PDM_URL_KEYS[@]}"; do
-        [[ "${!key:-}" =~ ^https?://.+/$ ]] || _fail "$key must start with http:// or https:// and end with /"
+        [[ "${!key:-}" =~ ^https://[^/:]+/(.+/)?$ ]] || _fail "$key must be https://<name>/ and end with /"
     done
     ((fails == before)) && _ok "URL values are valid"
 
-    if [[ " ${PVE_PROTECTED_VMIDS:-} " == *" ${CT_ID:-x} "* ]]; then
-        _fail "CT_ID ${CT_ID} is in PVE_PROTECTED_VMIDS"
-    else
-        _ok "CT_ID is not a protected id"
-    fi
+    if [[ "${DATA_DISK:-}" == /dev/* && "${DATA_MOUNT:-}" == /* ]]; then _ok "DATA_DISK and DATA_MOUNT are paths"; else _fail "DATA_DISK must be /dev/... and DATA_MOUNT an absolute path"; fi
 
     if [[ "${SEASON:-}" =~ ^20[0-9]{2}$ ]]; then _ok "SEASON looks like a year"; else _fail "SEASON must be a year like 2027"; fi
     return "$fails"
@@ -214,12 +188,7 @@ pdm_ensure_secret() {
 # Quotes each argument so it survives being sent as one SSH command line.
 pdm_quote() { local out="" a; for a in "$@"; do out+="$(printf '%q' "$a") "; done; printf '%s' "${out% }"; }
 
-pdm_ssh_hera() {
-    pdm_require PVE_HOST PVE_SSH_USER
-    ssh -o BatchMode=yes -o ConnectTimeout=10 "$PVE_SSH_USER@$PVE_HOST" "$@"
-}
-
-# SSH into the container. PDM_CT_USER overrides the user (for example root during first setup).
+# SSH into the server. PDM_CT_USER overrides the user (for example root during first setup).
 pdm_known_hosts() { printf '%s\n' "${PDM_CT_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}"; }
 
 pdm_ssh_known_hosts_option() {

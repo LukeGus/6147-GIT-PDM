@@ -6,10 +6,10 @@ source "$(dirname "$0")/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
 pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_VERSION CADDY_VERSION GITEA_INTERNAL_PORT POSTGRES_PORT \
-    PORTAL_PUBLIC_PORT GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_DATA_DIR \
+    PUBLIC_IP DATA_MOUNT GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_DATA_DIR \
     GITEA_DB_NAME GITEA_DB_USER PORTAL_DB_NAME PORTAL_DB_USER GITEA_TEST_USER_A LOCK_TEST_REPO LFS_TEST_SIZE_MB \
     PORTAL_URL PORTAL_INTERNAL_PORT PORTAL_TEST_REPO GITEA_CONFIG_DIR GITEA_ADMIN_USER GITEA_BOT_USER ADDIN_VERSION \
-    CT_SUBNET SSH_PORT CADDY_ADMIN_PORT ADDIN_UPDATE_PORT TEAM_NUMBER SEASON SW_YEAR
+    ADMIN_INTERFACE CADDY_ADMIN_PORT ADDIN_UPDATE_URL TEAM_NUMBER SEASON SW_YEAR
 
 fails=0
 ok() { printf 'OK    %s\n' "$*"; }
@@ -19,7 +19,7 @@ ct() { PDM_CT_USER="$CT_ADMIN_USER" pdm_ssh_ct "$@"; }
 work="$(mktemp -d)"
 trap 'gitea_auth_clear; rm -rf "$work"' EXIT
 
-echo "== Services in the container"
+echo "== Services on the server"
 for s in postgresql gitea caddy pdm-portal; do
     check "$s is running" ct "systemctl is-active --quiet $s"
 done
@@ -44,19 +44,23 @@ check "database $GITEA_DB_NAME owned by $GITEA_DB_USER" grep -qx "$GITEA_DB_NAME
 check "database $PORTAL_DB_NAME owned by $PORTAL_DB_USER" grep -qx "$PORTAL_DB_NAME $PORTAL_DB_USER" <<< "$dbs"
 hook="$GITEA_DATA_DIR/data/gitea-repositories/${GITEA_ORG,,}/${VAULT_REPO,,}.git/hooks/pre-receive.d/pdm"
 check "PDM hook is installed in $GITEA_ORG/$VAULT_REPO" ct "sudo test -x $(pdm_quote "$hook")"
-rules="$(ct "sudo nft list chain inet filter input")"
+rules="$(ct "sudo nft list chain inet pdm input")"
 check "firewall drops inbound by default" grep -q 'policy drop' <<< "$rules"
-ports="$(printf '%s\n' "$SSH_PORT" "$PORTAL_PUBLIC_PORT" "$GITEA_PUBLIC_PORT" "$ADDIN_UPDATE_PORT" | sort -n | paste -sd, | sed 's/,/, /g')"
-check "firewall allows the configured ports from the private subnet" \
-    grep -qF "ip saddr $CT_SUBNET tcp dport { $ports }" <<< "$rules"
+check "firewall opens only 80 and 443 to the internet" grep -qF 'tcp dport { 80, 443 }' <<< "$rules"
+check "firewall lets admin traffic in on $ADMIN_INTERFACE" grep -qF "iifname \"$ADMIN_INTERFACE\" accept" <<< "$rules"
+check "data disk is mounted on $DATA_MOUNT" ct "mountpoint -q $(pdm_quote "$DATA_MOUNT") && mountpoint -q $(pdm_quote "$GITEA_DATA_DIR")"
+check "OpenSSH is off" ct "! systemctl is-active --quiet ssh"
 
 echo "== From this PC"
 code() { curl -s -o /dev/null --connect-timeout 5 --max-time 15 -w '%{http_code}' "$@"; }
 check "Gitea answers at $GITEA_URL" test "$(code "${GITEA_URL}api/healthz")" = 200
-check "portal web app answers on port $PORTAL_PUBLIC_PORT" test "$(code "$PORTAL_URL")" = 200
-check "port $PORTAL_INTERNAL_PORT (portal API itself) is closed" test "$(code "http://$CT_IP:$PORTAL_INTERNAL_PORT/")" = 000
-check "port $GITEA_INTERNAL_PORT (Gitea itself) is closed" test "$(code "http://$CT_IP:$GITEA_INTERNAL_PORT/")" = 000
-check "port $POSTGRES_PORT (PostgreSQL) is closed" test "$(code "telnet://$CT_IP:$POSTGRES_PORT" </dev/null)" = 000
+check "portal web app answers at $PORTAL_URL" test "$(code "$PORTAL_URL")" = 200
+check "add-in feed answers at $ADDIN_UPDATE_URL" test "$(code "${ADDIN_UPDATE_URL}latest.json")" = 200
+check "http goes to https" test "$(code "http://${PORTAL_URL#https://}")" = 308
+check "HSTS header is sent" bash -c "curl -sI $(pdm_quote "$PORTAL_URL") | grep -qi '^strict-transport-security'"
+for port in 22 3000 "$GITEA_INTERNAL_PORT" "$PORTAL_INTERNAL_PORT" "$POSTGRES_PORT" "$CADDY_ADMIN_PORT" 8443; do
+    check "port $port is closed on the public IP" test "$(code "telnet://$PUBLIC_IP:$port" </dev/null)" = 000
+done
 check "pages need a login (explore redirects)" test "$(code "${GITEA_URL}explore/repos")" = 303
 check "API needs a login" test "$(code "${GITEA_URL}api/v1/repos/search")" = 403
 check "sign up is turned off" bash -c "curl -s $(pdm_quote "${GITEA_URL}user/sign_up") | grep -q 'Registration is disabled'"

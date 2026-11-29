@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the config and the secrets file names. Prints OK or FAIL per check.
-# Usage: scripts/check-config.sh [config file]   (default: $PDM_CONFIG or config/hera.env)
+# Usage: scripts/check-config.sh [config file]   (default: $PDM_CONFIG or config/vultr.env)
 set -uo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "$0")/lib.sh"

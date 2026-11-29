@@ -3,8 +3,8 @@
 Admin steps for the 6147 PDM. For daily tasks, see the [Admin Guide](guide/ADMIN-GUIDE.md).
 
 ## Config
-- Every value scripts need is in `config/hera.env`. Change it there, never in a script.
-- A new key goes in both `config/hera.env` and `config/example.env`.
+- Every value scripts need is in `config/vultr.env`. Change it there, never in a script.
+- A new key goes in both `config/vultr.env` and `config/example.env`.
 - For another server, copy `config/example.env` to `config/<name>.env`, fill it in, and run scripts with `PDM_CONFIG=config/<name>.env` (bash) or `$env:PDM_CONFIG = 'config\<name>.env'` (PowerShell).
 
 Check the config:
@@ -41,7 +41,7 @@ To check the new Shop PDF in a browser, set `PDM_E2E_G12_NUMBER` to the part num
 
 On a personal PC, an administrator can run `powershell -File scripts/Set-RehearsalWindowsUser.ps1 -Name PdmRehearsal` to make a temporary standard Windows account. Its password is stored as `G14_WINDOWS_TEST_PASSWORD`. Use the staged installer under that account. When the test session is closed, run the same command with `-Remove` to remove the account and its temporary profile.
 
-With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `powershell -File addin\Pdm.Tests\Test-CadVault.ps1 -HandsOn` to drive the handoff and offline checks in two SOLIDWORKS processes. It briefly disconnects Tailscale on this PC and reconnects it after saving the edit. Add `-WindowsUser PdmRehearsal` to run B under the temporary Windows account. B closes its SOLIDWORKS when the test ends. Use `-UiChecks` for the drag, outside-vault and version checks.
+With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `powershell -File addin\Pdm.Tests\Test-CadVault.ps1 -HandsOn` to drive the handoff and offline checks in two SOLIDWORKS processes. It briefly cuts this PC off from the server and reconnects it after saving the edit. Add `-WindowsUser PdmRehearsal` to run B under the temporary Windows account. B closes its SOLIDWORKS when the test ends. Use `-UiChecks` for the drag, outside-vault and version checks.
 
 ## Secrets
 - File: `C:\Users\Luke\.6147-pdm\secrets.env`, one `NAME=value` per line. Never commit, paste or log it.
@@ -60,57 +60,66 @@ With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `p
 
 ## Add-in downloads and releases
 
-The download button at the top of the portal opens the Downloads page, which links to the private download page at `https://10.10.10.11:8443/updates/`. Use Tailscale or WireGuard. The page shows the current version, the machine setup MSI (step 1, once per PC, admin) and the Windows MSI (step 2, each person). Close SOLIDWORKS before running it. Future add-in updates install after SOLIDWORKS closes.
+The download button at the top of the portal opens the Downloads page, which links to the download page at `https://pdm.tonkabots.site/updates/`. It has a normal Let's Encrypt certificate, so no certificate setup is needed on any PC. The page shows the current version, the machine setup MSI (step 1, once per PC, admin) and the Windows MSI (step 2, each person). Close SOLIDWORKS before running it. Future add-in updates install after SOLIDWORKS closes.
 
-1. On a new CT, run the regular container and Gitea setup scripts below. They set up the firewall and Caddy. Run the portal API and web deploy scripts to add the download link. Caddy generates its private certificate on the CT.
-2. On the admin PC, copy the public Caddy certificate via SSH. Run this from Git Bash after checking the container SSH host key.
-   ```bash
-   mkdir -p addin/out
-   bash scripts/publish-addin.sh --ca > addin/out/g9-update-ca.cer
-   ```
-   The 0.9.11 and newer installers include the public CA for automatic updates. Give students the first installer through a trusted channel. Windows certificate trust is still needed to open the private download page in a browser or to update from 0.9.10 and earlier. For those cases, share the public certificate through a trusted channel and run `Import-Certificate -FilePath .\addin\out\g9-update-ca.cer -CertStoreLocation Cert:\CurrentUser\Root` in Windows PowerShell. School IT can deploy this trust to managed PCs. If the CT is rebuilt and the CA changes, publish a fresh installer and distribute it through the trusted channel.
+1. On a new server, run the regular server and Gitea setup scripts below. They set up the firewall and Caddy, and Caddy gets the certificates. Run the portal API and web deploy scripts to add the download link.
+2. Add-ins from 0.9.23 use normal Windows HTTPS trust for updates. Add-ins 0.9.22 and older pinned the old server's private certificate, so they cannot update by themselves. Install 0.9.23 by hand once on those PCs.
 3. On a PC without machine registration, an admin downloads `6147-PDM-<version>-Machine.msi` from step 1 on the download page. School IT can deploy it with `msiexec /i 6147-PDM-<version>-Machine.msi /qn`. The machine key works across add-in updates. Remove the MSI only when the PC no longer needs the add-in for any user.
 4. Set `ADDIN_VERSION` in both config files for a new release. Use the pinned WiX and Inno Setup compilers. WiX builds the user and machine MSIs. Inno Setup builds the compatibility installer for older auto-update clients. WiX asks the builder to review and accept its terms once with `wix eula accept wix7`. The release script prints the WiX tool path if the terms have yet to be accepted.
    ```powershell
    powershell -File scripts\release-addin.ps1
    ```
    Use `-PackageOnly` for a local build. Use `-PublishOnly -Version <version>` to retry publishing the exact saved packages in `addin/out/g9-package-<version>`. The feed accepts new versions in increasing order. Open the page and verify the version before raising the minimum.
-5. Set `ADDIN_MIN_VERSION` in `config/hera.env` to the oldest supported release and rerun `bash portal/run-deploy.sh`. Use `0.0.0` during pilots to allow older clients. With the minimum enabled, verify it using `bash server/hooks/test-addin-version.sh` and the dedicated portal test repo. Approved admin vault maintenance uses the `pdm-maintenance` push option with the configured Gitea admin account.
+5. Set `ADDIN_MIN_VERSION` in `config/vultr.env` to the oldest supported release and rerun `bash portal/run-deploy.sh`. Use `0.0.0` during pilots to allow older clients. With the minimum enabled, verify it using `bash server/hooks/test-addin-version.sh` and the dedicated portal test repo. Approved admin vault maintenance uses the `pdm-maintenance` push option with the configured Gitea admin account.
 
 To replace a dev install, close SOLIDWORKS and run `powershell -File addin\Install-Dev.ps1 -Uninstall` once, then use the portal installer. The existing machine key can stay. After that, remove the add-in from Windows Installed apps.
 
-## The container (CT 104)
-All three scripts run from your PC in Git Bash, read `config/hera.env`, and are safe to run again.
+## The server
+The server is a Vultr VPS running Debian 13 (`6147-pdm`). All live data (repos, LFS, databases, portal files, the add-in feed) is on the 200 GB volume at `/mnt/pdm-data`, bind mounted onto `/var/lib/gitea`, `/var/lib/postgresql`, `/var/lib/pdm-portal` and `/srv/6147-pdm`. There are no backups yet.
 
-1. Create and start it on hera:
-   ```
-   bash infra/hera/create-ct.sh
-   ```
-   Downloads the Debian template if needed, creates the CT, starts it, and saves its SSH host key in your `known_hosts`. If the CT already exists with the same hostname it just makes sure it is running. It stops if the id belongs to another guest, another node, or is in `PVE_PROTECTED_VMIDS`.
-2. Set it up (updates, admin user, SSH, firewall, fail2ban):
+All scripts run from your PC in Git Bash, read `config/vultr.env`, and are safe to run again. You need Tailscale on, because SSH only works over Tailscale (Tailscale SSH, no keys to manage).
+
+1. Set it up (updates, time zone, admin user, data disk, firewall, fail2ban):
    ```
    bash infra/container/run-base.sh
    ```
-   The first run logs in as root. After that root login is off and it uses `pdmadmin` with sudo.
-3. Check it:
+   The first run logs in as root, later runs as `pdmadmin` with sudo. It formats `DATA_DISK` only if the disk has no file system, so a rerun never wipes data. OpenSSH stays off.
+2. Check it:
    ```
    bash infra/container/check.sh
    bash infra/container/check.sh --reboot
    ```
-   `--reboot` restarts the CT (not hera) first. Ends with "All checks passed".
+   `--reboot` restarts the server first. Ends with "All checks passed".
 
-Log in: `ssh pdmadmin@10.10.10.11`.
+Log in: `ssh pdmadmin@100.126.255.55` (Tailscale). If Tailscale is down, use the console in the Vultr dashboard. To lift a fail2ban ban: `sudo fail2ban-client unban <ip>`.
 
-If you get locked out of SSH, go through hera: `ssh root@100.114.44.76`, then `pct enter 104`. To lift a fail2ban ban: `fail2ban-client unban <ip>`.
+Firewall: the server's own nftables table `inet pdm` lets in TCP 80 and 443, UDP 443 (HTTP/3) and UDP 41641 (direct Tailscale path) from anywhere, and everything on `tailscale0`. The Vultr firewall group should match: TCP 80 and 443 in, nothing else needed.
 
-### Rebuild an empty container
+DNS: `pdm.tonkabots.site` and `git.tonkabots.site` are A records for 64.177.15.186 in Cloudflare. Caddy renews the certificates by itself.
 
-1. Check whether the current CT or its disk can still be recovered. A fresh CT from this repo gets the services, templates and starter vault. Live CAD history, user accounts, releases and shop downloads need the old data. Confirm any destructive CT work with the team lead first.
-2. On the admin PC, open the checked-out repo and connect to Tailscale. Verify the target and paths in `config/hera.env`. Have Git Bash, Git LFS, jq, Node.js and the pinned .NET SDK ready. See [Add-in build tools](#add-in-build-tools-windows-no-admin) for the SDK. Keep the secrets file in its configured location. If it is missing, run `powershell -File scripts/Initialize-Secrets.ps1` before setup.
+fail2ban bans an IP for 30 minutes after 10 failed Gitea sign ins in 10 minutes. A whole school shares one IP, so keep the limits generous.
+
+### Move to a new server
+
+`scripts/migrate-server.sh` copies everything from an old server to a new one: the three databases (users, password hashes, tokens, OAuth apps, locks, portal data), Gitea repos and LFS, portal keys, previews and shop files, and the add-in feed. It checks every file with SHA256. It stops Gitea and the portal on the old server and leaves them stopped. Run, in order:
+```bash
+bash infra/container/run-base.sh
+bash server/gitea/run-setup.sh
+bash scripts/migrate-server.sh config/<old>.env
+bash server/gitea/admin-setup.sh
+bash portal/run-deploy.sh
+bash portal/web/run-deploy.sh
+bash scripts/test-server.sh
+```
+`admin-setup.sh` points the portal sign in at the new URL (Gitea gives the portal a new client secret, saved in the secrets file). Everyone signs in once more, because sign ins are tied to the server address. Clones on team PCs follow the new address by themselves with add-in 0.9.23 or newer.
+
+### Rebuild an empty server
+
+1. Check whether the old server or its volume can still be recovered. A fresh server from this repo gets the services, templates and starter vault. Live CAD history, user accounts, releases and shop downloads need the old data. Confirm any destructive work with the team lead first.
+2. On the admin PC, open the checked-out repo and connect to Tailscale. Verify the target and paths in `config/vultr.env`. Have Git Bash, Git LFS, jq, Node.js and the pinned .NET SDK ready. See [Add-in build tools](#add-in-build-tools-windows-no-admin) for the SDK. Keep the secrets file in its configured location. If it is missing, run `powershell -File scripts/Initialize-Secrets.ps1` before setup.
 3. Run these in Git Bash, in order:
    ```bash
    bash scripts/check-config.sh
-   bash infra/hera/create-ct.sh
    bash infra/container/run-base.sh
    bash infra/container/check.sh
    bash server/gitea/run-setup.sh
@@ -121,11 +130,11 @@ If you get locked out of SSH, go through hera: `ssh root@100.114.44.76`, then `p
    bash vault-seed/release-templates.sh
    bash scripts/test-server.sh
    ```
-4. Follow [Add-in downloads and releases](#add-in-downloads-and-releases) to publish the student and machine installers and trust the CT's update certificate. Install from that page on a pilot PC. Open SOLIDWORKS, sign in, get the vault folders and open a template.
+4. Follow [Add-in downloads and releases](#add-in-downloads-and-releases) to publish the student and machine installers. Install from that page on a pilot PC. Open SOLIDWORKS, sign in, get the vault folders and open a template.
 5. Add the roster again if starting with a new database. Use [Update the parts library](#update-the-parts-library) to rebuild the catalog if needed. Copy any new admin, service or database secrets to your password manager.
 
 ## Git server (Gitea, PostgreSQL, Caddy)
-All scripts run from your PC in Git Bash, read `config/hera.env`, and are safe to run again. Run them in this order on a new container (after the three container steps above).
+All scripts run from your PC in Git Bash, read `config/vultr.env`, and are safe to run again. Run them in this order on a new server (after the server steps above).
 
 1. Install or update PostgreSQL, Gitea and Caddy:
    ```
@@ -143,9 +152,9 @@ All scripts run from your PC in Git Bash, read `config/hera.env`, and are safe t
    ```
    Ends with "All checks passed".
 
-Log in to Gitea: http://10.10.10.11:3000/ as `pdm-admin` with `GITEA_ADMIN_PASSWORD`.
+Log in to Gitea: https://git.tonkabots.site/ as `pdm-admin` with `GITEA_ADMIN_PASSWORD`.
 
-Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` in the container. Change the template in `server/gitea/` (or a value in config), then run step 1 again.
+Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` on the server. Change the template in `server/gitea/` (or a value in config), then run step 1 again.
 
 ### The server hook
 - Install or update it in a repo: `bash server/hooks/install-hook.sh vault`. `admin-setup.sh` does this for the vault.
@@ -202,7 +211,7 @@ To publish on a new vault, run `bash vault-seed/push-seed.sh` and then `bash vau
 The material database uses the SOLIDWORKS 2026 entries for 6061-T6 (SS), 7075-T6 plate (SS), PC High Viscosity, PE High Density, and Nylon 101. PLA and PETG use typical solid filament densities for mass estimates. [PLA data sheet](https://prusament.com/wp-content/uploads/2022/10/PLA_Prusament_TDS_2021_10_EN.pdf), [PETG data sheet](https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf).
 
 ### Logs
-- `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main`, `journalctl -u pdm-portal` (in the container, with sudo).
+- `journalctl -u gitea`, `journalctl -u caddy`, `journalctl -u postgresql@17-main`, `journalctl -u pdm-portal` (on the server, with sudo).
 
 ## Portal API
 All scripts run from your PC in Git Bash and are safe to run again. On a new server the order is: `run-setup.sh`, `admin-setup.sh`, `run-deploy.sh`, then `push-seed.sh`. The server hook asks the portal about files being revised, so check-ins stop until the portal is up.
@@ -223,15 +232,13 @@ Data lives in `/var/lib/pdm-portal` (mirror repos, previews, shop files, sign in
 
 ### Tests
 ```
-bash portal/api.Tests/run-tests.sh          allow at least 10 minutes over Tailscale
+bash portal/api.Tests/run-tests.sh          allow at least 10 minutes
 bash portal/api.Tests/run-tests.sh --unit   unit tests only, no server needed
 ```
 The integration tests remake `frc6147/pdm-portal-test`, set up `PortalTestTeam` and `PortalTestAdmins`, replace the test users' `read:user` tokens, and reach the separate `portal_test` database through SSH. Keep this suite separate from other tests that use the same test repo or database.
 
 ### Rebuild and secret history checks
 
-- From Git Bash, run `bash infra/hera/test-rebuild.sh`. It uses the configured spare ID and IP to build, check, and remove the disposable container twice. It needs the pinned template already on hera and enough space for the configured disk. The alternate config, secrets and SSH trust file stay under the admin's private secrets folder during the check.
-- If cleanup fails, use `bash infra/hera/test-rebuild.sh --cleanup <reported work folder>`. The script checks the stored ownership marker, node, ID, name and address before stopping or deleting the test container.
 - Download `GITLEAKS_VERSION` from the official release and check its archive checksum. Fetch the project refs, stage changes, then run `bash scripts/test-secret-history.sh <path to gitleaks>`. It scans project history, staged changes and a read-only mirror of the vault, with full redaction.
 
 ### Everyday admin
@@ -330,7 +337,7 @@ powershell -File addin\Build-Addin.ps1
 ```
 Downloads MinGit and git-lfs once (`addin\tools\Get-Tools.ps1`, SHA256 checked against `MINGIT_SHA256` and `GIT_LFS_SHA256`), builds everything, and stages a ready copy in `addin\out`: the add-in, `pdm.exe`, `tools\mingit`, `tools\git-lfs` and `pdm.settings.json` (written from config: server URLs, vault repo, vault path, LFS and log settings). `-NoAddin` builds without SOLIDWORKS (pdm.exe and tests only).
 
-To change the bundled Git or git-lfs: look up the new release and its SHA256 on the official release page (Git for Windows release notes, git-lfs `sha256sums.asc`), change both keys in `config/hera.env` and `config/example.env`, build, run the tests.
+To change the bundled Git or git-lfs: look up the new release and its SHA256 on the official release page (Git for Windows release notes, git-lfs `sha256sums.asc`), change both keys in `config/vultr.env` and `config/example.env`, build, run the tests.
 
 ### Install on a PC (dev install)
 1. Close SOLIDWORKS.
@@ -376,7 +383,7 @@ Integration tests make `frc6147/pdm-addin-test` (`ADDIN_TEST_REPO`) again each r
 
 ### When something goes wrong
 - No 6147 tab: Tools, Add-Ins must list 6147 PDM. If it is listed but not active, read `addin-start.log`. If it is not listed, the HKLM key is missing (step 3 above).
-- "Could not reach the server": Tailscale off or the CT down. Check ins wait in the queue and go by themselves when the server is back (or `pdm send`).
+- "Could not reach the server": no internet on the PC or the server is down. Check ins wait in the queue and go by themselves when the server is back (or `pdm send`).
 - A check in was stopped: the message comes from the server hook, in plain words. The add-in takes the version back off so the files are just changed again; fix what it says and check in again.
 - Icons look old after a rebuild with the same version: `Install-Dev.ps1` clears `%LOCALAPPDATA%\6147 PDM\icons`.
 
@@ -392,4 +399,3 @@ If the add-in says the package does not match the file on the server, check Hist
 
 - Team access needs a separate rollout decision. Keep the server private and share connection steps when the team lead turns access on.
 - Backups and a restore test are deferred until the team lead asks.
-- VM 6147 stays stopped. Removing it needs approval. Grow CT 104 to 300 GB only after the team lead approves the change and the space is available.

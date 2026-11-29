@@ -1,7 +1,7 @@
 # infra/container
 
-Scripts for inside CT 104.
+Base setup for the PDM server (the Vultr VPS).
 
-- `base.sh`: updates, admin user, SSH, firewall, fail2ban. Runs inside the CT.
-- `run-base.sh`: sends `base.sh` to the CT and runs it. Run this one from your PC.
+- `base.sh`: updates, time zone, admin user, data disk and bind mounts, firewall, fail2ban. Runs on the server.
+- `run-base.sh`: sends `base.sh` to the server over Tailscale SSH and runs it. Run this one from your PC.
 - `check.sh`: proves the setup works, optionally after a reboot.

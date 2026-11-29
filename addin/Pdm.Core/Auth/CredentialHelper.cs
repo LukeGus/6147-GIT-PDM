@@ -40,7 +40,7 @@ namespace Frc6147.Pdm.Core.Auth
             {
                 var t = auth.GetValidAsync(CancellationToken.None).GetAwaiter().GetResult();
                 var sb = new StringBuilder();
-                sb.Append("protocol=").Append(req.TryGetValue("protocol", out var p) ? p : "http").Append('\n');
+                sb.Append("protocol=").Append(req.TryGetValue("protocol", out var p) ? p : new Uri(s.GiteaUrl).Scheme).Append('\n');
                 sb.Append("host=").Append(req["host"]).Append('\n');
                 sb.Append("username=").Append(t.Login).Append('\n');
                 sb.Append("password=").Append(t.AccessToken).Append('\n');

@@ -465,7 +465,7 @@ namespace Frc6147.Pdm.Tests
             };
             using (var p = Process.Start(psi))
             {
-                p.StandardInput.Write("protocol=http\nhost=" + host + "\n\n");
+                p.StandardInput.Write("protocol=" + new Uri(a.V.Settings.GiteaUrl).Scheme + "\nhost=" + host + "\n\n");
                 p.StandardInput.Close();
                 var outText = p.StandardOutput.ReadToEnd();
                 p.WaitForExit();

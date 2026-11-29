@@ -6,7 +6,7 @@ WORK_PATH = {{GITEA_DATA_DIR}}
 
 [server]
 PROTOCOL = http
-DOMAIN = {{CT_IP}}
+DOMAIN = {{GITEA_HOST}}
 HTTP_ADDR = 127.0.0.1
 HTTP_PORT = {{GITEA_INTERNAL_PORT}}
 ROOT_URL = {{GITEA_URL}}
@@ -52,6 +52,14 @@ DISABLE_GIT_HOOKS = false
 ; Webhooks may only call the portal API
 EGRESS_MODE = strict
 ALLOWED_HOST_LIST = {{WEBHOOK_ALLOWED_HOSTS}}
+; Caddy on this server is the only proxy, so client IPs in logs are real
+REVERSE_PROXY_TRUSTED_PROXIES = 127.0.0.0/8,::1/128
+
+[session]
+COOKIE_SECURE = true
+
+[api]
+ENABLE_SWAGGER = false
 
 [service]
 DISABLE_REGISTRATION = true

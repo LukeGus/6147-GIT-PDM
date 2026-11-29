@@ -8,6 +8,7 @@ param(
     [switch]$NoAddin,
     [string]$OutDir = 'out',
     [string]$BuildVersion,
+    [switch]$Released,
     [string]$UpdateCaSha256,
     [byte[]]$UpdateCaDer
 )
@@ -60,6 +61,7 @@ $settings = [ordered]@{
     portalUrl              = Get-PdmConfig PORTAL_URL
     updateUrl              = Get-PdmConfig ADDIN_UPDATE_URL
     updateCaSha256         = $UpdateCaSha256
+    released               = [bool]$Released
     installDir             = Get-PdmConfig ADDIN_INSTALL_DIR
     templatesDir           = Get-PdmConfig ADDIN_TEMPLATES_DIR
     templatesRelease       = Get-PdmConfig ADDIN_TEMPLATES_RELEASE

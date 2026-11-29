@@ -56,7 +56,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   try {
     res = await fetch("/api" + path, { ...init, method, headers, body, credentials: "same-origin" });
   } catch {
-    throw new ApiError(0, "Could not reach the server. Check that Tailscale is on, then try again.");
+    throw new ApiError(0, "Could not reach the server. Check your internet connection, then try again.");
   }
   if (res.status === 401) {
     location.assign(signInUrl());

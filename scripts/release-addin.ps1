@@ -1,7 +1,6 @@
 param(
     [string]$Version,
     [string]$InnoCompiler,
-    [string]$UpdateCaCertificate,
     [switch]$PackageOnly,
     [switch]$PublishOnly,
     [switch]$StudentOnly
@@ -26,24 +25,8 @@ $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
 
 Push-Location $root
 try {
-    if (-not $UpdateCaCertificate) {
-        $pem = (& $bash scripts/publish-addin.sh --ca) -join [Environment]::NewLine
-        if ($LASTEXITCODE -ne 0) { throw 'Could not get the update CA from the container.' }
-    } else {
-        $pem = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $UpdateCaCertificate).Path)
-        if ($pem -notmatch '-----BEGIN CERTIFICATE-----') {
-            $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $UpdateCaCertificate).Path), 'InsertLineBreaks')
-            $pem = "-----BEGIN CERTIFICATE-----`n$encoded`n-----END CERTIFICATE-----`n"
-        }
-    }
+    # The feed has a public certificate, so the add-in uses normal Windows HTTPS trust (no pinned CA).
     if (-not $PublishOnly) {
-        $base64 = $pem -replace '-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s', ''
-        $der = [Convert]::FromBase64String($base64)
-        $certificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList (,$der)
-        $sha = [Security.Cryptography.SHA256]::Create()
-        try { $pin = [BitConverter]::ToString($sha.ComputeHash($certificate.RawData)).Replace('-', '') }
-        finally { $sha.Dispose(); $certificate.Dispose() }
-
         if (-not $InnoCompiler) {
             $inno = Get-Command ISCC.exe -ErrorAction SilentlyContinue
             if ($inno) { $InnoCompiler = $inno.Source }
@@ -60,7 +43,7 @@ try {
         if ($installName -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]*$') { throw 'Use one 6147 PDM install folder under LOCALAPPDATA.' }
         $relativeStage = "out\g9-stage-$Version"
         $stage = Join-Path $root "addin\$relativeStage"
-        & (Join-Path $root 'addin\Build-Addin.ps1') -OutDir $relativeStage -BuildVersion $Version -UpdateCaSha256 $pin -UpdateCaDer $der
+        & (Join-Path $root 'addin\Build-Addin.ps1') -OutDir $relativeStage -BuildVersion $Version -Released
         Push-Location (Join-Path $root 'addin')
         try {
             & $dotnet test --project Pdm.Tests/Pdm.Tests.csproj --configuration Release --no-build -- --filter-not-trait 'Category=Integration'
@@ -108,13 +91,9 @@ try {
     if (-not $PackageOnly) {
         & $bash scripts/publish-addin.sh $Version "addin/out/g9-package-$Version"
         if ($LASTEXITCODE -ne 0) { throw 'Add-in publish failed.' }
-        $ca = [IO.Path]::GetTempFileName()
-        try {
-            [IO.File]::WriteAllText($ca, $pem)
-            $json = & curl.exe --proto '=https' --ssl-revoke-best-effort --cacert $ca -fsS ((Get-PdmConfig ADDIN_UPDATE_URL) + 'latest.json')
-            if ($LASTEXITCODE -ne 0) { throw 'Could not read the published HTTPS feed.' }
-            $manifest = $json | ConvertFrom-Json
-        } finally { Remove-Item -LiteralPath $ca }
+        $json = & curl.exe --proto '=https' --ssl-revoke-best-effort -fsS ((Get-PdmConfig ADDIN_UPDATE_URL) + 'latest.json')
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the published HTTPS feed.' }
+        $manifest = $json | ConvertFrom-Json
         $expected = "6147-PDM-$Version.msi"
         $digest = (Get-FileHash -Algorithm SHA256 (Join-Path $out $expected)).Hash
         if ($manifest.version -ne $Version -or $manifest.msi -ne $expected -or $manifest.msiSha256 -ne $digest) {

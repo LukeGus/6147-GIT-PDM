@@ -1,20 +1,18 @@
 # Shared helpers for 6147 PDM PowerShell scripts. Works on Windows PowerShell 5.1 and PowerShell 7.
 # Use with: Import-Module "$PSScriptRoot\Lib.psm1" -Force
-# Config: config\hera.env, or the file in $env:PDM_CONFIG.
+# Config: config\vultr.env, or the file in $env:PDM_CONFIG.
 # Secrets: read by name from the secrets file, never printed or logged.
 
 Set-StrictMode -Version 3.0
 
 $script:PdmRoot = Split-Path -Parent $PSScriptRoot
 $script:ExampleConfig = Join-Path $script:PdmRoot 'config\example.env'
-$script:IntKeys = @('TEAM_NUMBER', 'SEASON', 'CT_ID', 'CT_CIDR', 'CT_CORES', 'CT_MEMORY_MB', 'CT_SWAP_MB',
-    'CT_DISK_GB', 'CT_DISK_GB_LATER', 'CT_UNPRIVILEGED', 'CT_NESTING', 'CT_ONBOOT', 'SSH_PORT', 'CADDY_ADMIN_PORT',
-    'GITEA_PUBLIC_PORT', 'GITEA_INTERNAL_PORT', 'PORTAL_PUBLIC_PORT', 'PORTAL_INTERNAL_PORT', 'POSTGRES_PORT',
-    'ADDIN_UPDATE_PORT', 'SW_MAJOR', 'SW_YEAR',
+$script:IntKeys = @('TEAM_NUMBER', 'SEASON', 'SSH_PORT', 'CADDY_ADMIN_PORT',
+    'GITEA_INTERNAL_PORT', 'PORTAL_INTERNAL_PORT', 'POSTGRES_PORT', 'SW_MAJOR', 'SW_YEAR',
     'POSTGRES_MAJOR', 'LFS_TEST_SIZE_MB', 'ADDIN_LOG_KEEP_DAYS', 'LFS_CONCURRENT_TRANSFERS', 'LFS_PRUNE_DAYS', 'PG_SHARED_BUFFERS_MB', 'PG_EFFECTIVE_CACHE_MB', 'PG_WORK_MEM_MB',
     'PG_MAINT_WORK_MEM_MB', 'PG_MAX_CONNECTIONS', 'PORTAL_LOCK_POLL_SECONDS', 'PORTAL_MAX_PREVIEW_MB',
-    'PORTAL_MAX_SHOP_FILE_MB', 'PORTAL_MAX_CHECKIN_MB', 'PORTAL_TEST_TUNNEL_PORT', 'REBUILD_CT_ID')
-$script:IpKeys = @('CT_IP', 'CT_GATEWAY', 'REBUILD_CT_IP')
+    'PORTAL_MAX_SHOP_FILE_MB', 'PORTAL_MAX_CHECKIN_MB', 'PORTAL_TEST_TUNNEL_PORT')
+$script:IpKeys = @('CT_IP', 'PUBLIC_IP')
 $script:UrlKeys = @('GITEA_URL', 'PORTAL_URL', 'ADDIN_UPDATE_URL')
 
 function Get-PdmRoot { $script:PdmRoot }
@@ -46,7 +44,7 @@ function Read-PdmEnvFile {
 function Import-PdmConfig {
     param([string]$Path)
     if (-not $Path) { $Path = $env:PDM_CONFIG }
-    if (-not $Path) { $Path = Join-Path $script:PdmRoot 'config\hera.env' }
+    if (-not $Path) { $Path = Join-Path $script:PdmRoot 'config\vultr.env' }
     $script:Config = Read-PdmEnvFile -Path $Path
     $script:ConfigPath = (Resolve-Path -LiteralPath $Path).Path
     $script:Config
@@ -65,18 +63,6 @@ function Test-PdmIpv4 {
     if ($Ip -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$') { return $false }
     foreach ($i in 1..4) { if ([int]$Matches[$i] -gt 255) { return $false } }
     $true
-}
-
-function Test-PdmIpInSubnet {
-    param([string]$Ip, [string]$Subnet)
-    $parts = $Subnet -split '/'
-    if ($parts.Count -ne 2 -or -not (Test-PdmIpv4 $Ip) -or -not (Test-PdmIpv4 $parts[0])) { return $false }
-    $bits = 0
-    if (-not [int]::TryParse($parts[1], [ref]$bits) -or $bits -gt 32) { return $false }
-    $all = [uint64]4294967295
-    $toInt = { param($a) $b = ([Net.IPAddress]::Parse($a)).GetAddressBytes(); ([uint64]$b[0] -shl 24) -bor ([uint64]$b[1] -shl 16) -bor ([uint64]$b[2] -shl 8) -bor [uint64]$b[3] }
-    $mask = ($all -shl (32 - $bits)) -band $all
-    ((& $toInt $Ip) -band $mask) -eq ((& $toInt $parts[0]) -band $mask)
 }
 
 # Checks the loaded config. Writes OK or FAIL per check, returns the number of FAILs.
@@ -99,15 +85,10 @@ function Assert-PdmConfig {
     $bad = @($script:IpKeys | Where-Object { -not (Test-PdmIpv4 "$($c[$_])") })
     if ($bad.Count -eq 0) { & $ok 'IP values are valid' } else { Write-Host "FAIL  not IPv4 addresses: $($bad -join ' ')"; $fails++ }
 
-    if ((Test-PdmIpInSubnet "$($c['CT_IP'])" "$($c['CT_SUBNET'])") -and (Test-PdmIpInSubnet "$($c['CT_GATEWAY'])" "$($c['CT_SUBNET'])")) {
-        & $ok 'CT_IP and CT_GATEWAY are inside CT_SUBNET'
-    } else { Write-Host 'FAIL  CT_IP or CT_GATEWAY is outside CT_SUBNET'; $fails++ }
+    $bad = @($script:UrlKeys | Where-Object { "$($c[$_])" -notmatch '^https://[^/:]+/(.+/)?$' })
+    if ($bad.Count -eq 0) { & $ok 'URL values are valid' } else { Write-Host "FAIL  URLs must be https://<name>/ and end with /: $($bad -join ' ')"; $fails++ }
 
-    $bad = @($script:UrlKeys | Where-Object { "$($c[$_])" -notmatch '^https?://.+/$' })
-    if ($bad.Count -eq 0) { & $ok 'URL values are valid' } else { Write-Host "FAIL  URLs must start with http:// or https:// and end with /: $($bad -join ' ')"; $fails++ }
-
-    $protected = "$($c['PVE_PROTECTED_VMIDS'])" -split '\s+'
-    if ($protected -contains "$($c['CT_ID'])") { Write-Host "FAIL  CT_ID $($c['CT_ID']) is in PVE_PROTECTED_VMIDS"; $fails++ } else { & $ok 'CT_ID is not a protected id' }
+    if ("$($c['DATA_DISK'])" -like '/dev/*' -and "$($c['DATA_MOUNT'])" -like '/*') { & $ok 'DATA_DISK and DATA_MOUNT are paths' } else { Write-Host 'FAIL  DATA_DISK must be /dev/... and DATA_MOUNT an absolute path'; $fails++ }
 
     if ("$($c['SEASON'])" -match '^20\d{2}$') { & $ok 'SEASON looks like a year' } else { Write-Host 'FAIL  SEASON must be a year like 2027'; $fails++ }
     $fails
