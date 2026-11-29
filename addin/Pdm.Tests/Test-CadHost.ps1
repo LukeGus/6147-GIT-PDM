@@ -64,16 +64,16 @@ public static class CadHostTest {
             ((Feature)doc.FeatureByPositionReverse(0)).Select2(false, 0);
             if (doc.FeatureManager.FeatureExtrusion3(true,false,false,0,0,0.01,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false) == null)
                 throw new Exception("Could not make the test plate.");
-            host.WriteProperties(part, new Dictionary<string,string> { { "Description", "Test plate" } });
+            host.WriteProperties(part, new Dictionary<string,string> { { "Name", "Test plate" } });
             var config = ((Configuration)doc.GetActiveConfiguration()).Name;
             doc.Extension.CustomPropertyManager[config].Add3("Process", (int)swCustomInfoType_e.swCustomInfoText, "3D print",
                 (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
             var info = host.Describe(part);
-            if (info.Properties["Description"] != "Test plate" || info.Configurations.Single().Properties["Process"] != "3D print")
+            if (info.Properties["Name"] != "Test plate" || info.Configurations.Single().Properties["Process"] != "3D print")
                 throw new Exception("The data card values did not round trip.");
             var rules = new VaultRules();
             rules.Lists["Material"] = new List<string> { "HDPE", "PLA" };
-            rules.Properties.Add(new VaultRules.PropertyRule { Name = "Description", AppliesTo = new List<string> { "part" } });
+            rules.Properties.Add(new VaultRules.PropertyRule { Name = "Name", AppliesTo = new List<string> { "part" } });
             rules.Properties.Add(new VaultRules.PropertyRule { Name = "Material", Level = "configuration", Type = "list",
                 List = "Material", AppliesTo = new List<string> { "part" } });
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -94,7 +94,7 @@ public static class CadHostTest {
             timer.Start();
             if (!((IDataCardHost)host).EditCard(part, "Plate.SLDPRT", rules, info, "Tester")) throw new Exception("Card canceled.");
             info = host.Describe(part);
-            if (info.Properties["Description"] != "Edited on the data card" || info.Configurations.Single().Properties["Material"] != "Rehearsal PETG" ||
+            if (info.Properties["Name"] != "Edited on the data card" || info.Configurations.Single().Properties["Material"] != "Rehearsal PETG" ||
                 !info.Configurations.Single().MeasuredMass || Math.Abs(info.Mass.Value - 0.4) > 0.00001)
                 throw new Exception("Card edits did not reach SOLIDWORKS.");
             call("ExportShop", new object[] { part, output, "Plate A", info });
@@ -109,7 +109,7 @@ public static class CadHostTest {
             var assemblyInfo = host.Describe(asm);
             if (!assemblyInfo.References.Any(r => r.FullPath == part)) throw new Exception("Missing inserted part.");
             if (Math.Abs(assemblyInfo.Mass.Value - 0.4) > 0.00001) throw new Exception("The measured mass did not reach the assembly.");
-            host.WriteProperties(part, new Dictionary<string, string> { { "Description",
+            host.WriteProperties(part, new Dictionary<string, string> { { "Name",
                 "Competition robot battery hold down with adjustment slots and an unusually long name for print verification" } });
             call("NewDocument", new object[] { Path.Combine(templates, "6147 Drawing.drwdot"), drawing, part, null });
             var drawingDoc = (DrawingDoc)sw.ActiveDoc;

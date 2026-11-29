@@ -10,7 +10,7 @@ function Find-TestFile([string]$path, [string]$ref) {
     $description = ''
     $raw = Invoke-VaultGit ls-tree -r --name-only $ref '--' $meta
     if ($raw) { $raw = Invoke-VaultGit show "${ref}:$meta" }
-    if ($raw) { $description = ($raw -join "`n" | ConvertFrom-Json).properties.Description }
+    if ($raw) { $description = ($raw -join "`n" | ConvertFrom-Json).properties.Name }
     $comment = @(Invoke-VaultGit log $ref --format=%s --diff-filter=AMR '--' $path $meta | Where-Object { $_ -match $test }) | Select-Object -First 1
     if ((Split-Path $path -Leaf) -match $test -or $description -match $test -or $comment) {
         [pscustomobject]@{ Path = $path; Description = $description; TestComment = $comment }

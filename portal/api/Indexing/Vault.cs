@@ -76,7 +76,10 @@ public sealed record MetaInfo(
     public IEnumerable<string> AllValues =>
         Properties.Values.Concat(Configurations.SelectMany(c => c.Properties.Values));
 
-    public string? Description => Properties.TryGetValue("Description", out var d) && d.Length > 0 ? d : null;
+    // The card's Name. Files from before the rename have it as Description.
+    public string? Description =>
+        Properties.TryGetValue("Name", out var n) && n.Length > 0 ? n :
+        Properties.TryGetValue("Description", out var d) && d.Length > 0 ? d : null;
 
     public static MetaInfo Parse(JsonNode root)
     {

@@ -46,11 +46,11 @@ bad_settings() {
     if ajv validate -s "$s_schema" -d "$work/bad.json" >/dev/null 2>&1; then fail "bad settings ($1) was accepted"; else ok "bad settings ($1) is refused"; fi
 }
 bad_settings "list property without a list" '(.properties[] | select(.type == "list")) |= del(.list)'
-bad_settings "text property with a list" '(.properties[] | select(.name == "Notes")) += {list: "Vendor"}'
+bad_settings "text property with a list" '(.properties[] | select(.name == "Name")) += {list: "Process"}'
 bad_settings "three letter subsystem code" '.subsystems[0].code = "DTX"'
 bad_settings "folder with a backslash" '.subsystems[0].folder = "2027\\Robot\\Drivetrain"'
-bad_settings "no Vendor list" 'del(.lists.Vendor)'
-bad_settings "duplicate list value" '.lists.Process += ["Lathe"]'
+bad_settings "no Material list" 'del(.lists.Material)'
+bad_settings "duplicate list value" '.lists.Process += ["Machined"]'
 bad_settings "unknown key" '.colour = "blue"'
 bad_settings "number format without {seq4}" '.numbering.format = "{team}-{sub}"'
 

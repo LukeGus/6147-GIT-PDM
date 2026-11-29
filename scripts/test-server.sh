@@ -179,7 +179,7 @@ apw="$(pdm_secret GITEA_TEST_A_PASSWORD)"
     head -c 8192 /dev/urandom > "$part"
     mkdir -p ".pdm/meta/$folder"
     jq -n --arg p "$part" --arg n "$num" --arg s "$subsystem" --argjson sw "$SW_YEAR" '{schemaVersion: 1, path: $p, number: $n, kind: "part", swVersion: $sw,
-        properties: {Number: $n, Description: "Live Check", Designer: "test", Subsystem: $s, Revision: "A"},
+        properties: {Number: $n, Name: "Live Check", Designer: "test", Subsystem: $s, Revision: "A"},
         configurations: [{name: "Default", properties: {Material: "6061-T6", Process: "Mill"}}],
         references: []}' > ".pdm/meta/$part.json"
     git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "Live check-in from test-server.sh" &&

@@ -14,7 +14,7 @@ public static class CadTemplateBuilder
     public static void Run(Assembly addin, string exe, string output, string standardBom, string verificationPdf)
     {
         var launcher = addin.GetType("Frc6147.Pdm.AddIn.SwSession").GetMethod("Start");
-        var sw = (SldWorks)launcher.Invoke(null, new object[] { exe });
+        var sw = (SldWorks)launcher.Invoke(null, new object[] { exe, null, System.Threading.CancellationToken.None });
         var preference = (int)swUserPreferenceStringValue_e.swFileLocationsMaterialDatabases;
         var materialFolders = sw.GetUserPreferenceStringValue(preference);
         try
@@ -37,7 +37,11 @@ public static class CadTemplateBuilder
         Save(part, partTemplate);
         sw.CloseDoc(part.GetTitle());
         var assembly = New(sw, swUserPreferenceStringValue_e.swDefaultTemplateAssembly);
-        Save(assembly, Path.Combine(output, "6147 Assembly.asmdot"));
+        var assemblyTemplate = Path.Combine(output, "6147 Assembly.asmdot");
+        Save(assembly, assemblyTemplate);
+        // Empty files made from the templates. The website hands them out with a new number and name.
+        SaveBlank(sw, partTemplate, Path.Combine(output, "6147 New Part.sldprt"), Path.Combine(output, "6147 New Part.sldprt.blank"));
+        SaveBlank(sw, assemblyTemplate, Path.Combine(output, "6147 New Assembly.sldasm"), Path.Combine(output, "6147 New Assembly.sldasm.blank"));
 
         var drawing = New(sw, swUserPreferenceStringValue_e.swDefaultTemplateDrawing);
         var drawingDoc = (DrawingDoc)drawing;
@@ -54,7 +58,7 @@ public static class CadTemplateBuilder
         var notes = new[]
         {
             AddNote(drawing, "6147 TONKABOTS", .129, .055),
-            AddNote(drawing, "Name: $PRPSHEET:\"Description\"", .129, .048),
+            AddNote(drawing, "Name: $PRPSHEET:\"Name\"", .129, .048),
             AddNote(drawing, "Number: $PRPSHEET:\"Number\"", .129, .040),
             AddNote(drawing, "Material: $PRPSHEET:\"Material\"", .129, .032),
             AddNote(drawing, "Designer: $PRPSHEET:\"Designer\"", .129, .025),
@@ -77,7 +81,7 @@ public static class CadTemplateBuilder
         part = (ModelDoc2)sw.NewDocument(partTemplate, 0, 0, 0);
         try
         {
-            foreach (var name in new[] { "Number", "Description", "Process", "Vendor", "Vendor PN", "Designer" })
+            foreach (var name in new[] { "Number", "Name", "Process", "Designer" })
             {
                 var properties = part.Extension.CustomPropertyManager[""];
                 properties.Add3(name, (int)swCustomInfoType_e.swCustomInfoText, name + " sample",
@@ -103,7 +107,7 @@ public static class CadTemplateBuilder
             var bom = (TableAnnotation)assembly.Extension.InsertBomTable4(standardBom, 0, 1,
                 (int)swBomType_e.swBomType_TopLevelOnly, configuration, false, 0, false, false);
             Require(bom != null, "insert the sample BOM");
-            var columns = new[] { "Number", "Description", "Qty", "Process", "Vendor", "Vendor PN" };
+            var columns = new[] { "Number", "Name", "Qty", "Process" };
             while (bom.ColumnCount < columns.Length)
                 Require(bom.InsertColumn2((int)swTableItemInsertPosition_e.swTableItemInsertPosition_Last,
                     0, columns[bom.ColumnCount], (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth),
@@ -183,7 +187,7 @@ public static class CadTemplateBuilder
             var block = sheet.TitleBlock;
             Require(block != null, "reload the title block");
             var notes = ((object[])block.GetNotes()).OfType<Note>().Select(n => n.GetText()).ToList();
-            foreach (var text in new[] { "Number: Number sample", "Name: Description sample", "Material: PETG",
+            foreach (var text in new[] { "Number: Number sample", "Name: Name sample", "Material: PETG",
                 "Designer: Designer sample", "Revision: A" })
                 Require(notes.Contains(text), "resolve the title block text " + text + " (found " + string.Join(", ", notes) + ")");
         }
@@ -235,6 +239,16 @@ public static class CadTemplateBuilder
         format.LineLength = x > .2 ? .040 : .130;
         Require(annotation.SetTextFormat(0, false, format), "set note text size");
         return note;
+    }
+
+    // Saved under a plain name, then renamed, so the vault keeps it as a normal file and not as a part.
+    private static void SaveBlank(SldWorks sw, string template, string saveAs, string target)
+    {
+        var doc = (ModelDoc2)sw.NewDocument(template, 0, 0, 0);
+        Require(doc != null, "make a file from " + Path.GetFileName(template));
+        Save(doc, saveAs);
+        sw.CloseDoc(doc.GetTitle());
+        File.Move(saveAs, target);
     }
 
     private static void Save(ModelDoc2 doc, string path)

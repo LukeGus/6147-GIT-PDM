@@ -97,6 +97,7 @@ export interface Meta {
   swVersion?: number;
   properties?: Record<string, string>;
   configurations?: MetaConfiguration[];
+  references?: MetaRef[];
   mass?: number;
   material?: string;
 }
@@ -124,7 +125,6 @@ export interface BomRow {
   quantity: number;
   totalQuantity: number;
   process: string | null;
-  vendor: string | null;
   material: string | null;
   state: FileState | null;
   revision: string | null;
@@ -250,6 +250,7 @@ export interface Settings {
   season: number;
   subsystems: SubsystemEdit[];
   commit: string;
+  processes?: string[];
 }
 
 export interface Storage {

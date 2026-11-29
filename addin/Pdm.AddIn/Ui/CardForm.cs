@@ -56,14 +56,6 @@ namespace Frc6147.Pdm.AddIn.Ui
             var readers = new List<Func<EditValue>>();
             var checks = new List<Func<string>>();
             var fills = DataCard.Fill(rules, path, info.Properties, designer);
-            var supplierFields = new List<FrameworkElement>();
-            var processReaders = new List<Func<string>>();
-            void UpdateSuppliers()
-            {
-                var purchased = processReaders.Any(read => read() == "COTS" || read() == "Purchased") ||
-                    (info.Properties.TryGetValue("Process", out var fallback) && (fallback == "COTS" || fallback == "Purchased"));
-                foreach (var field in supplierFields) field.Visibility = purchased ? Visibility.Visible : Visibility.Collapsed;
-            }
             void Tab(string config, Dictionary<string,string> properties, CadConfiguration cad = null)
             {
                 var fields = new StackPanel { Margin = new Thickness(8) };
@@ -104,8 +96,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     properties.TryGetValue(field.Name, out var original);
                     var value = original ?? "";
                     if (field.Name == "Material" && string.IsNullOrWhiteSpace(value)) value = cad?.Material ?? "";
-                    var labelName = field.Name == "Description" ? "Name" : field.Name == "Vendor" ? "Supplier" :
-                        field.Name == "Vendor PN" ? "Supplier part number" : field.Name;
+                    var labelName = field.Name;
                     if (!readOnly && config == "" && fills.TryGetValue(field.Name, out var fill)) value = fill;
                     var canEdit = !readOnly && field.FilledBy == "user";
                     var label = new TextBlock { Text = labelName + (field.RequiredAtCheckIn ? " (required)" :
@@ -122,12 +113,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                             throw new Frc6147.Pdm.Core.PdmException("Missing choices for " + field.Name + ".");
                         if (field.Name == "Material" && materials?.Count > 0) choices = materials.Select(m => m.Name).ToList();
                         var combo = new ComboBox { ItemsSource = new[] { "" }.Concat(choices).Append(value).Distinct().ToList(), SelectedItem = value };
-                        if (field.Name == "Process")
-                        {
-                            combo.ItemTemplate = ProcessTemplate();
-                            processReaders.Add(() => combo.SelectedItem as string ?? "");
-                            combo.SelectionChanged += (sender, args) => UpdateSuppliers();
-                        }
+                        if (field.Name == "Process") combo.ItemTemplate = ProcessTemplate();
                         input = combo;
                         read = () => combo.SelectedItem as string ?? "";
                     }
@@ -145,7 +131,6 @@ namespace Frc6147.Pdm.AddIn.Ui
                     }
                     if (input is ComboBox) input.IsEnabled = canEdit;
                     fields.Children.Add(input);
-                    if (field.Name == "Vendor" || field.Name == "Vendor PN") { supplierFields.Add(label); supplierFields.Add(input); }
                     checks.Add(() =>
                     {
                         var answer = read();
@@ -162,7 +147,6 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
             Tab("", info.Properties);
             foreach (var configuration in info.Configurations) Tab(configuration.Name, configuration.Properties, configuration);
-            UpdateSuppliers();
             if (info.Configurations.Count == 1) tabs.SelectedIndex = 1;
             save.Click += (s, e) =>
             {

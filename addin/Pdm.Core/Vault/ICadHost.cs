@@ -63,6 +63,9 @@ namespace Frc6147.Pdm.Core.Vault
 
         void WriteProperties(string fullPath, IDictionary<string, string> fileProps);
 
+        // Sets the SOLIDWORKS material of part configurations (configuration name to team material), then saves.
+        void SetMaterials(string fullPath, IDictionary<string, string> materials);
+
         void SaveAll(IEnumerable<string> fullPaths);
 
         // PNG and GLB into outDir, or null.
@@ -91,6 +94,7 @@ namespace Frc6147.Pdm.Core.Vault
         public void AfterCheckOutEnds(IEnumerable<string> fullPaths) { }
         public CadInfo Describe(string fullPath) => null;
         public void WriteProperties(string fullPath, IDictionary<string, string> fileProps) { }
+        public void SetMaterials(string fullPath, IDictionary<string, string> materials) { }
         public void SaveAll(IEnumerable<string> fullPaths) { }
         public Previews MakePreviews(string fullPath, string outDir) => null;
         public void Finish() { }

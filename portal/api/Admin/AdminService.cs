@@ -23,8 +23,8 @@ public sealed record UserRow(string Login, string FullName, bool Team, bool Admi
 public sealed record NewUserRequest(string Login, string FullName, bool Admin);
 public sealed record TempPasswordDto(string Login, string Password);
 public sealed record SubsystemEdit(string Code, string Name, string? Folder);
-public sealed record SettingsDto(int Season, List<SubsystemEdit> Subsystems, string Commit);
-public sealed record SettingsRequest(int Season, List<SubsystemEdit> Subsystems);
+public sealed record SettingsDto(int Season, List<SubsystemEdit> Subsystems, string Commit, List<string>? Processes = null);
+public sealed record SettingsRequest(int Season, List<SubsystemEdit> Subsystems, List<string>? Processes = null);
 public sealed record DeleteFolderRequest(string? Repo, string Path);
 public sealed record FolderRequest(string? Repo, string Parent, string Name);
 public sealed record CreatedFolder(string Path);
@@ -136,8 +136,10 @@ public sealed partial class AdminService(
         repo = _o.CanonicalRepo(repo);
         var file = await gitea.ReadText(repo, VaultPaths.SettingsPath, ct)
             ?? throw new PortalProblem(404, "This vault has no settings file yet.");
-        var s = VaultSettings.Parse(JsonDocument.Parse(file.Text).RootElement);
-        return new SettingsDto(s.Season, s.Subsystems.Select(x => new SubsystemEdit(x.Code, x.Name, x.Folder)).ToList(), file.Sha);
+        using var doc = JsonDocument.Parse(file.Text);
+        var s = VaultSettings.Parse(doc.RootElement);
+        return new SettingsDto(s.Season, s.Subsystems.Select(x => new SubsystemEdit(x.Code, x.Name, x.Folder)).ToList(), file.Sha,
+            ProcessList(doc.RootElement));
     }
 
     public async Task<MaterialsDto> Materials(string? repo, CancellationToken ct)
@@ -304,6 +306,18 @@ public sealed partial class AdminService(
                 throw new PortalProblem(409, $"{gone.Code} {gone.Name} already has part numbers or files, so it cannot be removed.");
         }
 
+        var oldProcesses = ProcessList(JsonDocument.Parse(file.Text).RootElement);
+        var processes = oldProcesses;
+        if (req.Processes != null)
+        {
+            processes = req.Processes.Select(p => (p ?? "").Trim()).Where(p => p.Length > 0).ToList();
+            if (processes.Count == 0) throw new PortalProblem(400, "Keep at least one process.");
+            if (processes.Any(p => p.Length > 40)) throw new PortalProblem(400, "Keep process names under 40 letters.");
+            if (processes.GroupBy(p => p, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                throw new PortalProblem(400, "A process is in the list twice.");
+            if (root["lists"] is JsonObject lists) lists["Process"] = new JsonArray(processes.Select(p => (JsonNode)p).ToArray());
+        }
+
         root["season"] = req.Season;
         var arr = new JsonArray();
         foreach (var s in subs) arr.Add(new JsonObject { ["code"] = s.Code, ["name"] = s.Name, ["folder"] = s.Folder });
@@ -343,7 +357,7 @@ public sealed partial class AdminService(
 
         if (changes.Count == 0) return await Settings(repo, ct);
         var what = changes.Any(c => c.Path == VaultPaths.SettingsPath)
-            ? Describe(old, req.Season, subs) : $"Complete the {req.Season} vault layout";
+            ? Describe(old, req.Season, subs, oldProcesses, processes) : $"Complete the {req.Season} vault layout";
         await gitea.CommitFiles(repo, what, string.IsNullOrWhiteSpace(adminName) ? admin : adminName,
             $"{admin}@{_o.UserEmailDomain}", changes, ct);
         // The check-in itself shows up in the activity feed when it is indexed.
@@ -352,9 +366,15 @@ public sealed partial class AdminService(
         return await Settings(repo, ct);
     }
 
-    public static string Describe(VaultSettings old, int season, List<Subsystem> subs)
+    private static List<string> ProcessList(JsonElement root) =>
+        root.TryGetProperty("lists", out var l) && l.TryGetProperty("Process", out var p) && p.ValueKind == JsonValueKind.Array
+            ? p.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : [];
+
+    public static string Describe(VaultSettings old, int season, List<Subsystem> subs, List<string>? oldProcesses = null, List<string>? processes = null)
     {
         var parts = new List<string>();
+        if (oldProcesses != null && processes != null && !oldProcesses.SequenceEqual(processes))
+            parts.Add("processes " + string.Join(", ", processes));
         if (season != old.Season) parts.Add($"season {old.Season} to {season}");
         var added = subs.Where(s => old.Subsystems.All(o => o.Code != s.Code)).Select(s => $"{s.Code} {s.Name}").ToList();
         var removed = old.Subsystems.Where(o => subs.All(s => s.Code != o.Code)).Select(s => $"{s.Code} {s.Name}").ToList();

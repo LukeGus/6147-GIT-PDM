@@ -42,7 +42,7 @@
           "type": "integer", "minimum": 1, "maximum": 1000
         },
         "fileName": {
-          "description": "How files are named. Tokens: {number}, {description}.",
+          "description": "How files are named. Tokens: {number}, {name}.",
           "type": "string", "pattern": "\\{number\\}"
         },
         "reserveDays": {
@@ -79,12 +79,11 @@
     },
     "lists": {
       "type": "object",
-      "required": ["Process", "Material", "Vendor"],
+      "required": ["Process", "Material"],
       "additionalProperties": { "$ref": "#/$defs/valueList" },
       "properties": {
         "Process": { "$ref": "#/$defs/valueList" },
-        "Material": { "$ref": "#/$defs/valueList" },
-        "Vendor": { "$ref": "#/$defs/valueList" }
+        "Material": { "$ref": "#/$defs/valueList" }
       }
     },
     "revisions": {

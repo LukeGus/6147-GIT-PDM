@@ -4,7 +4,7 @@
   "number": "6147-27-DT-0100",
   "kind": "assembly",
   "swVersion": 2026,
-  "properties": { "Number": "6147-27-DT-0100", "Description": "Drivetrain" },
+  "properties": { "Number": "6147-27-DT-0100", "Name": "Drivetrain" },
   "configurations": [ { "name": "Default", "properties": {} } ],
   "references": [
     { "path": "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT", "configuration": "Default", "quantity": 4 },

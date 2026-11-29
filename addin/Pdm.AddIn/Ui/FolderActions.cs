@@ -129,7 +129,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                             _app.Host.RepointClosed(pair.Value, child, replacement);
                     _app.Host.WriteProperties(pair.Value, new Dictionary<string, string>
                     {
-                        ["Number"] = numbers[pair.Key], ["Description"] = names[pair.Key], ["Designer"] = _app.Me,
+                        ["Number"] = numbers[pair.Key], ["Name"] = names[pair.Key], ["Designer"] = _app.Me,
                         ["Subsystem"] = sub.Code, ["State"] = "Work in progress", ["Revision"] = ""
                     });
                     _app.Host.Finish();

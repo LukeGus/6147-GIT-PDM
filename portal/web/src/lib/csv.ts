@@ -11,7 +11,7 @@ export function toCsv(rows: (string | number | null | undefined)[][]) {
 }
 
 export function bomCsv(rows: BomRow[]) {
-  const head = ["Level", "Number", "Name", "Configuration", "Qty", "Total qty", "Process", "Vendor", "Material", "State", "Rev", "Path"];
+  const head = ["Level", "Number", "Name", "Configuration", "Qty", "Total qty", "Process", "Material", "State", "Rev", "Path"];
   return toCsv([
     head,
     ...rows.map((r) => [
@@ -22,7 +22,6 @@ export function bomCsv(rows: BomRow[]) {
       r.quantity,
       r.totalQuantity,
       r.process,
-      r.vendor,
       r.material,
       r.missing ? "Missing" : stateWords(r.state),
       r.revision,

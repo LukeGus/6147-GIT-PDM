@@ -94,14 +94,14 @@ public class WebWorkFlowTests(PortalFixture f)
         var result = await Json.Read(await f.A.PostAsync("/api/checkin", Json.Body(new
         {
             uploadId = up.GetProperty("uploadId").GetString(), comment = "Thicker plate from the website", keepCheckedOut = false,
-            items = new[] { new { name, fileId = (long?)id, folder = (string?)null, card = new { properties = new Dictionary<string, string> { ["Notes"] = "Checked in on the web" } } } },
+            items = new[] { new { name, fileId = (long?)id, folder = (string?)null, card = new { properties = new Dictionary<string, string> { ["Name"] = "Thick Web Plate" } } } },
         })));
         Assert.Equal(40, result.GetProperty("commit").GetString()!.Length);
         Assert.Equal(changed, await Download(id));
         Assert.False(await LockedBy(p, f.UserA));
 
         var detail = await Json.Read(await f.A.GetAsync($"/api/files/{id}"));
-        Assert.Equal("Checked in on the web", detail.GetProperty("properties").GetProperty("Notes").GetString());
+        Assert.Equal("Thick Web Plate", detail.GetProperty("properties").GetProperty("Name").GetString());
         Assert.Equal("Thicker plate from the website", detail.GetProperty("latest").GetProperty("comment").GetString()!.Split('\n')[0]);
         Assert.Null(detail.GetProperty("latest").GetProperty("metaError").GetString());
 
@@ -176,6 +176,41 @@ public class WebWorkFlowTests(PortalFixture f)
         var restored = await Json.Read(await f.A.PostAsync($"/api/deleted/{copyId}/restore", Json.Body(new { })));
         var back = restored.GetProperty("files")[0].GetProperty("fileId").GetInt64();
         Assert.Equal(v1, await Download(back));
+    }
+
+    [Fact]
+    public async Task A_new_part_without_a_number_gets_one_and_the_card_changes_without_a_check_out()
+    {
+        Need();
+        var up = await Upload(f.A, ("Motor Mount.SLDPRT", Bytes(3500)));
+        var staged = up.GetProperty("files")[0];
+        Assert.Equal("new", staged.GetProperty("role").GetString());
+        Assert.All(staged.GetProperty("checks").EnumerateArray(), c => Assert.True(c.GetProperty("ok").GetBoolean()));
+        var made = await Json.Read(await f.A.PostAsync("/api/checkin", Json.Body(new
+        {
+            uploadId = up.GetProperty("uploadId").GetString(), comment = "New motor mount", keepCheckedOut = false,
+            items = new[] { new { name = "Motor Mount.SLDPRT", fileId = (long?)null, folder = (string?)null, subsystem = "IN", newName = "Motor Mount" } },
+        })));
+        var file = made.GetProperty("files")[0];
+        var path = file.GetProperty("path").GetString()!;
+        Assert.Matches(@"^2027/Robot/Intake/6147-27-IN-\d{4} Motor Mount\.SLDPRT$", path);
+        var id = file.GetProperty("fileId").GetInt64();
+
+        var saved = await Json.Read(await f.A.PostAsync($"/api/files/{id}/card", Json.Body(new
+        {
+            card = new { properties = new Dictionary<string, string> { ["Name"] = "Motor Mount Plate" },
+                configurations = new[] { new { name = "Default", properties = new Dictionary<string, string> { ["Process"] = "Machined" } } } },
+        })));
+        Assert.Equal(40, saved.GetProperty("commit").GetString()!.Length);
+        var detail = await Json.Read(await f.A.GetAsync($"/api/files/{id}"));
+        Assert.Equal("Motor Mount Plate", detail.GetProperty("properties").GetProperty("Name").GetString());
+        Assert.False(await LockedBy(path, f.UserA));
+
+        // Not while someone else has it.
+        await Json.Read(await f.A.PostAsync($"/api/files/{id}/checkout", Json.Body(new { })));
+        var blocked = await f.B.PostAsync($"/api/files/{id}/card", Json.Body(new { card = new { properties = new Dictionary<string, string> { ["Name"] = "Nope" } } }));
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await f.A.DeleteAsync($"/api/files/{id}/checkout")).StatusCode);
     }
 
     [Fact]

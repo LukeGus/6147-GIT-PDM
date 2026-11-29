@@ -14,6 +14,7 @@ using Pdm.Portal.Locks;
 using Pdm.Portal.Numbers;
 using Pdm.Portal.Queries;
 using Pdm.Portal.Workflow;
+using Frc6147.Pdm.Core.Vault;
 
 namespace Pdm.Portal.Web;
 
@@ -24,7 +25,11 @@ public sealed record StagedItemDto(string Name, long Size, string Sha256, string
     string Kind, string? Number, string? Folder, List<CheckLine> Checks, CardDto? Card);
 public sealed record MineDto(long FileId, string Path, string Name, string Kind, string? Number, bool Uploaded, CardDto Card);
 public sealed record InspectResult(string UploadId, List<StagedItemDto> Files, List<MineDto> CheckedOut);
-public sealed record CheckInItem(string? Name, long? FileId, string? Folder, CardEdit? Card);
+// A new file without a part number gets one from Subsystem, and is saved as "<number> <NewName>".
+public sealed record CheckInItem(string? Name, long? FileId, string? Folder, CardEdit? Card, string? Subsystem = null, string? NewName = null);
+public sealed record CardRequest(CardEdit Card);
+public sealed record NewFileRequest(string Kind, string Subsystem, string Name);
+public sealed record NewFileResult(string Number, string FileName, string Folder, string Download);
 public sealed record CheckInRequest(string? UploadId, List<CheckInItem> Items, string Comment, bool KeepCheckedOut);
 public sealed record CheckedInFile(long? FileId, string Path, string? LfsOid);
 public sealed record CheckInResult(string Commit, List<CheckedInFile> Files);
@@ -54,6 +59,31 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             .Select(s => s.Json).FirstOrDefaultAsync(ct)
             ?? throw new PortalProblem(503, "The portal has not read the vault settings yet. Try again in a minute.");
         return CardRules.Parse(json.RootElement);
+    }
+
+    private async Task<List<MaterialProfile>> Materials(string repo, CancellationToken ct)
+    {
+        var text = await committer.ReadText(repo, MaterialCatalog.VaultPath, ct);
+        return text == null ? [] : MaterialCatalog.Parse(text);
+    }
+
+    // Only a material picked now has to be on the team list. Older ones stay until someone changes them.
+    private static IEnumerable<string> MaterialProblems(string path, JsonObject meta, List<MaterialProfile> materials, JsonObject? previous)
+    {
+        if (materials.Count == 0 || VaultPaths.KindFromPath(path) != "part") yield break;
+        var before = previous == null ? [] : WebCard.Values(previous).Configs;
+        foreach (var (name, props) in WebCard.Values(meta).Configs)
+            if (props.TryGetValue("Material", out var m) && !string.IsNullOrWhiteSpace(m) && materials.All(x => x.Name != m) &&
+                !before.Any(c => c.Key == name && c.Value.TryGetValue("Material", out var old) && old == m))
+                yield return $"{VaultPaths.FileName(path)}: pick a material from the team list" + (name.Length > 0 ? $" for {name}." : ".");
+    }
+
+    // Numbers given out for a check in that did not go through are used again by the same person.
+    private async Task<string> NumberFor(string login, string sub, string kind, string name, CancellationToken ct)
+    {
+        var again = await db.Reservations.AsNoTracking().Where(r => r.ReservedBy == login && r.Subsystem == sub && r.Kind == kind &&
+            r.Description == name && r.UsedAt == null && r.ReleasedAt == null).OrderByDescending(r => r.ReservedAt).Select(r => r.Number).FirstOrDefaultAsync(ct);
+        return again ?? (await numbers.Reserve(login, sub, kind, name, ct)).Number;
     }
 
     private async Task<PdmFile> LiveFile(long id, CancellationToken ct)
@@ -193,10 +223,15 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             var folder = await SuggestFolder(repo, rules, number, kind, ct);
             lines.Add(number != null
                 ? new(true, $"The name starts with the number {number}.")
-                : new(false, $"The name must start with a part number, like {rules.Example()} Bracket. Use New file to get one."));
+                : kind == "drawing"
+                    ? new(false, $"Save the drawing with the number of its part first, like {rules.Example()} Bracket.SLDDRW.")
+                    : new(true, "It gets a part number when you check it in."));
             lines.Add(s.Size >= UploadChecks.MinCadBytes ? new(true, "The file has content.") : new(false, "The file is empty or broken. Save it again in SOLIDWORKS."));
             if (number != null && await NumberProblem(repo, rules, number, kind, login, ct) is { } np) lines.Add(new(false, np));
-            var props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Name"] = number == null ? Path.GetFileNameWithoutExtension(s.Name).Trim() : Path.GetFileNameWithoutExtension(s.Name)[number.Length..].Trim(' ', '-', '_'),
+            };
             items.Add(new StagedItemDto(s.Name, s.Size, s.Sha256, s.FromZip, "new", null, null, kind, number, folder, lines,
                 new CardDto(props, kind == "drawing" ? [] : [new CardConfig("Default", new())], [])));
         }
@@ -283,6 +318,7 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
         var revise = new List<string>();
         var sent = new List<(string Path, string? Oid, long Size, string? File)>();
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var materials = await Materials(repo, ct);
 
         foreach (var item in req.Items)
         {
@@ -321,8 +357,24 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             else
             {
                 if (staged == null) throw new PortalProblem(400, "A new file needs its upload.");
-                var folder = await CheckFolder(repo, item.Folder, ct);
-                path = folder + "/" + staged.Name;
+                var kind = VaultPaths.KindFromPath(staged.Name);
+                var fileName = staged.Name;
+                var sub = rules.Settings.Subsystems.FirstOrDefault(s => Same(s.Code, item.Subsystem ?? ""));
+                if (rules.NumberFromName(Path.GetFileNameWithoutExtension(staged.Name)) == null)
+                {
+                    if (kind == "drawing")
+                    {
+                        problems.Add($"{staged.Name}: save the drawing with the number of its part first, like {rules.Example()} Bracket.SLDDRW.");
+                        continue;
+                    }
+                    var newName = (item.NewName ?? Path.GetFileNameWithoutExtension(staged.Name)).Trim();
+                    if (sub == null) { problems.Add($"{staged.Name}: pick a subsystem, so it can get a part number."); continue; }
+                    if (newName.Length == 0) { problems.Add($"{staged.Name}: type a name."); continue; }
+                    fileName = $"{await NumberFor(who.Login, sub.Code, kind, newName, ct)} {newName}{Path.GetExtension(staged.Name)}";
+                    Staging.CleanName(fileName);
+                }
+                var folder = await CheckFolder(repo, string.IsNullOrWhiteSpace(item.Folder) ? sub?.Folder : item.Folder, ct);
+                path = folder + "/" + fileName;
                 if (await db.Files.AnyAsync(x => x.Repo == repo && !x.Deleted && x.Path.ToLower() == path.ToLower(), ct))
                 {
                     problems.Add($"{staged.Name} is already in {folder}. Check it out to change it.");
@@ -336,9 +388,10 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             }
             if (!paths.Add(path)) throw new PortalProblem(400, $"{VaultPaths.FileName(path)} is in the list twice.");
 
-            var meta = WebCard.Build(rules, path, previous, item.Card, who.FullName);
+            var meta = WebCard.Build(rules, path, previous, item.Card, who.FullName, materials: materials);
             var (props, configs) = WebCard.Values(meta);
             problems.AddRange(WebCard.Check(rules, path, props, configs));
+            problems.AddRange(MaterialProblems(path, meta, materials, previous));
             if (await SchemaProblem(repo, meta, path, ct) is { } sp) problems.Add(sp);
             changes.Add(new TreeChange(VaultPaths.CadToMeta(path), Encoding.UTF8.GetBytes(WebCard.ToText(meta))));
 
@@ -387,6 +440,52 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             result.Add(new CheckedInFile(f?.Id, p, oid));
         }
         return result;
+    }
+
+    // New part or assembly: a number, and the team's empty file under the right name.
+    public async Task<NewFileResult> NewFile(ClaimsPrincipal user, string? repoName, NewFileRequest req, CancellationToken ct)
+    {
+        var repo = _o.CanonicalRepo(repoName);
+        var kind = (req.Kind ?? "").Trim().ToLowerInvariant();
+        if (kind is not ("part" or "assembly")) throw new PortalProblem(400, "Pick a part or an assembly.");
+        var name = (req.Name ?? "").Trim();
+        if (name.Length == 0) throw new PortalProblem(400, "Type a name.");
+        var rules = await Rules(repo, ct);
+        var sub = rules.Settings.Subsystems.FirstOrDefault(s => Same(s.Code, req.Subsystem ?? "")) ?? throw new PortalProblem(400, "Pick a subsystem.");
+        var ext = kind == "part" ? ".SLDPRT" : ".SLDASM";
+        Staging.CleanName(name + ext);
+        var number = await NumberFor(user.User(), sub.Code, kind, name, ct);
+        var fileName = $"{number} {name}{ext}";
+        return new NewFileResult(number, fileName, sub.Folder,
+            $"/api/new-file/blank?kind={kind}&name={Uri.EscapeDataString(fileName)}" + (repoName == null ? "" : $"&repo={Uri.EscapeDataString(repoName)}"));
+    }
+
+    public static string BlankName(string kind) => kind == "assembly" ? "6147 New Assembly.sldasm.blank" : "6147 New Part.sldprt.blank";
+
+    // Change only the data card. No check out needed, unless someone else has the file.
+    public async Task<CheckInResult> SaveCard(ClaimsPrincipal user, long fileId, CardEdit card, CancellationToken ct)
+    {
+        var f = await LiveFile(fileId, ct);
+        if (f.Kind == "other") throw new PortalProblem(409, "Only parts, assemblies and drawings have a data card.");
+        var who = await users.Get(user, ct);
+        var l = LockOn(await Fresh(f.Repo, ct), f.Path);
+        if (l != null && !Same(l.Owner, who.Login))
+            throw new PortalProblem(409, $"{await Name(l.Owner, ct)} has this checked out. Ask them to check it in first.");
+        var rules = await Rules(f.Repo, ct);
+        var materials = await Materials(f.Repo, ct);
+        var v = await Latest(f, ct);
+        var meta = WebCard.Build(rules, f.Path, MetaOf(v), card, who.FullName, materials: materials);
+        var (props, configs) = WebCard.Values(meta);
+        var problems = WebCard.Check(rules, f.Path, props, configs).Concat(MaterialProblems(f.Path, meta, materials, MetaOf(v))).ToList();
+        if (await SchemaProblem(f.Repo, meta, f.Path, ct) is { } sp) problems.Add(sp);
+        if (problems.Count > 0) throw new PortalProblem(409, string.Join("\n", problems));
+        var options = new List<string>();
+        if (l != null) options.Add("pdm-lock=" + l.LockId);
+        if (f.State == FileState.Revising && f.Number != null) options.Add("pdm-revise=" + f.Number);
+        var sha = await committer.Commit(f.Repo, who, $"Update the data card of {f.Name}",
+            [new TreeChange(VaultPaths.CadToMeta(f.Path), Encoding.UTF8.GetBytes(WebCard.ToText(meta)))], options, ct);
+        await AfterPush(who, f.Repo, [], ct);
+        return new CheckInResult(sha, await Result(f.Repo, [f.Path], ct));
     }
 
     // Roll back, restore, copy, move
@@ -453,9 +552,7 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
     public async Task<CheckInResult> Copy(ClaimsPrincipal user, long fileId, CopyRequest req, CancellationToken ct)
     {
         var f = await LiveFile(fileId, ct);
-        if (f.Kind == "assembly")
-            throw new PortalProblem(409, "Copy assemblies with Copy design in the 6147 tab in SOLIDWORKS, so their parts are copied too.");
-        if (f.Kind == "other") throw new PortalProblem(409, "Only parts and drawings can be copied here.");
+        if (f.Kind == "other") throw new PortalProblem(409, "Only parts, assemblies and drawings can be copied here.");
         var description = (req.Description ?? "").Trim();
         if (description.Length == 0) throw new PortalProblem(400, "Type a description for the copy.");
         Staging.CleanName(description + ".x");
@@ -479,7 +576,7 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
         var path = VaultPaths.Folder(f.Path) is { Length: > 0 } folder ? folder + "/" + name : name;
         if (await db.Files.AnyAsync(x => x.Repo == f.Repo && !x.Deleted && x.Path.ToLower() == path.ToLower(), ct))
             throw new PortalProblem(409, $"{name} is already in that folder. Pick another description.");
-        var forced = new Dictionary<string, string> { ["Number"] = number, ["Description"] = description, ["Designer"] = who.FullName, ["Revision"] = "", ["State"] = "" };
+        var forced = new Dictionary<string, string> { ["Number"] = number, ["Name"] = description, ["Designer"] = who.FullName, ["Revision"] = "", ["State"] = "" };
         var meta = WebCard.Build(rules, path, MetaOf(v), null, who.FullName, forced);
         var changes = new List<TreeChange>
         {
@@ -499,9 +596,6 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
         var l = LockOn(await Fresh(f.Repo, ct), f.Path);
         if (l == null || !Same(l.Owner, who.Login)) throw new PortalProblem(409, "Check out the file first, then move it.");
         var used = await queries.WhereUsed(fileId, null, ct);
-        if (used.Count > 0)
-            throw new PortalProblem(409, $"{used.Count} {(used.Count == 1 ? "file uses" : "files use")} this file, so a move here would break " +
-                "them. Rename or move it from the 6147 tab in SOLIDWORKS, so they update too.");
         var rules = await Rules(f.Repo, ct);
         var folder = await CheckFolder(f.Repo, req.Folder, ct);
         var name = f.Name;
@@ -517,7 +611,7 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             throw new PortalProblem(409, $"{name} is already in {folder}.");
         var v = await Latest(f, ct);
         if (v.LfsOid == null || v.LfsSize == null) throw new PortalProblem(409, "That file has no content to move.");
-        var edit = string.IsNullOrEmpty(description) ? null : new CardEdit(new() { ["Description"] = description }, null, null);
+        var edit = string.IsNullOrEmpty(description) ? null : new CardEdit(new() { ["Name"] = description }, null, null);
         var meta = WebCard.Build(rules, path, MetaOf(v), edit, who.FullName);
         var (props, configs) = WebCard.Values(meta);
         var problems = WebCard.Check(rules, path, props, configs);
@@ -529,6 +623,17 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             new(path, Pointer(v.LfsOid, v.LfsSize.Value)),
             new(VaultPaths.CadToMeta(path), Encoding.UTF8.GetBytes(WebCard.ToText(meta))),
         };
+        // Files that use it point to the new place on their cards, so where used and the BOM stay right.
+        foreach (var parentId in used.Select(u => u.FileId).Distinct())
+        {
+            var parent = await db.Files.AsNoTracking().FirstOrDefaultAsync(x => x.Id == parentId && !x.Deleted, ct);
+            if (parent == null) continue;
+            var pm = MetaOf(await Latest(parent, ct));
+            if (pm?["references"] is not JsonArray refs) continue;
+            foreach (var r in refs.OfType<JsonObject>())
+                if (Same(r["path"]?.ToString() ?? "", f.Path)) r["path"] = path;
+            changes.Add(new TreeChange(VaultPaths.CadToMeta(parent.Path), Encoding.UTF8.GetBytes(WebCard.ToText(pm))));
+        }
         var sha = await committer.Commit(f.Repo, who, $"Move {f.Name} to {path}", changes, ["pdm-lock=" + l.LockId], ct);
         await AfterPush(who, f.Repo, [l], ct);
         return new CheckInResult(sha, await Result(f.Repo, [path], ct));

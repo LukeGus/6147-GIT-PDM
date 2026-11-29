@@ -28,7 +28,7 @@ public sealed record FileDetail(FileSummary File, JsonElement Properties, JsonEl
     List<ReleaseDto> Releases);
 
 public sealed record BomRow(int Level, long? FileId, string Path, string? Number, string? Name, string? Configuration,
-    int Quantity, int TotalQuantity, string? Process, string? Vendor, string? Material, string? State, string? Revision, bool Missing);
+    int Quantity, int TotalQuantity, string? Process, string? Material, string? State, string? Revision, bool Missing);
 
 public sealed record WhereUsedRow(long FileId, string Path, string? Number, string Name, string? Configuration, int? Quantity);
 
@@ -208,11 +208,11 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, M
                 if (!snap.TryGetValue(r.ChildPath, out var child))
                 {
                     rows.Add(new BomRow(level, null, r.ChildPath, null, VaultPaths.FileName(r.ChildPath), r.Configuration, qty,
-                        qty * multiplier, null, null, null, null, null, true));
+                        qty * multiplier, null, null, null, null, true));
                     continue;
                 }
                 rows.Add(new BomRow(level, child.FileId, child.Path, child.Number, child.File.Name, r.Configuration, qty, qty * multiplier,
-                    Prop(child, "Process", r.Configuration), Prop(child, "Vendor", r.Configuration),
+                    Prop(child, "Process", r.Configuration),
                     Prop(child, "Material", r.Configuration), child.File.State.ToString(), child.File.Revision, false));
                 if (child.References.Count > 0 && path.Add(child.FileId))
                 {

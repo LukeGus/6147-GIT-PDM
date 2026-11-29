@@ -135,10 +135,12 @@ namespace Frc6147.Pdm.Core.Vault
             var name = Path.GetFileNameWithoutExtension(VaultPaths.FileName(vaultPath));
             var number = rules.NumberFromName(name);
             if (Has("Number") && Empty("Number") && number != null) fills["Number"] = number;
-            if (Has("Description") && Empty("Description"))
+            if (Has("Name") && Empty("Name"))
             {
-                var rest = number == null ? name : name.Substring(number.Length).Trim(' ', '-', '_');
-                if (rest.Length > 0) fills["Description"] = rest;
+                // Files made before the rename keep their text in Description.
+                var rest = props.TryGetValue("Description", out var old) && !string.IsNullOrWhiteSpace(old) ? old.Trim()
+                    : number == null ? name : name.Substring(number.Length).Trim(' ', '-', '_');
+                if (rest.Length > 0) fills["Name"] = rest;
             }
             if (Has("Designer") && Empty("Designer") && !string.IsNullOrWhiteSpace(userName)) fills["Designer"] = userName;
             if (Has("Subsystem") && Empty("Subsystem"))

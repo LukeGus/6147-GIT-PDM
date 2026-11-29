@@ -413,7 +413,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full));
                 _app.Host.NewDocument(templatePath, full, model, new Dictionary<string, string>
                 {
-                    ["Number"] = number, ["Description"] = name, ["Designer"] = _app.Me,
+                    ["Number"] = number, ["Name"] = name, ["Designer"] = _app.Me,
                     ["Subsystem"] = sub?.Code ?? number.Split('-').ElementAtOrDefault(2) ?? "", ["State"] = "Work in progress"
                 });
                 _app.SoonRefreshLocal();

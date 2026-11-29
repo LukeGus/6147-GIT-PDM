@@ -46,11 +46,11 @@ public class WebWorkTests
     {
         var rules = Rules();
         const string path = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
-        var meta = WebCard.Build(rules, path, null, new CardEdit(new() { ["Notes"] = "Test" }, null, null), "Cayden Lee");
+        var meta = WebCard.Build(rules, path, null, null, "Cayden Lee");
         Assert.Null(Valid(meta, path));
         var (props, configs) = WebCard.Values(meta);
         Assert.Equal("6147-27-DT-0104", props["Number"]);
-        Assert.Equal("Bracket", props["Description"]);
+        Assert.Equal("Bracket", props["Name"]);
         Assert.Equal("Cayden Lee", props["Designer"]);
         Assert.Equal("DT", props["Subsystem"]);
         Assert.Equal("Default", Assert.Single(configs).Key);
@@ -65,11 +65,11 @@ public class WebWorkTests
         const string path = "2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT";
         var previous = JsonNode.Parse("""
             {"schemaVersion":1,"path":"2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT","number":"6147-27-IN-0101","kind":"part","swVersion":2026,
-             "properties":{"Number":"6147-27-IN-0101","Description":"Plate","Designer":"Sam","Subsystem":"IN"},
+             "properties":{"Number":"6147-27-IN-0101","Description":"Old Plate","Designer":"Sam","Subsystem":"IN"},
              "configurations":[{"name":"Default","properties":{"Material":"PLA"},"mass":0.084,"material":"PLA"}],
              "references":[],"mass":0.084,"material":"PLA"}
             """)!.AsObject();
-        var edit = new CardEdit(new() { ["Description"] = "Plate", ["Designer"] = "Someone else" },
+        var edit = new CardEdit(new() { ["Designer"] = "Someone else" },
             [new CardConfig("Default", new() { ["Process"] = "3D print" })], null);
         var meta = WebCard.Build(rules, path, previous, edit, "Cayden");
         Assert.Null(Valid(meta, path));
@@ -79,6 +79,33 @@ public class WebWorkTests
         Assert.Equal("3D print", config["properties"]!["Process"]!.GetValue<string>());
         // Designer is filled by the add-in, so a web edit does not change it.
         Assert.Equal("Sam", meta["properties"]!["Designer"]!.GetValue<string>());
+        // A card from before the rename gives its Description as the Name.
+        Assert.Equal("Old Plate", meta["properties"]!["Name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Material_from_the_team_list_sets_the_weight()
+    {
+        var rules = Rules();
+        const string path = "2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT";
+        var previous = JsonNode.Parse("""
+            {"schemaVersion":1,"path":"2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT","number":"6147-27-IN-0101","kind":"part","swVersion":2026,
+             "properties":{"Number":"6147-27-IN-0101","Name":"Plate","Designer":"Sam","Subsystem":"IN"},
+             "configurations":[{"name":"Default","properties":{"Material":"PLA","Model volume (cm3)":"100","Mass source":"SOLIDWORKS"},"mass":0.124,"material":"PLA"}],
+             "references":[],"mass":0.124,"material":"PLA"}
+            """)!.AsObject();
+        var materials = new List<Frc6147.Pdm.Core.Vault.MaterialProfile>
+        {
+            new() { Name = "PLA", DensityKgM3 = 1240 },
+            new() { Name = "6061-T6", DensityKgM3 = 2700 },
+        };
+        var edit = new CardEdit(null, [new CardConfig("Default", new() { ["Material"] = "6061-T6" })], null);
+        var meta = WebCard.Build(rules, path, previous, edit, "Cayden", materials: materials);
+        Assert.Null(Valid(meta, path));
+        Assert.Equal(0.27m, meta["configurations"]![0]!["mass"]!.GetValue<decimal>());
+        Assert.Equal("6061-T6", meta["material"]!.GetValue<string>());
+        Assert.Equal(0.27m, meta["mass"]!.GetValue<decimal>());
+        Assert.Equal("Material", meta["configurations"]![0]!["properties"]!["Mass source"]!.GetValue<string>());
     }
 
     [Fact]

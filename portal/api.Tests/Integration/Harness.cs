@@ -197,7 +197,7 @@ public sealed class Clone : IDisposable
             ["number"] = number,
             ["kind"] = kind,
             ["swVersion"] = 2026,
-            ["properties"] = props ?? new { Number = number ?? "", Description = Path.GetFileNameWithoutExtension(path),
+            ["properties"] = props ?? new { Number = number ?? "", Name = Path.GetFileNameWithoutExtension(path),
                 Designer = _user, Subsystem = "IN", Revision = revision },
             ["configurations"] = configurations ?? (kind == "drawing" ? Array.Empty<object>()
                 : new object[] { new { name = "Default", properties = new { Material = material ?? "6061-T6", Process = "CNC router" } } }),

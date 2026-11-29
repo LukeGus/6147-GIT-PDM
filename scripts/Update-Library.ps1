@@ -114,7 +114,7 @@ try {
                 $path = "$area/$number $name.SLDPRT"
                 $card = [ordered]@{
                     Number = $number
-                    Description = $entry.name
+                    Name = $entry.name
                     Designer = (Get-PdmConfig GITEA_ADMIN_USER)
                     Subsystem = $sub[0].name
                     Vendor = $vendor

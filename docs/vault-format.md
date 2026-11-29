@@ -78,10 +78,10 @@ Read by the add-in and the portal. Checked against `settings.schema.json`.
 | `subsystems` | list | `{ code, name, folder }`. Code is two capital letters. Folder is a vault path with `/`. |
 | `numbering.format` | text | `{team}-{yy}-{sub}-{seq4}`, gives `6147-27-DT-0104` |
 | `numbering.assemblyStep` | number | Assemblies take the next free multiple of this (`100` gives 0100, 0200) |
-| `numbering.fileName` | text | `{number} {description}`, gives `6147-27-DT-0104 Bracket.SLDPRT` |
+| `numbering.fileName` | text | `{number} {name}`, gives `6147-27-DT-0104 Bracket.SLDPRT` |
 | `numbering.reserveDays` | number | A number goes back if no file uses it after this many days (`7`) |
 | `properties` | list | The data card fields, see below |
-| `lists` | object | Allowed values: `Process`, `Material`, `Vendor` (more lists may be added) |
+| `lists` | object | Allowed values: `Process` (admins change it on the Admin page) and `Material` (more lists may be added) |
 | `revisions` | object | `scheme: "letters"`, `first: "A"`, `skip: [I, O, Q, S, X, Z]` |
 
 ### Properties
@@ -100,8 +100,8 @@ Each entry:
 | `requiredAtRelease` | true or false | Release is blocked while it is empty |
 | `requiredForReleaseProcess` | Process name, optional | Release needs this field for each configuration that uses this process |
 
-The data card has Number, Description, Material, Designer, Subsystem, Process, Vendor, Vendor PN, Finish, Revision, State and Notes.
-Vendor and Vendor PN are required at release when the process is COTS.
+The data card has Number, Name, Material, Designer, Subsystem, Process, Revision and State. People fill in Name, Material and Process. The rest is filled for them.
+Older files may still have Description, which counts as the Name until the card is saved again.
 
 ### Revisions
 
@@ -128,9 +128,9 @@ Example: `.pdm/meta/2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT.json`
   "number": "6147-27-DT-0104",
   "kind": "part",
   "swVersion": 2026,
-  "properties": { "Number": "6147-27-DT-0104", "Description": "Bracket", "Designer": "Cayden" },
+  "properties": { "Number": "6147-27-DT-0104", "Name": "Bracket", "Designer": "Cayden" },
   "configurations": [
-    { "name": "Default", "properties": { "Material": "6061-T6", "Process": "CNC router" }, "mass": 0.084, "material": "6061-T6" }
+    { "name": "Default", "properties": { "Material": "6061-T6", "Process": "Machined" }, "mass": 0.084, "material": "6061-T6" }
   ],
   "references": [],
   "mass": 0.084,

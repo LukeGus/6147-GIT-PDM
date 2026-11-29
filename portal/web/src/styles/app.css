@@ -846,5 +846,11 @@ label.btn.is-disabled {
 }
 
 .narrow {
-  max-width: 720px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.sub-edit--one {
+  grid-template-columns: minmax(0, 1fr) auto;
 }

@@ -33,5 +33,21 @@ namespace Frc6147.Pdm.Core.Vault
             }
             return changes;
         }
+
+        // Part configurations whose material on the card (set on the website) differs from the SOLIDWORKS material.
+        public static Dictionary<string, string> MaterialDiff(string vaultPath, JsonObject meta, CadInfo info)
+        {
+            var changes = new Dictionary<string, string>();
+            if (VaultPaths.Kind(vaultPath) != "part" || info == null || !(meta["configurations"] is JsonArray configs)) return changes;
+            foreach (var c in configs.OfType<JsonObject>())
+            {
+                var name = c["name"]?.ToString() ?? "";
+                var want = (c["properties"] as JsonObject)?["Material"]?.ToString();
+                if (string.IsNullOrWhiteSpace(want)) continue;
+                var have = info.Configurations.FirstOrDefault(x => x.Name == name);
+                if (have != null && have.Material != want) changes[name] = want;
+            }
+            return changes;
+        }
     }
 }

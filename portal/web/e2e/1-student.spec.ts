@@ -101,14 +101,13 @@ test("assembly BOM is indented and exports CSV", async ({ page }) => {
   await page.getByRole("tab", { name: "BOM" }).click();
   const table = page.locator("table");
   await expect(table.getByRole("columnheader", { name: "Process" })).toBeVisible();
-  await expect(table.getByRole("columnheader", { name: "Vendor" })).toBeVisible();
   await expect(table.locator("tbody tr")).toHaveCount(4);
-  await expect(table.getByRole("row", { name: /Hex Shaft/ })).toContainText("WCP");
+  await expect(table.getByRole("row", { name: /Hex Shaft/ })).toContainText("COTS");
   await expect(table.getByRole("row", { name: /Roller/ })).toContainText("Lathe");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export BOM as CSV" }).click()]);
   expect(dl.suggestedFilename()).toBe(`${num("0100")} BOM.csv`);
   const csv = readFileSync((await dl.path())!, "utf8");
-  expect(csv.split("\r\n")[0]).toBe("Level,Number,Name,Configuration,Qty,Total qty,Process,Vendor,Material,State,Rev,Path");
+  expect(csv.split("\r\n")[0]).toBe("Level,Number,Name,Configuration,Qty,Total qty,Process,Material,State,Rev,Path");
   expect(csv).toContain(`1,${num("0102")},${num("0102")} Roller.SLDPRT,Default,3,3,Lathe,,Polycarbonate,Released,A,`);
 });
 

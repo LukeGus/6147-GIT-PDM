@@ -4,13 +4,9 @@ import { useSearch } from "../api/hooks";
 import type { Card, CardField, CardRules, Kind } from "../api/types";
 import { Button, Input, PartNumber, Select } from "../ui";
 
-function FieldInput({ f, value, onChange, release, lists }: {
-  f: CardField; value: string; onChange: (v: string) => void; release?: boolean; lists: Record<string, string[]>;
-}) {
-  const needed = f.requiredAtCheckIn || (release && f.requiredAtRelease);
-  const label = f.name + (needed ? "" : " (optional)");
-  if (f.type === "list" && f.list) {
-    const choices = lists[f.list] ?? [];
+function FieldInput({ f, value, onChange, choices }: { f: CardField; value: string; onChange: (v: string) => void; choices: string[] | null }) {
+  const label = f.name + (f.requiredAtCheckIn ? "" : f.requiredAtRelease ? " (needed to release)" : " (optional)");
+  if (choices) {
     return (
       <Select label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Pick one</option>
@@ -56,14 +52,15 @@ function RefPicker({ onAdd }: { onAdd: (path: string) => void }) {
   );
 }
 
-// The data card on the website. Fields the add-in fills are filled by the portal, so only the rest show here.
-export function CardEditor({ kind, card, rules, onChange, release }: {
-  kind: Kind; card: Card; rules: CardRules; onChange: (c: Card) => void; release?: boolean;
+// The data card on the website: only the fields a person fills in. Material comes from the team material list.
+export function CardEditor({ kind, card, rules, materials, onChange, hideName }: {
+  kind: Kind; card: Card; rules: CardRules; materials: string[]; onChange: (c: Card) => void; hideName?: boolean;
 }) {
-  const fields = rules.fields.filter((f) => f.appliesTo.includes(kind));
-  const fileFields = fields.filter((f) => f.filledBy === "user" && f.level === "file");
-  const configFields = kind === "drawing" ? [] : fields.filter((f) => f.filledBy === "user" && f.level === "configuration");
-  const auto = fields.filter((f) => f.filledBy !== "user" && card.properties[f.name]);
+  const fields = rules.fields.filter((f) => f.appliesTo.includes(kind) && f.filledBy === "user");
+  const fileFields = fields.filter((f) => f.level === "file" && !(hideName && f.name === "Name"));
+  const configFields = kind === "drawing" ? [] : fields.filter((f) => f.level === "configuration");
+  const choices = (f: CardField) =>
+    f.name === "Material" && materials.length > 0 ? materials : f.type === "list" && f.list ? rules.lists[f.list] ?? [] : null;
   const setProp = (k: string, v: string) => onChange({ ...card, properties: { ...card.properties, [k]: v } });
   const setConfig = (name: string, k: string, v: string) =>
     onChange({
@@ -72,36 +69,35 @@ export function CardEditor({ kind, card, rules, onChange, release }: {
     });
   const refs = card.references;
   const setRefs = (r: Card["references"]) => onChange({ ...card, references: r });
+  const configs = card.configurations.length ? card.configurations : [];
 
   return (
     <div className="stack">
-      {auto.length > 0 && (
-        <p className="muted small">
-          Filled in for you: {auto.map((f) => `${f.name} ${card.properties[f.name]}`).join(", ")}.
-        </p>
-      )}
       {fileFields.length > 0 && (
         <div className="card-grid">
           {fileFields.map((f) => (
-            <FieldInput key={f.name} f={f} lists={rules.lists} release={release} value={card.properties[f.name] ?? ""} onChange={(v) => setProp(f.name, v)} />
+            <FieldInput key={f.name} f={f} choices={choices(f)} value={card.properties[f.name] ?? ""} onChange={(v) => setProp(f.name, v)} />
           ))}
         </div>
       )}
       {configFields.length > 0 &&
-        card.configurations.map((c) => (
+        configs.map((c) => (
           <div key={c.name} className="stack-tight">
-            {card.configurations.length > 1 && <h3>Configuration {c.name}</h3>}
+            {configs.length > 1 && <h3>Configuration {c.name}</h3>}
             <div className="card-grid">
               {configFields.map((f) => (
-                <FieldInput key={f.name} f={f} lists={rules.lists} release={release} value={c.properties[f.name] ?? ""} onChange={(v) => setConfig(c.name, f.name, v)} />
+                <FieldInput key={f.name} f={f} choices={choices(f)} value={c.properties[f.name] ?? ""} onChange={(v) => setConfig(c.name, f.name, v)} />
               ))}
             </div>
           </div>
         ))}
+      {kind === "part" && materials.length > 0 && (
+        <p className="muted small">Picking a material sets the weight. SOLIDWORKS gets the same material the next time the file is opened with the 6147 tab.</p>
+      )}
       {kind === "assembly" && (
         <div className="stack-tight">
           <h3>Parts in this assembly</h3>
-          <p className="muted small">The website cannot read this from the file. Keep it in step with what you added or removed, so the BOM stays right.</p>
+          <p className="muted small">Keep this in step with the parts you added or removed, so the BOM stays right.</p>
           {refs.map((r, i) => (
             <div key={r.path + i} className="ref-row">
               <span className="mono small ellipsis" title={r.path}>

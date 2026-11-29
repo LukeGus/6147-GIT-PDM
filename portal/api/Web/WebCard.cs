@@ -82,10 +82,12 @@ public static class WebCard
         var name = Path.GetFileNameWithoutExtension(VaultPaths.FileName(vaultPath));
         var number = rules.NumberFromName(name);
         if (Has("Number") && Empty("Number") && number != null) fills["Number"] = number;
-        if (Has("Description") && Empty("Description"))
+        if (Has("Name") && Empty("Name"))
         {
-            var rest = number == null ? name : name[number.Length..].Trim(' ', '-', '_');
-            if (rest.Length > 0) fills["Description"] = rest;
+            // Files made before the rename keep their text in Description.
+            var rest = props.TryGetValue("Description", out var old) && !string.IsNullOrWhiteSpace(old) ? old.Trim()
+                : number == null ? name : name[number.Length..].Trim(' ', '-', '_');
+            if (rest.Length > 0) fills["Name"] = rest;
         }
         if (Has("Designer") && Empty("Designer") && !string.IsNullOrWhiteSpace(userName)) fills["Designer"] = userName;
         if (Has("Subsystem") && Empty("Subsystem"))
@@ -149,7 +151,7 @@ public static class WebCard
     // Builds the meta file for a website check in from the last one (or a new one), with the card edits applied.
     // Configurations, mass and material that only SOLIDWORKS knows are kept from the last check in.
     public static JsonObject Build(CardRules rules, string vaultPath, JsonObject? previous, CardEdit? edit, string userName,
-        IReadOnlyDictionary<string, string>? forced = null)
+        IReadOnlyDictionary<string, string>? forced = null, IReadOnlyList<MaterialProfile>? materials = null)
     {
         var kind = VaultPaths.KindFromPath(vaultPath);
         var o = previous?.DeepClone() as JsonObject ?? new JsonObject();
@@ -190,6 +192,13 @@ public static class WebCard
                     hit.Node["properties"] = ToObject(cp);
                 }
         }
+        if (kind == "part" && materials is { Count: > 0 })
+            foreach (var (_, node) in configs) Weigh(node, materials);
+        if (configs.Count == 1 && configs[0].Node["mass"] is JsonValue m)
+        {
+            o["mass"] = m.DeepClone();
+            if (configs[0].Node["material"] is JsonValue mat) o["material"] = mat.DeepClone();
+        }
         o["configurations"] = new JsonArray(configs.Select(c => (JsonNode)c.Node).ToArray());
 
         if (edit?.References != null && kind != "part")
@@ -208,6 +217,23 @@ public static class WebCard
         o["properties"] = ToObject(props);
         o["number"] = props.TryGetValue("Number", out var n) && !string.IsNullOrWhiteSpace(n) ? JsonValue.Create(n) : null;
         return Ordered(o);
+    }
+
+    // A material picked on the website sets the weight from the model volume SOLIDWORKS saved and the material's density,
+    // the same way SOLIDWORKS does. A measured weight stays. The add-in sets the real SOLIDWORKS material at its next check out.
+    private static void Weigh(JsonObject config, IReadOnlyList<MaterialProfile> materials)
+    {
+        var props = Props(config["properties"]);
+        if (!props.TryGetValue("Material", out var name) || materials.FirstOrDefault(x => x.Name == name) is not { } m) return;
+        if (config["material"]?.ToString() == name && config["mass"] != null) return;
+        config["material"] = name;
+        if (props.TryGetValue("Mass source", out var source) && source == "Measured") return;
+        if (!props.TryGetValue("Model volume (cm3)", out var v) ||
+            !double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cm3) ||
+            cm3 <= 0 || !MaterialCatalog.Positive(m.DensityKgM3)) return;
+        config["mass"] = JsonValue.Create(Math.Round((decimal)(cm3 * m.DensityKgM3 / 1_000_000), 6));
+        props["Mass source"] = "Material";
+        config["properties"] = ToObject(props);
     }
 
     public static (Dictionary<string, string> File, List<KeyValuePair<string, IDictionary<string, string>>> Configs) Values(JsonObject meta)

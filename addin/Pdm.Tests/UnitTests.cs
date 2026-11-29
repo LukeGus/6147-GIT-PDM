@@ -326,33 +326,28 @@ namespace Frc6147.Pdm.Tests
             Assert.Equal("A", _rules.Revisions.Next(null));
             Assert.Equal("J", _rules.Revisions.Next("H"));
             Assert.Equal("AA", _rules.Revisions.Next("Y"));
-            Assert.Contains("Laser", _rules.Lists["Process"]);
+            Assert.Contains("Machined", _rules.Lists["Process"]);
             var path = _rules.Subsystems[1].Folder + "/6147-27-DT-0104 Plate.SLDPRT";
             var file = DataCard.Fill(_rules, path, new Dictionary<string,string>(), "Sam");
             file["Revision"] = "A";
             var configs = new List<KeyValuePair<string, IDictionary<string,string>>>
             {
-                new KeyValuePair<string, IDictionary<string,string>>("Thin", new Dictionary<string,string> { ["Material"] = "HDPE", ["Process"] = "Laser" }),
+                new KeyValuePair<string, IDictionary<string,string>>("Thin", new Dictionary<string,string> { ["Material"] = "HDPE", ["Process"] = "Machined" }),
                 new KeyValuePair<string, IDictionary<string,string>>("Thick", new Dictionary<string,string> { ["Material"] = "HDPE" })
             };
             Assert.Empty(DataCard.Check(_rules, path, file, configs));
             Assert.Contains("Thick", Assert.Single(DataCard.Check(_rules, path, file, configs, true)));
-            configs[1].Value["Process"] = "COTS";
-            var cots = DataCard.Check(_rules, path, file, configs, true);
-            Assert.Equal(2, cots.Count);
-            Assert.All(cots, error => Assert.Contains("Thick", error));
-            file["Vendor"] = "Other";
-            configs[1].Value["Vendor PN"] = "TEST";
+            configs[1].Value["Process"] = "3D print";
             Assert.Empty(DataCard.Check(_rules, path, file, configs, true));
         }
 
         [Fact]
-        public void FillsNumberDescriptionDesignerSubsystem()
+        public void FillsNumberNameDesignerSubsystem()
         {
             var p = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
             var f = DataCard.Fill(_rules, p, new Dictionary<string, string>(), "Luke G");
             Assert.Equal("6147-27-DT-0104", f["Number"]);
-            Assert.Equal("Bracket", f["Description"]);
+            Assert.Equal("Bracket", f["Name"]);
             Assert.Equal("Luke G", f["Designer"]);
             Assert.Equal("DT", f["Subsystem"]);
             var none = DataCard.Fill(_rules, p, new Dictionary<string, string>(f), "Luke G");
@@ -363,14 +358,14 @@ namespace Frc6147.Pdm.Tests
         public void ChecksRequiredFieldsAndNumber()
         {
             var p = "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT";
-            var ok = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "L", ["Subsystem"] = "DT" };
+            var ok = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Name"] = "Bracket", ["Designer"] = "L", ["Subsystem"] = "DT" };
             Assert.Empty(DataCard.Check(_rules, p, ok, null));
             var wrong = new Dictionary<string, string>(ok) { ["Number"] = "6147-27-DT-0105" };
             Assert.Contains(DataCard.Check(_rules, p, wrong, null), x => x.Contains("must start with its number 6147-27-DT-0105"));
             var bad = new Dictionary<string, string>(ok) { ["Number"] = "12-34" };
             Assert.Contains(DataCard.Check(_rules, p, bad, null), x => x.Contains("does not look like 6147-27-DT-0104"));
-            var empty = new Dictionary<string, string>(ok) { ["Description"] = " " };
-            Assert.Contains(DataCard.Check(_rules, p, empty, null), x => x.EndsWith("fill in Description."));
+            var empty = new Dictionary<string, string>(ok) { ["Name"] = " " };
+            Assert.Contains(DataCard.Check(_rules, p, empty, null), x => x.EndsWith("fill in Name."));
             var noNumber = DataCard.Check(_rules, "2027/Robot/Bracket.SLDPRT", new Dictionary<string, string>(), null);
             Assert.Contains(noNumber, x => x.Contains("must start with a part number"));
         }
@@ -386,7 +381,7 @@ namespace Frc6147.Pdm.Tests
             var info = new CadInfo
             {
                 SwVersion = 2026,
-                Properties = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Description"] = "Bracket", ["Designer"] = "Cayden" },
+                Properties = new Dictionary<string, string> { ["Number"] = "6147-27-DT-0104", ["Name"] = "Bracket", ["Designer"] = "Cayden" },
                 Configurations = { new CadConfiguration { Name = "Default", Properties = { ["Material"] = "6061-T6", ["Process"] = "CNC router" }, Mass = 0.084, Material = "6061-T6" } },
                 Mass = 0.084,
                 Material = "6061-T6",
@@ -595,13 +590,12 @@ namespace Frc6147.Pdm.Tests
         [Fact]
         public void Copies_user_fields_and_release_values_but_not_add_in_fields()
         {
-            var meta = JsonNode.Parse("{\"properties\":{\"Description\":\"Plate\",\"Notes\":\"From the web\",\"Revision\":\"B\",\"State\":\"Released\",\"Designer\":\"Web\"}}").AsObject();
-            var file = new Dictionary<string, string> { ["Description"] = "Plate", ["Notes"] = "Old", ["Designer"] = "Sam" };
+            var meta = JsonNode.Parse("{\"properties\":{\"Name\":\"Wide Plate\",\"Revision\":\"B\",\"State\":\"Released\",\"Designer\":\"Web\"}}").AsObject();
+            var file = new Dictionary<string, string> { ["Name"] = "Plate", ["Designer"] = "Sam" };
             var diff = WebCardSync.Diff(_rules, "2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT", meta, file);
-            Assert.Equal("From the web", diff["Notes"]);
+            Assert.Equal("Wide Plate", diff["Name"]);
             Assert.Equal("B", diff["Revision"]);
             Assert.Equal("Released", diff["State"]);
-            Assert.False(diff.ContainsKey("Description"));
             Assert.False(diff.ContainsKey("Designer"));
         }
 
@@ -610,9 +604,29 @@ namespace Frc6147.Pdm.Tests
         {
             var meta = JsonNode.Parse("{\"properties\":{}}").AsObject();
             var diff = WebCardSync.Diff(_rules, "2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT", meta,
-                new Dictionary<string, string> { ["Notes"] = "Old" });
-            Assert.True(diff.ContainsKey("Notes"));
-            Assert.Null(diff["Notes"]);
+                new Dictionary<string, string> { ["Name"] = "Old" });
+            Assert.True(diff.ContainsKey("Name"));
+            Assert.Null(diff["Name"]);
+        }
+
+        [Fact]
+        public void Material_picked_on_the_web_is_set_in_solidworks()
+        {
+            var meta = JsonNode.Parse("{\"configurations\":[{\"name\":\"Thin\",\"properties\":{\"Material\":\"PLA\"}},{\"name\":\"Thick\",\"properties\":{\"Material\":\"PETG\"}}]}").AsObject();
+            var info = new CadInfo();
+            info.Configurations.Add(new CadConfiguration { Name = "Thin", Material = "PLA" });
+            info.Configurations.Add(new CadConfiguration { Name = "Thick", Material = "6061-T6" });
+            var diff = WebCardSync.MaterialDiff("2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT", meta, info);
+            Assert.Equal("PETG", Assert.Single(diff).Value);
+            Assert.Empty(WebCardSync.MaterialDiff("2027/Robot/Intake/6147-27-IN-0100 Intake.SLDASM", meta, info));
+        }
+
+        [Fact]
+        public void Old_description_becomes_the_name()
+        {
+            var f = DataCard.Fill(_rules, "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",
+                new Dictionary<string, string> { ["Description"] = "Motor Bracket" }, "L");
+            Assert.Equal("Motor Bracket", f["Name"]);
         }
     }
 }

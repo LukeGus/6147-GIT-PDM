@@ -144,3 +144,15 @@ export const useMove = () =>
   useWork(({ id, folder, description }: { id: number; folder: string; description?: string }) =>
     api<T.CheckInResult>(`/files/${id}/move`, { method: "POST", json: { folder, description: description || null } }));
 export const useMarkRead = () => useWork(() => api<void>("/notifications/read", { method: "POST" }));
+
+export const useFolders = () =>
+  useQuery({ queryKey: ["folders", r()], queryFn: () => api<string[]>(withRepo("/folders")), staleTime: 60_000 });
+// Names from the team material list (Materials page).
+export const useMaterialNames = () =>
+  useQuery({
+    queryKey: ["materials", "names", r()],
+    queryFn: async () => (await api<{ profiles: { name: string }[] }>(withRepo("/materials"))).profiles.map((p) => p.name),
+    staleTime: 10 * 60_000,
+  });
+export const useSaveCard = () =>
+  useWork(({ id, card }: { id: number; card: T.Card }) => api<T.CheckInResult>(`/files/${id}/card`, { method: "POST", json: { card } }));

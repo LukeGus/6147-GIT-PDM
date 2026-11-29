@@ -115,9 +115,9 @@ public class PortalTests(PortalFixture f)
         var p1 = $"{dir}/6147-27-IN-0101 Roller.SLDPRT";
         var p2 = $"{dir}/6147-27-IN-0102 Plate.SLDPRT";
         var asm = $"{dir}/6147-27-IN-0100 Intake.SLDASM";
-        a.Cad(p1, "6147-27-IN-0101", new { Description = "Roller", Vendor = "WCP" }, material: "Polycarbonate");
-        a.Cad(p2, "6147-27-IN-0102", new { Description = "Side plate" });
-        a.Cad(asm, "6147-27-IN-0100", new { Description = "Intake" }, refs:
+        a.Cad(p1, "6147-27-IN-0101", new { Name = "Roller" }, material: "Polycarbonate");
+        a.Cad(p2, "6147-27-IN-0102", new { Name = "Side plate" });
+        a.Cad(asm, "6147-27-IN-0100", new { Name = "Intake" }, refs:
         [
             new { path = p1, configuration = "Default", quantity = 4 },
             new { path = p2, quantity = 2 },
@@ -130,7 +130,6 @@ public class PortalTests(PortalFixture f)
         var detail = await Json.Read(await f.A.GetAsync($"/api/files/{roller}"));
         Assert.Equal("6147-27-IN-0101", detail.GetProperty("file").GetProperty("number").GetString());
         Assert.Equal("Roller", detail.GetProperty("file").GetProperty("description").GetString());
-        Assert.Equal("WCP", detail.GetProperty("properties").GetProperty("Vendor").GetString());
         var latest = detail.GetProperty("latest");
         Assert.Equal(c1, latest.GetProperty("commit").GetString());
         Assert.Equal(64, latest.GetProperty("lfsOid").GetString()!.Length);
@@ -151,7 +150,6 @@ public class PortalTests(PortalFixture f)
         Assert.Equal(4, row.GetProperty("quantity").GetInt32());
         Assert.Equal("CNC router", row.GetProperty("process").GetString());
         Assert.Equal("Polycarbonate", row.GetProperty("material").GetString());
-        Assert.Equal("WCP", row.GetProperty("vendor").GetString());
 
         // Change the quantity, rename the plate, delete nothing yet.
         var p2b = $"{dir}/6147-27-IN-0102 Side Plate.SLDPRT";
@@ -160,7 +158,7 @@ public class PortalTests(PortalFixture f)
         await a.Run("mv", VaultPaths.CadToMeta(p2), VaultPaths.CadToMeta(p2b));
         var metaText = File.ReadAllText(Path.Combine(a.Dir, VaultPaths.CadToMeta(p2b))).Replace(p2, p2b);
         a.Write(VaultPaths.CadToMeta(p2b), Encoding.UTF8.GetBytes(metaText));
-        a.Cad(asm, "6147-27-IN-0100", new { Description = "Intake" }, refs:
+        a.Cad(asm, "6147-27-IN-0100", new { Name = "Intake" }, refs:
         [
             new { path = p1, configuration = "Default", quantity = 6 },
             new { path = p2b, quantity = 2 },
@@ -336,8 +334,6 @@ public class PortalTests(PortalFixture f)
         Assert.Equal(HttpStatusCode.Conflict, incomplete.StatusCode);
         var errors = await incomplete.Content.ReadAsStringAsync();
         Assert.Contains("Material for configuration Default", errors);
-        Assert.Contains("Vendor for configuration Bought", errors);
-        Assert.Contains("Vendor PN for configuration Bought", errors);
 
         a.Cad(p, "6147-27-IN-0401");
         var c1 = await a.CommitPush("Complete bracket data card");

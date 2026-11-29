@@ -628,6 +628,23 @@ namespace Frc6147.Pdm.AddIn
             Save(doc);
         });
 
+        public void SetMaterials(string fullPath, IDictionary<string, string> materials) => On(() =>
+        {
+            var doc = Get(fullPath, true) ?? throw new PdmException("Could not open " + Path.GetFileName(fullPath) + " to set its material.");
+            if (!(doc is PartDoc part) || TeamMaterialDatabase == null) return;
+            var database = PrepareMaterialDatabase(MaterialCatalog.Load(VaultRoot));
+            foreach (var kv in materials)
+            {
+                var configuration = doc.GetConfigurationCount() == 1 ? "" : kv.Key;
+                part.SetMaterialPropertyName2(configuration, Path.GetFileName(database), kv.Value);
+                if ((part.GetMaterialPropertyName2(configuration, out _) ?? "") != kv.Value)
+                    throw new PdmException("SOLIDWORKS could not assign " + kv.Value + " to " + kv.Key + ".");
+                doc.Extension.CustomPropertyManager[kv.Key].Add3("Material", (int)swCustomInfoType_e.swCustomInfoText, kv.Value,
+                    (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
+            }
+            Save(doc);
+        });
+
         private static void PutProperties(ModelDoc2 doc, IDictionary<string, string> fileProps)
         {
             var mgr = doc.Extension.CustomPropertyManager[""];

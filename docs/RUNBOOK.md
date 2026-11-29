@@ -190,8 +190,10 @@ To change settings or `.gitattributes` once the vault is in use, change the file
 ### Team templates
 
 1. In the 6147 tab, choose **Get latest**. Then use **New file**. This also works if you download only your subsystem.
-2. For a drawing, pick its model. The sheet uses letter paper, landscape. The title block uses the model's number, description, material, designer and revision. The date comes from the drawing and the scale comes from the sheet.
+2. For a drawing, pick its model. The sheet uses letter paper, landscape. The title block uses the model's number, name, material, designer and revision. The date comes from the drawing and the scale comes from the sheet.
 3. For a BOM, open an assembly drawing and choose **Insert > Tables > Bill of Materials**. Choose `6147 BOM.sldbomtbt` from `00 Templates`.
+
+The set also has `6147 New Part.sldprt.blank` and `6147 New Assembly.sldasm.blank`: empty files made from the templates. The website's New file hands them out under the new number and name. They are plain files in the vault, not CAD files, so they do not show up as parts.
 
 To build a fresh set, first build the add-in. Run `scripts/Build-CadTemplates.ps1 -OutputDirectory <empty folder>` in Windows PowerShell on a PC with SOLIDWORKS. The script uses a separate SOLIDWORKS session. Check the title block and BOM in a sample drawing before copying the six files to `vault-seed/templates`. The seed copies them to `00 Templates` in the vault, where Git LFS stores and locks them.
 
@@ -239,6 +241,10 @@ The integration tests remake `frc6147/pdm-portal-test`, set up `PortalTestTeam` 
 - Unused part numbers go back after `reserveDays` (in `.pdm/settings.json`, now 7), checked every hour.
 - Upload limits: `PORTAL_MAX_PREVIEW_MB`, `PORTAL_MAX_SHOP_FILE_MB` and `PORTAL_MAX_CHECKIN_MB` in config, then `run-setup.sh` (Caddy uses the check in limit for `/api`) and `run-deploy.sh`. Keep the check in limit at least the shop limit.
 - The live check in `test-server.sh` leaves releases for `pdm-portal-test` in the portal database. They are harmless. `portal/web/e2e/seed.sh` clears them.
+
+### Data card fields (Name, no Vendor)
+- The card is Number, Name, Material, Designer, Subsystem, Process, Revision and State. `bash vault-seed/migrate-card-fields.sh [repo]` moves a vault to it: it takes the property list, file name rule and Process list from the seed, keeps the vault's season and subsystems, replaces the settings schema, and renames Description to Name on every meta file. Safe to run again.
+- Processes: Admin, Season and subsystems, Processes. Saving checks in `.pdm/settings.json`.
 
 ### Working from the website
 - The portal checks out and checks in as the signed in person, with their own Gitea token. Web sign in asks for `read:user write:repository`, the same as the add-in. The tokens are kept encrypted in the `user_tokens` table with the portal's Data Protection keys (`PORTAL_DATA_DIR/keys`). Signing out removes them.

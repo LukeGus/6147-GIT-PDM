@@ -74,7 +74,7 @@ cad() {
         '{schemaVersion: 1, path: $p, number: $n, kind: $k, swVersion: 2026, properties: ($props + {Number: $n, Revision: "A"}), configurations: $c, references: $r}' \
         > "$work/repo/.pdm/meta/$path.json"
 }
-props() { jq -n --arg d "$1" --arg v "${2:-}" '{Description: $d, Designer: "pdm-test-a", Subsystem: "IN"} + (if $v == "" then {} else {Vendor: $v} end)'; }
+props() { jq -n --arg d "$1" --arg v "${2:-}" '{Name: $d, Designer: "pdm-test-a", Subsystem: "IN"}'; }
 cfg() { jq -n --arg p "$1" --arg m "$2" '[{name: "Default", properties: {Process: $p, Material: $m}}]'; }
 
 ASM="$(N 0100) Intake.SLDASM"

@@ -415,7 +415,7 @@ namespace Frc6147.Pdm.CadTests
                         "6147 New file used the approved IPS template: " + app.Message?.Text);
                     partNumber = rules.NumberFromName(Path.GetFileName(partDoc.GetPathName()));
                     var card = host.Describe(partDoc.GetPathName());
-                    Check(card.Properties["Number"] == partNumber && card.Properties["Description"] == label &&
+                    Check(card.Properties["Number"] == partNumber && card.Properties["Name"] == label &&
                         card.Properties["Subsystem"] == sub.Code && !string.IsNullOrWhiteSpace(card.Properties["Designer"]) &&
                         card.Configurations.Single().Material == "PLA", "New file filled the card and assigned PLA in SOLIDWORKS");
                     MakePlate(partDoc);
@@ -430,12 +430,12 @@ namespace Frc6147.Pdm.CadTests
                 var libraryPath = libraryFolder + "/" + partNumber + " Library Test.SLDPRT";
                 Directory.CreateDirectory(vault.Full(libraryFolder));
                 File.Copy(args[3], vault.Full(libraryPath));
-                host.WriteProperties(vault.Full(libraryPath), new Dictionary<string,string> { ["Number"] = partNumber, ["Description"] = "Library Test" });
+                host.WriteProperties(vault.Full(libraryPath), new Dictionary<string,string> { ["Number"] = partNumber, ["Name"] = "Library Test" });
                 var full = vault.Full(path);
                 if (!teamTemplates)
                 {
                     File.Copy(args[3], full);
-                    host.WriteProperties(full, new Dictionary<string,string> { ["Number"] = partNumber, ["Description"] = label });
+                    host.WriteProperties(full, new Dictionary<string,string> { ["Number"] = partNumber, ["Name"] = label });
                 }
                 var testParts = new List<string>();
                 var seedParts = new List<string>();
@@ -452,7 +452,7 @@ namespace Frc6147.Pdm.CadTests
                         var partPath = DesignRules.NamedFile(recoveryFolder, number, label + " pLate " + i, "part");
                         if (i == 1) partPath = Path.ChangeExtension(partPath, ".sLDpRt");
                         File.Copy(args[3], vault.Full(partPath));
-                        host.WriteProperties(vault.Full(partPath), new Dictionary<string, string> { ["Number"] = number, ["Description"] = label + " pLate " + i });
+                        host.WriteProperties(vault.Full(partPath), new Dictionary<string, string> { ["Number"] = number, ["Name"] = label + " pLate " + i });
                         testParts.Add(partPath);
                     }
                 }

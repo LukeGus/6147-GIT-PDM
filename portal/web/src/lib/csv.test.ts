@@ -12,7 +12,6 @@ const row = (over: Partial<BomRow>): BomRow => ({
   quantity: 2,
   totalQuantity: 2,
   process: "CNC router",
-  vendor: null,
   material: "6061-T6",
   state: "Released",
   revision: "A",
@@ -36,7 +35,7 @@ describe("csv", () => {
       row({ missing: true, state: null }),
     ]);
     const lines = text.trimEnd().split("\r\n");
-    expect(lines[0]).toBe("Level,Number,Name,Configuration,Qty,Total qty,Process,Vendor,Material,State,Rev,Path");
+    expect(lines[0]).toBe("Level,Number,Name,Configuration,Qty,Total qty,Process,Material,State,Rev,Path");
     expect(lines[1]).toContain(",Released,A,");
     expect(lines[2]).toContain('"Bolt, 10-32"');
     expect(lines[2]).toContain("Work in progress");

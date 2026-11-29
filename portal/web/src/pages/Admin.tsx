@@ -266,15 +266,17 @@ function SettingsTab() {
   const toast = useToast();
   const [season, setSeason] = useState(0);
   const [subs, setSubs] = useState<SubsystemEdit[]>([]);
+  const [procs, setProcs] = useState<string[]>([]);
   useEffect(() => {
     if (q.data) {
       setSeason(q.data.season);
       setSubs(q.data.subsystems);
+      setProcs(q.data.processes ?? []);
     }
   }, [q.data]);
 
   const save = useMutation({
-    mutationFn: () => api<Settings>(`/admin/settings${currentRepo() ? `?repo=${encodeURIComponent(currentRepo()!)}` : ""}`, { method: "PUT", json: { season, subsystems: subs } }),
+    mutationFn: () => api<Settings>(`/admin/settings${currentRepo() ? `?repo=${encodeURIComponent(currentRepo()!)}` : ""}`, { method: "PUT", json: { season, subsystems: subs, processes: procs } }),
     onSuccess: (s) => {
       qc.setQueryData(keys.settings(), s);
       toast("Season settings and folders are up to date.");
@@ -293,6 +295,7 @@ function SettingsTab() {
     added.length > 0 && `add ${added.map((s) => s.code.toUpperCase()).join(", ")}`,
     removed.length > 0 && `remove ${removed.map((s) => s.code).join(", ")}`,
     renamed.length > 0 && `rename ${renamed.map((s) => s.code).join(", ")}`,
+    procs.join("|") !== (orig.processes ?? []).join("|") && "processes",
   ].filter(Boolean) as string[];
   const label = changes.length ? `Save: ${changes.join(", ")}` : "Ensure season folders";
 
@@ -339,6 +342,21 @@ function SettingsTab() {
           </Button>
         </div>
       </div>
+      <div className="stack">
+        <h3>Processes</h3>
+        <p className="muted small">How parts get made. The data card offers these, and Done groups released parts by them.</p>
+        {procs.map((p, i) => (
+          <div className="sub-edit sub-edit--one" key={i}>
+            <Input label="Process" value={p} maxLength={40} onChange={(e) => setProcs(procs.map((x, j) => (j === i ? e.target.value : x)))} />
+            <Button kind="ghost" iconOnly icon={Trash2} label={`Remove ${p || "this process"}`} onClick={() => setProcs(procs.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+        <div>
+          <Button icon={Plus} onClick={() => setProcs([...procs, ""])}>
+            Add a process
+          </Button>
+        </div>
+      </div>
       {save.isError && (
         <Notice kind="error" title="Not saved">
           <p>{errorText(save.error)}</p>
@@ -353,6 +371,7 @@ function SettingsTab() {
             onClick={() => {
               setSeason(orig.season);
               setSubs(orig.subsystems);
+              setProcs(orig.processes ?? []);
               save.reset();
             }}
           >

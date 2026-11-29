@@ -27,7 +27,7 @@ import {
   Time,
 } from "../ui";
 
-import { FileActions, FinishRelease, RollbackButton } from "../work/FileWork";
+import { EditCardButton, FileActions, FinishRelease, RollbackButton } from "../work/FileWork";
 
 const Viewer = lazy(() => import("../viewer/Viewer"));
 
@@ -111,6 +111,9 @@ function DataCard({ d }: { d: FileDetail }) {
   const configKeys = [...new Set(configs.flatMap((c) => Object.keys(c.properties ?? {})))];
   return (
     <div className="card-body stack">
+      <div className="btn-row">
+        <EditCardButton d={d} />
+      </div>
       {d.latest?.metaError && (
         <Notice kind="warning" title="The data card has a problem">
           <p>It {d.latest.metaError}. Check the file in again to fix it.</p>
@@ -305,7 +308,6 @@ function Bom({ d }: { d: FileDetail }) {
               <th className="num">Qty</th>
               <th className="num">Total</th>
               <th>Process</th>
-              <th>Vendor</th>
               <th>Material</th>
               <th>State</th>
             </tr>
@@ -323,7 +325,6 @@ function Bom({ d }: { d: FileDetail }) {
                 <td className="num">{r.quantity}</td>
                 <td className="num">{r.totalQuantity}</td>
                 <td>{r.process ?? ""}</td>
-                <td>{r.vendor ?? ""}</td>
                 <td>{r.material ?? ""}</td>
                 <td className="nowrap">
                   {r.missing ? (

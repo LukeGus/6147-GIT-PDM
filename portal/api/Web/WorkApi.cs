@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Pdm.Portal.Data;
+using Pdm.Portal.Gitea;
 using Pdm.Portal.Indexing;
 using Pdm.Portal.Numbers;
 
@@ -37,6 +38,25 @@ public static class WorkApi
         }).DisableAntiforgery().WithSummary("Upload saved files. Answers with what each one is and the checks");
         g.MapPost("/checkin", (string? repo, CheckInRequest req, ClaimsPrincipal user, WebWork work, CancellationToken ct) =>
             work.CheckIn(user, repo, req, ct)).WithSummary("Check in uploaded files and data cards");
+
+        g.MapPost("/files/{id:long}/card", (long id, CardRequest req, ClaimsPrincipal user, WebWork work, CancellationToken ct) =>
+            work.SaveCard(user, id, req.Card, ct)).WithSummary("Change only the data card, without a check out");
+        g.MapPost("/new-file", (string? repo, NewFileRequest req, ClaimsPrincipal user, WebWork work, CancellationToken ct) =>
+            work.NewFile(user, repo, req, ct)).WithSummary("Get a number and the name for a new part or assembly");
+        g.MapGet("/new-file/blank", async (string kind, string name, string? repo, GiteaClient gitea, IOptions<PortalOptions> o, CancellationToken ct) =>
+        {
+            kind = kind == "assembly" ? "assembly" : "part";
+            var file = Staging.CleanName(name);
+            if (!file.EndsWith(kind == "part" ? ".SLDPRT" : ".SLDASM", StringComparison.OrdinalIgnoreCase))
+                throw new PortalProblem(400, "That name does not fit the file type.");
+            var path = o.Value.TemplatesDir.Trim('/') + "/" + WebWork.BlankName(kind);
+            HttpResponseMessage res;
+            try { res = await gitea.Media(o.Value.CanonicalRepo(repo), path, o.Value.Branch, ct); }
+            catch (GiteaException) { throw new PortalProblem(404, "The vault has no empty team file yet. Tell an admin to publish the templates."); }
+            return Results.Stream(async body => { using (res) await res.Content.CopyToAsync(body, ct); }, "application/octet-stream", file);
+        }).WithSummary("The team's empty part or assembly, downloaded under a new name");
+        g.MapGet("/folders", (string? repo, Indexer indexer, IOptions<PortalOptions> o, CancellationToken ct) =>
+            indexer.Folders(o.Value.CanonicalRepo(repo), ct)).WithSummary("Every folder in the vault");
 
         g.MapPost("/files/{id:long}/rollback", (long id, RollbackRequest req, ClaimsPrincipal user, WebWork work, CancellationToken ct) =>
             work.Rollback(user, id, req, ct)).WithSummary("Make an older version the newest one");

@@ -236,9 +236,10 @@ namespace Frc6147.Pdm.Core.Vault
                     var info = Host.Describe(Full(p));
                     if (info == null) continue;
                     var changes = WebCardSync.Diff(rules, p, meta, info.Properties);
-                    if (changes.Count == 0) continue;
-                    Host.WriteProperties(Full(p), changes);
-                    Log.Info("Copied the website data card into " + p);
+                    if (changes.Count > 0) Host.WriteProperties(Full(p), changes);
+                    var materials = WebCardSync.MaterialDiff(p, meta, info);
+                    if (materials.Count > 0) Host.SetMaterials(Full(p), materials);
+                    if (changes.Count + materials.Count > 0) Log.Info("Copied the website data card into " + p);
                 }
                 catch (PdmException ex) { Log.Warn("Website data card for " + p + ": " + ex.Message); }
             }

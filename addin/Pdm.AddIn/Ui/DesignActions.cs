@@ -22,7 +22,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var rules = VaultRules.Load(vault.Root);
                 var form = new InputForm("Rename or move");
                 var number = rules.NumberFromName(node.Status.Name) ?? throw new PdmException("This file needs a part number.");
-                var desc = form.Text("Description", Path.GetFileNameWithoutExtension(source).Substring(number.Length).Trim());
+                var desc = form.Text("Name", Path.GetFileNameWithoutExtension(source).Substring(number.Length).Trim());
                 var folder = form.Text("Vault folder", VaultPaths.Folder(node.Path));
                 if (!form.Show("Review affected files")) return;
                 if (string.IsNullOrWhiteSpace(desc.Text) || desc.Text.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -64,7 +64,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 foreach (var p in direct) _app.Host.RepointClosed(p, source, target);
                 var oldMeta = VaultPaths.MetaFor(node.Path);
                 if (File.Exists(vault.Full(oldMeta))) await vault.Git.CheckAsync(vault.Root, new[] { "rm", "--", oldMeta });
-                _app.Host.WriteProperties(target, new Dictionary<string,string> { ["Description"] = desc.Text.Trim(),
+                _app.Host.WriteProperties(target, new Dictionary<string,string> { ["Name"] = desc.Text.Trim(),
                     ["Subsystem"] = rules.SubsystemFor(path)?.Code ?? node.Status.Number?.Split('-').ElementAtOrDefault(2) ?? "" });
                 foreach (var p in direct)
                     if (!_app.Host.DirectDependencies(p).Contains(target, StringComparer.OrdinalIgnoreCase))

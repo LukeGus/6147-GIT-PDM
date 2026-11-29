@@ -1,12 +1,55 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Check, Copy, Download, FolderInput, MessageSquare, RotateCcw, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, Check, Copy, Download, FolderInput, MessageSquare, Pencil, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api/client";
-import { refreshWork, useAsk, useCopy, useMe, useMove, useReleasePlan, useRollback, useWhereUsed } from "../api/hooks";
-import type { FileDetail, ReleaseExport, ShopFile, Version, WebRelease } from "../api/types";
-import { Button, ButtonLink, Dialog, errorText, Icon, Input, Menu, Notice, TextArea, useToast, type MenuItem } from "../ui";
+import { refreshWork, useAsk, useCardRules, useCopy, useFolders, useMaterialNames, useMe, useMove, useReleasePlan, useRollback, useSaveCard, useWhereUsed } from "../api/hooks";
+import type { Card as CardData, FileDetail, ReleaseExport, ShopFile, Version, WebRelease } from "../api/types";
+import { Button, ButtonLink, Dialog, errorText, Icon, Input, Menu, Notice, Select, TextArea, useToast, type MenuItem } from "../ui";
 import { CheckOutButton, DownloadToEdit, UndoCheckOutButton } from "./Actions";
+import { CardEditor } from "./CardEditor";
+
+function cardOf(d: FileDetail): CardData {
+  return {
+    properties: { ...(d.meta?.properties ?? d.properties ?? {}) },
+    configurations: (d.meta?.configurations ?? []).map((c) => ({ name: c.name, properties: { ...(c.properties ?? {}) } })),
+    references: d.meta?.references ?? [],
+  };
+}
+
+// Change the data card right here. The portal checks it in for you, no check out needed.
+export function EditCardButton({ d }: { d: FileDetail }) {
+  const me = useMe();
+  const rules = useCardRules();
+  const materials = useMaterialNames();
+  const save = useSaveCard();
+  const toast = useToast();
+  const [card, setCard] = useState<CardData | null>(null);
+  const theirs = !!d.lock && d.lock.owner !== me.data?.login;
+  const close = () => { if (!save.isPending) { save.reset(); setCard(null); } };
+  if (d.file.kind === "other" || d.file.deleted) return null;
+  return (
+    <>
+      <Button icon={Pencil} disabled={theirs || !me.data?.canWork} title={theirs ? `${d.lock?.ownerName || d.lock?.owner} has this checked out` : undefined}
+        onClick={() => setCard(cardOf(d))}>
+        Edit data card
+      </Button>
+      <Dialog open={card !== null} title={`Data card of ${d.file.name}`} onClose={close}
+        footer={<>
+          <Button onClick={close} disabled={save.isPending}>Cancel</Button>
+          <Button kind="primary" disabled={save.isPending || !card}
+            onClick={() => card && save.mutate({ id: d.file.id, card }, { onSuccess: () => { setCard(null); toast("The data card is saved."); } })}>
+            {save.isPending ? "Saving" : "Save data card"}
+          </Button>
+        </>}>
+        {card && rules.data && (
+          <CardEditor kind={d.file.kind} card={card} rules={rules.data} materials={materials.data ?? []} onChange={setCard} />
+        )}
+        {save.isError && <Problems text={errorText(save.error)} />}
+      </Dialog>
+    </>
+  );
+}
 
 function Problems({ text }: { text: string }) {
   return (
@@ -145,7 +188,7 @@ function ReleaseDialog({ d, open, onClose }: { d: FileDetail; open: boolean; onC
           {p!.problems.length > 0 ? (
             <Notice kind="warning" title="Fix these first">
               {p!.problems.map((l, i) => <p key={i}>{l}</p>)}
-              <p>Check out the file, then use Check in, Change only the data card.</p>
+              <p>Fix them with Edit data card on the Data card tab.</p>
             </Notice>
           ) : (
             <>
@@ -191,7 +234,8 @@ function CopyDialog({ d, open, onClose }: { d: FileDetail; open: boolean; onClos
           {copy.isPending ? "Copying" : "Make the copy"}
         </Button>
       </>}>
-      <p>{d.file.kind === "drawing" ? "The copy is a new drawing of the same part." : "The copy gets a new part number and goes in the same folder."}</p>
+      <p>{d.file.kind === "drawing" ? "The copy is a new drawing of the same part." : d.file.kind === "assembly"
+        ? "The copy gets a new number and uses the same parts." : "The copy gets a new part number and goes in the same folder."}</p>
       <Input label="Name of the copy" value={desc} maxLength={80} onChange={(e) => setDesc(e.target.value)} />
       {copy.isError && <Problems text={errorText(copy.error)} />}
     </Dialog>
@@ -205,26 +249,27 @@ function MoveDialog({ d, open, onClose }: { d: FileDetail; open: boolean; onClos
   const used = useWhereUsed(d.file.id);
   const move = useMove();
   const close = () => { if (!move.isPending) { move.reset(); onClose(); } };
-  const blocked = (used.data?.length ?? 0) > 0;
+  const users = used.data?.length ?? 0;
+  const folders = useFolders();
   return (
     <Dialog open={open} title={`Move or rename ${d.file.name}`} onClose={close}
       footer={<>
         <Button onClick={close} disabled={move.isPending}>Cancel</Button>
-        <Button kind="primary" icon={FolderInput} disabled={blocked || !folder.trim() || move.isPending}
+        <Button kind="primary" icon={FolderInput} disabled={!folder.trim() || move.isPending}
           onClick={() => move.mutate({ id: d.file.id, folder: folder.trim(), description: desc.trim() !== (d.file.description ?? "") ? desc.trim() : undefined },
             { onSuccess: onClose })}>
           {move.isPending ? "Moving" : "Move the file"}
         </Button>
       </>}>
-      {blocked ? (
-        <Notice kind="warning" title="Other files use this one">
-          <p>Moving it here would break them. Rename or move it from the 6147 tab in SOLIDWORKS, so they update too.</p>
-        </Notice>
-      ) : (
-        <>
-          <Input label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} help="For example 2027/Robot/Intake." />
-          <Input label="Name" value={desc} maxLength={80} onChange={(e) => setDesc(e.target.value)} help="The part of the file name after the number." />
-        </>
+      <Select label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)}>
+        {!(folders.data ?? []).includes(folder) && <option value={folder}>{folder}</option>}
+        {(folders.data ?? []).map((p) => <option key={p} value={p}>{p}</option>)}
+      </Select>
+      <Input label="Name" value={desc} maxLength={80} onChange={(e) => setDesc(e.target.value)} help="The part of the file name after the number." />
+      {users > 0 && (
+        <p className="muted small">
+          {users === 1 ? "1 file uses" : `${users} files use`} this. Their BOM is updated for you. When you next open them in SOLIDWORKS and it asks where this file went, pick the new one.
+        </p>
       )}
       {move.isError && <Problems text={errorText(move.error)} />}
     </Dialog>
@@ -304,8 +349,7 @@ export function FileActions({ d, renderDelete }: { d: FileDetail; renderDelete: 
   const items: MenuItem[] = [
     { label: "Release new revision", icon: BadgeCheck, onSelect: () => setOpen("release"), disabled: !d.file.number || !canWork || d.file.kind === "drawing",
       title: d.file.kind === "drawing" ? "Release the part. Its drawings go with it." : undefined },
-    { label: "Make a copy", icon: Copy, onSelect: () => setOpen("copy"), disabled: d.file.kind === "assembly" || !canWork,
-      title: d.file.kind === "assembly" ? "Use Copy design in the 6147 tab for assemblies" : undefined },
+    { label: "Make a copy", icon: Copy, onSelect: () => setOpen("copy"), disabled: !canWork },
     { label: "Move or rename", icon: FolderInput, onSelect: () => setOpen("move"), disabled: !mine, title: mine ? undefined : "Check out the file first" },
     { label: "Delete file", icon: Trash2, onSelect: () => setOpen("delete"), danger: true, disabled: !!d.lock || d.file.state === "Revising",
       title: d.lock ? "Check in this file before deleting it." : undefined },

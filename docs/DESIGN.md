@@ -81,7 +81,7 @@ Read by the add-in and the portal. Holds:
 - `subsystems`: code, name, folder (for example `DT`, `Drivetrain`, `2027/Robot/Drivetrain`)
 - `numbering`: format (`{team}-{yy}-{sub}-{seq4}`), assembly rule (ends in 00)
 - `properties`: name, type (text, list, number), list values, configuration level or file level, required at check-in, required at release
-- `lists`: Process, Material, Vendor
+- `lists`: Process (set by admins on the Admin page, now 3D print and Machined) and Material. The material choices come from the team material list (`.pdm/materials.json`)
 - `revisions`: scheme (A, B, C, skipping I, O, Q, S, X, Z)
 - `swVersion`: the team's SOLIDWORKS major version, so the add-in can warn about newer saves
 
@@ -128,7 +128,7 @@ Format `6147-27-DT-0104`: team, last two digits of the season, subsystem code, f
 - The portal hands them out (`POST /api/numbers`) with a row lock per season and subsystem, so two people never get the same number.
 - Assemblies get the next free number ending in 00 (0100, 0200, ...). Parts fill in after it.
 - A number is reserved to the person who asked. If no file uses it after 7 days, it goes back.
-- File name is `NUMBER Description`, for example `6147-27-DT-0104 Bracket.SLDPRT`. Drawings take the model's number.
+- File name is `NUMBER Name`, for example `6147-27-DT-0104 Bracket.SLDPRT`. Drawings take the model's number.
 - Library parts use the LB series. Field and Kit of Parts models use the FK series.
 
 Why: a number on every part is what the shop, the BOM and the build team talk in.
@@ -227,11 +227,11 @@ Some PCs cannot install the add-in (school PCs need an admin for the one HKLM ke
 | Check out, undo | The portal takes or drops the LFS lock with the person's own Gitea token, so the lock is theirs. |
 | Download to edit | A part downloads as is. An assembly or drawing downloads as a zip with every file it uses, in vault folders, so SOLIDWORKS finds them after unzipping. |
 | Check in | The student drops the saved files (or a Pack and Go zip). The portal checks the name, the content and that it changed, uploads the files to Git LFS as the student, writes the meta files, and pushes one commit as the student. |
-| Data card | The website card edits the meta file. It keeps configurations, mass and material from the last check in, since only SOLIDWORKS knows them. For assemblies the student keeps the parts list. The add-in copies a website card into the file at its next check out. |
-| New file | The portal gets the number and offers the team template and the exact name to save with. |
+| Data card | **Edit data card** on a file page saves the card at once, no check out needed (unless someone else has the file). The card is Name, Material and Process. Material comes from the team material list, and the weight is worked out from the model volume SOLIDWORKS saved and the material's density. For assemblies the student keeps the parts list. The add-in copies a website card, and the SOLIDWORKS material, into the file at its next check out. |
+| New file | Pick part or assembly, subsystem and name. The portal gets the number and downloads the team's empty file already named `<number> <name>`. A file dropped on Check in without a number gets one too. |
 | Release | The portal stamps the revision on the cards, makes the release, and asks for the STEP, STL, DXF and PDF files by name. |
-| Roll back, restore, copy | Made on the server from files already in Git LFS. |
-| Rename or move | Only for a file nothing else uses, since the website cannot change the paths saved inside other files. Otherwise use the add-in. |
+| Roll back, restore, copy | Made on the server from files already in Git LFS. Copy works for parts, assemblies (same parts, new number) and drawings. |
+| Rename or move | Works for any file. The cards of files that use it point to the new place, so where used and the BOM stay right. SOLIDWORKS asks once for the new place when those files are next opened. The add-in's Rename or move also fixes the paths inside the files. |
 
 Why the person's own token: the lock, the push and the hook checks then belong to the student, exactly as with the add-in. The web sign in asks for the same scopes as the add-in, and the portal keeps the tokens encrypted.
 
