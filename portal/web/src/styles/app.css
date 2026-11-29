@@ -815,6 +815,10 @@ label.btn.is-disabled {
   gap: var(--s3);
 }
 
+.card-grid-wide {
+  grid-column: 1 / -1;
+}
+
 .ref-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 90px auto;

@@ -41,7 +41,7 @@ function WeightField({ kind, c, materials, onChange }: {
     onChange({ ...c, weight: t.trim() === "" ? undefined : Number.isFinite(lbs) && lbs > 0 ? String(toKilograms(lbs)) : t });
   };
   return (
-    <div className="stack-tight">
+    <div className="stack-tight card-grid-wide">
       <Select label="Weight" value={typed ? "typed" : "auto"}
         onChange={(e) => {
           const t = e.target.value === "typed";
@@ -49,7 +49,7 @@ function WeightField({ kind, c, materials, onChange }: {
           if (t) setTyped(text);
           else onChange({ ...c, weight: wasTyped ? "" : undefined });
         }}>
-        <option value="auto">{kind === "part" ? "Work it out from the material" : "From SOLIDWORKS"}</option>
+        <option value="auto">{kind === "part" ? "From the material" : "From SOLIDWORKS"}</option>
         <option value="typed">Type the weight</option>
       </Select>
       {typed ? (
