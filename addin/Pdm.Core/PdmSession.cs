@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using Frc6147.Pdm.Core.Auth;
 using Frc6147.Pdm.Core.Git;
@@ -19,6 +20,9 @@ namespace Frc6147.Pdm.Core
         public HttpClient Http { get; }
         public HttpClient LongHttp { get; }
         public string ClientName { get; }
+
+        // SOLIDWORKS has no .NET config, so code in its process gets the old TLS 1.0 default. The server needs TLS 1.2 or newer.
+        static PdmSession() => ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
 
         public PdmSession(PdmSettings settings, string profile, string clientKind, ITokenStore store = null, HttpMessageHandler handler = null)
         {

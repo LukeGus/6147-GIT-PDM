@@ -958,7 +958,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                                (queued > 0 ? ", " + Vault.Plural(queued, "check in") + " waiting" : "");
             _statusText.ToolTip = online
                 ? (_app.LiveConnected ? "Connected. The list updates by itself." : "Connected. Live updates are paused. Use Get latest to see changes.")
-                : "Could not reach the server. Check that Tailscale is on. You can keep working on files you have checked out.";
+                : "Could not reach the server. Check your internet connection. You can keep working on files you have checked out.";
             _dot.SetResourceReference(Shape.FillProperty, !online ? "Warning" : _app.LiveConnected ? "Success" : "Muted");
         }
 

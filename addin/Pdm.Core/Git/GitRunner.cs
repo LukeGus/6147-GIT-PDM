@@ -200,7 +200,7 @@ namespace Frc6147.Pdm.Core.Git
 
         public bool Offline => Friendly(Result) == CouldNotReach;
 
-        public const string CouldNotReach = "Could not reach the server. Check that Tailscale is on, then try again.";
+        public const string CouldNotReach = "Could not reach the server. Check your internet connection, then try again.";
 
         private static string Friendly(GitResult r)
         {

@@ -2,6 +2,14 @@
 
 Last updated: 2026-11-29.
 
+## TLS fix for SOLIDWORKS (add-in 0.9.24)
+
+- Sign in failed inside SOLIDWORKS with "Could not reach the server". SOLIDWORKS has no .NET config file, so code in its process gets the old TLS 1.0 default, and the server only takes TLS 1.2 or newer. The tests passed because the test runner is its own .NET 4.8 program. `PdmSession` now turns on TLS 1.2 for the process.
+- The add-in's offline messages say "Check your internet connection" instead of Tailscale.
+- `Test-CadVault.ps1 -HandsOn` no longer turns Tailscale off to go offline (the server is public now). It points the test clone at an address that never answers, then puts it back. The CAD test project builds. A full run needs SOLIDWORKS closed.
+- `release-addin.ps1` finds Git Bash from both PowerShell and Git Bash.
+- The feed serves 0.9.24. 56 add-in unit tests pass.
+
 ## Moved to a public Vultr server (add-in 0.9.23)
 
 - The PDM now runs on a Vultr VPS (`6147-pdm`, Debian 13, 1 vCPU, 2 GB RAM) instead of CT 104 on hera. It is on the internet:
@@ -42,7 +50,7 @@ Last updated: 2026-11-29.
 - Not done yet:
   - Cloudflare proxy and Access.
   - Backups.
-  - A check in from SOLIDWORKS on the moved clone (needs Luke's sign in).
+  - Nothing from the move itself. Luke signed in on 0.9.24, his clone moved by itself and a check in from SOLIDWORKS worked.
 
 ## Easier website work (add-in 0.9.22)
 

@@ -19,8 +19,14 @@ if ($PackageOnly -and $PublishOnly) { throw 'Choose one of -PackageOnly or -Publ
 $out = Join-Path $root "addin\out\g9-package-$Version"
 $installer = Join-Path $root 'addin\Installer'
 $git = Get-Command git.exe -ErrorAction Stop
-$gitDir = Split-Path -Parent (Split-Path -Parent $git.Source)
-$bash = Join-Path $gitDir 'bin\bash.exe'
+# git.exe is in cmd\ or mingw64\bin\ depending on the shell, so look upward for Git's bin\bash.exe.
+$bash = $null
+$dir = Split-Path -Parent $git.Source
+while ($dir -and -not $bash) {
+    if (Test-Path (Join-Path $dir 'bin\bash.exe')) { $bash = Join-Path $dir 'bin\bash.exe' }
+    $dir = Split-Path -Parent $dir
+}
+if (-not $bash) { throw 'Could not find Git Bash (bin\bash.exe) next to git.exe.' }
 $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
 
 Push-Location $root

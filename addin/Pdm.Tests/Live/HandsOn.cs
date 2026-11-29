@@ -28,30 +28,21 @@ namespace Frc6147.Pdm.CadTests
             part.SetSaveFlag();
         }
 
-        private static void Tailscale(string operation)
+        // The server is public, so "offline" means pointing this clone at an address that never answers.
+        // The path differs from the vault's, so the add-in does not treat it as a moved server.
+        private const string Nowhere = "http://127.0.0.1:9/nowhere/vault.git";
+
+        private static async Task<string> CutOff(Vault vault)
         {
-            var exe = System.Environment.GetEnvironmentVariable("PDM_G12_TAILSCALE");
-            if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) throw new InvalidOperationException("Use the Windows CAD test script.");
-            using (var process = Process.Start(new ProcessStartInfo(exe, operation) { UseShellExecute = false, CreateNoWindow = true }))
-            {
-                if (!process.WaitForExit(15000) || process.ExitCode != 0)
-                    throw new InvalidOperationException("Tailscale could not finish " + operation + ".");
-            }
+            var url = (await vault.Git.RunAsync(vault.Root, "config", "--get", "remote.origin.url")).Out.Trim();
+            await vault.Git.RunAsync(vault.Root, "config", "remote.origin.url", Nowhere);
+            return url;
         }
 
-        private static async Task<bool> PortalReachable(Vault vault)
-        {
-            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) })
-            {
-                try
-                {
-                    using (var response = await http.GetAsync(vault.Settings.PortalUrl.TrimEnd('/') + "/api/health"))
-                        return response.IsSuccessStatusCode;
-                }
-                catch (HttpRequestException) { return false; }
-                catch (TaskCanceledException) { return false; }
-            }
-        }
+        private static Task Reconnect(Vault vault, string url) => vault.Git.RunAsync(vault.Root, "config", "remote.origin.url", url);
+
+        private static async Task<bool> ServerReachable(Vault vault) =>
+            (await vault.Git.RunAsync(vault.Root, "ls-remote", "--heads", "origin")).Ok;
 
         private static async Task HandsOn(PdmApp app, SldWorks sw, Vault vault, string exe, string subsystem, string folder)
         {
@@ -135,19 +126,18 @@ namespace Frc6147.Pdm.CadTests
 
                     Check((await vault.CheckOutAsync(new[] { part }, null, default)).Ok, "A checked out the part before going offline");
                     var beforeOffline = PreviewQueue.LfsOid(partFile);
-                    Check(await PortalReachable(vault), "The private portal answered before disconnecting Tailscale");
+                    Check(await ServerReachable(vault), "The Git server answered before going offline");
+                    var remote = await CutOff(vault);
                     try
                     {
-                        Tailscale("down");
-                        Check(!(await PortalReachable(vault)), "The private portal stopped answering with Tailscale disconnected");
+                        Check(!(await ServerReachable(vault)), "The Git server stopped answering while offline");
                         ChangeDepth((ModelDoc2)component.GetModelDoc2(), 0.012);
                         host.SaveAll(new[] { partFile });
                         Check(beforeOffline != PreviewQueue.LfsOid(partFile) && !((ModelDoc2)component.GetModelDoc2()).GetSaveFlag(),
                             "A saved the 12 mm edit locally while disconnected");
                     }
-                    finally { Tailscale("up"); }
-                    for (var i = 0; i < 10 && !await PortalReachable(vault); i++) await Task.Delay(1000);
-                    Check(await PortalReachable(vault), "The private portal answered after reconnecting Tailscale");
+                    finally { await Reconnect(vault, remote); }
+                    Check(await ServerReachable(vault), "The Git server answered after reconnecting");
                     error = await app.CheckInAsync(new CheckInRequest { Files = { part }, Comment = "Send the 12 mm offline edit" });
                     Check(error == null, "A checked in the offline edit after reconnecting: " + error);
                     if (windowsPeer != null)

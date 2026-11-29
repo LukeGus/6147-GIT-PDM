@@ -18,12 +18,8 @@ $settings = Get-Content -LiteralPath (Join-Path $app 'pdm.settings.json') -Raw |
 $settings.repo = $testRepo
 $client = Join-Path $work 'client'
 Copy-Item -LiteralPath $app -Destination $client -Recurse
-$tailscale = if ($HandsOn) { (Get-Command tailscale.exe -ErrorAction Stop).Source }
-if ($HandsOn -and (& $tailscale status --json | ConvertFrom-Json).BackendState -ne 'Running') {
-    throw 'Connect Tailscale before running the disconnect test.'
-}
 $previous = @{}
-foreach ($key in @('PDM_SETTINGS', 'PDM_DATA_DIR', 'PDM_TOOLS_DIR', 'PDM_EXE', 'PDM_G12_TAILSCALE',
+foreach ($key in @('PDM_SETTINGS', 'PDM_DATA_DIR', 'PDM_TOOLS_DIR', 'PDM_EXE',
         'PDM_G14_WINDOWS_USER', 'PDM_G14_PEER_EXE', 'PDM_G14_PEER_SETTINGS')) {
     $previous[$key] = [Environment]::GetEnvironmentVariable($key)
 }
@@ -35,7 +31,6 @@ $settings | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $env:PDM_SE
 $env:PDM_DATA_DIR = $work
 $env:PDM_TOOLS_DIR = Join-Path $client tools
 $env:PDM_EXE = Join-Path $client pdm.exe
-if ($HandsOn) { $env:PDM_G12_TAILSCALE = $tailscale }
 $sdk = Join-Path $env:LOCALAPPDATA 'Microsoft/dotnet/dotnet.exe'
 $output = Join-Path $work 'bin'
 & $sdk build (Join-Path $PSScriptRoot 'Live/CadTests.csproj') -c Release "-p:SwInstallDir=$sw" -o $output
@@ -68,10 +63,6 @@ else {
 }
 if ($LASTEXITCODE) { throw "CAD workflow test failed. The test clone and logs are in $work." }
 } finally {
-    if ($HandsOn -and $env:PDM_G12_TAILSCALE) {
-        $state = (& $env:PDM_G12_TAILSCALE status --json | ConvertFrom-Json).BackendState
-        if ($state -ne 'Running') { & $env:PDM_G12_TAILSCALE up }
-    }
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
     if ($peerToken) {
         Invoke-RestMethod -Method Delete -Uri "$peerTokens/$($peerToken.id)" -Headers $peerHeaders -TimeoutSec 15 | Out-Null
