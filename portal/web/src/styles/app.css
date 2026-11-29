@@ -19,11 +19,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-.topbar-inner,
-.nav-inner,
-.page {
-  max-width: var(--page);
-  margin: 0 auto;
+.topbar-inner {
   padding-left: var(--s4);
   padding-right: var(--s4);
 }
@@ -64,42 +60,102 @@
   white-space: nowrap;
 }
 
-.nav {
-  border-top: 1px solid var(--border);
+/* Sidebar next to the page on wide screens, a menu under the top bar on phones. */
+.frame {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  align-items: start;
 }
 
-.nav-inner {
+.side {
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+  padding: var(--s4) var(--s2);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
   display: flex;
-  gap: var(--s1);
-  overflow-x: auto;
+  flex-direction: column;
+  gap: var(--s4);
+}
+
+.side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-title {
+  padding: 0 var(--s3) var(--s1);
+  color: var(--muted);
+  font-size: var(--t1);
+  font-weight: 600;
 }
 
 .nav-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--s2);
   min-height: var(--control);
   padding: 0 var(--s3);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius) var(--radius) 0;
   background: none;
   color: var(--muted);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.nav-link .grow {
+  flex: 1;
 }
 
 .nav-link:hover {
   color: var(--text);
+  background: var(--raised);
   text-decoration: none;
 }
 
 .nav-link.active {
   color: var(--text);
-  border-bottom-color: var(--accent);
+  background: var(--raised);
+  border-left-color: var(--accent);
 }
 
-.show-phone {
+.count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--s1);
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--t1);
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.bell {
+  position: relative;
+}
+
+.count--dot {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  font-size: 11px;
+}
+
+.show-phone,
+.show-phone-block {
   display: none !important;
 }
 
@@ -107,8 +163,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--s5);
-  padding-top: var(--s5);
-  padding-bottom: var(--s6);
+  width: 100%;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: var(--s5) var(--s5) var(--s6);
+  min-width: 0;
 }
 
 .page-head {
@@ -510,32 +569,36 @@
     display: inline-flex !important;
   }
 
-  .nav {
+  .show-phone-block {
+    display: flex !important;
+  }
+
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
     display: none;
   }
 
-  .nav.is-open {
-    display: block;
-  }
-
-  .nav-inner {
-    flex-direction: column;
-    padding-top: var(--s2);
-    padding-bottom: var(--s2);
+  .side.is-open {
+    display: flex;
+    position: fixed;
+    top: 56px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 19;
+    height: auto;
+    border-right: 0;
   }
 
   .nav-link {
-    border-bottom: 0;
-    border-left: 2px solid transparent;
     min-height: 44px;
   }
 
-  .nav-link.active {
-    border-left-color: var(--accent);
-  }
-
   .page {
-    padding-top: var(--s4);
+    padding: var(--s4) var(--s4) var(--s6);
     gap: var(--s4);
   }
 
@@ -610,4 +673,178 @@
     content: attr(data-label) " ";
     color: var(--muted);
   }
+}
+
+/* Menus: the More menu on the file page and the messages in the top bar. */
+.menu {
+  position: relative;
+}
+
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--s1));
+  z-index: 30;
+  min-width: 220px;
+  padding: var(--s1) 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-list--wide {
+  width: min(380px, calc(100vw - var(--s5)));
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s1) var(--s2) var(--s1) var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+
+.menu-empty {
+  padding: var(--s3) var(--s4);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control);
+  padding: 0 var(--s4);
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item.c-danger {
+  color: var(--danger);
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--raised);
+}
+
+.menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.list > li.is-read {
+  color: var(--muted);
+}
+
+/* Drop zone for check in */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s5) var(--s4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  text-align: center;
+}
+
+.dropzone.is-over {
+  border-color: var(--accent);
+  border-style: solid;
+}
+
+.dropzone.is-disabled {
+  opacity: 0.6;
+}
+
+label.btn.is-disabled {
+  pointer-events: none;
+}
+
+/* Step lists on the check in and new file pages */
+.steps {
+  margin: 0;
+  padding-left: var(--s5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.check-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+
+.check-file:last-child {
+  border-bottom: 0;
+}
+
+.check-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--s3);
+}
+
+.ref-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px auto;
+  gap: var(--s2);
+  align-items: end;
+}
+
+.progress {
+  height: var(--s2);
+  border-radius: var(--radius);
+  background: var(--raised);
+  overflow: hidden;
+}
+
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .ref-row {
+    grid-template-columns: minmax(0, 1fr) 70px auto;
+  }
+}
+
+.filter {
+  min-width: 200px;
+}
+
+.narrow {
+  max-width: 720px;
 }

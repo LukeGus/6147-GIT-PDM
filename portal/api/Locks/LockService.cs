@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Pdm.Portal.Data;
 using Pdm.Portal.Events;
 using Pdm.Portal.Gitea;
+using Pdm.Portal.Indexing;
 using Pdm.Portal.Numbers;
 
 namespace Pdm.Portal.Locks;
@@ -61,6 +62,12 @@ public sealed class LockService(PortalDb db, GiteaClient gitea, EventHub hub, IO
             $"{admin} broke {row.Owner}'s check out of {row.Path}. Unsaved work by {row.Owner} on it is lost.{why}",
             path: row.Path);
         db.Locks.Remove(row);
+        db.Notifications.Add(new Notification
+        {
+            User = row.Owner, Type = "broken", From = admin, Repo = repo, Path = row.Path, CreatedAt = DateTimeOffset.UtcNow,
+            Text = $"{admin} broke your check out of {VaultPaths.FileName(row.Path)}. Save a copy of any changes you still have.{why}",
+        });
+        await db.CheckoutNotes.Where(n => n.Repo == repo && n.LockId == lockId).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         hub.Publish(new PortalEvent("lock", repo, admin, row.Path, null, $"{admin} broke the check out of {row.Path}",
             new { action = "broken", id = lockId, owner = row.Owner }));

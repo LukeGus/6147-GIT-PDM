@@ -1,4 +1,4 @@
-import { Check, Copy, Info, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Copy, Info, TriangleAlert, Upload, X, type LucideIcon } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -318,4 +318,107 @@ export const useToast = () => useContext(ToastContext);
 
 export function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong. Try again.";
+}
+
+// Drop files here or pick them. The input stays real, so keyboard and screen readers can use it.
+export function DropZone({ onFiles, accept, title, children, disabled }: {
+  onFiles: (files: File[]) => void; accept?: string; title: string; children?: ReactNode; disabled?: boolean;
+}) {
+  const id = useId();
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      className={"dropzone" + (over ? " is-over" : "") + (disabled ? " is-disabled" : "")}
+      onDragOver={(e) => {
+        if (disabled) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!disabled && e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]);
+      }}
+    >
+      <Icon icon={Upload} />
+      <strong>{title}</strong>
+      {children && <p className="muted small">{children}</p>}
+      <label htmlFor={id} className={"btn" + (disabled ? " is-disabled" : "")}>
+        Pick files
+      </label>
+      <input
+        id={id}
+        type="file"
+        multiple
+        accept={accept}
+        disabled={disabled}
+        className="visually-hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) onFiles([...e.target.files]);
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
+export type MenuItem = { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean; disabled?: boolean; title?: string };
+
+// A small list of less used actions behind one button. Esc and a click outside close it.
+export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    refs.current.find((b) => b && !b.disabled)?.focus();
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const live = refs.current.filter((b): b is HTMLButtonElement => !!b && !b.disabled);
+    const i = live.indexOf(document.activeElement as HTMLButtonElement);
+    live[(i + (e.key === "ArrowDown" ? 1 : -1) + live.length) % live.length]?.focus();
+  };
+  return (
+    <div className="menu" ref={box} onKeyDown={onKey}>
+      <Button icon={ChevronDown} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {label}
+      </Button>
+      {open && (
+        <div className="menu-list card" role="menu">
+          {items.map((it, i) => (
+            <button
+              key={it.label}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="menuitem"
+              className={"menu-item" + (it.danger ? " c-danger" : "")}
+              disabled={it.disabled}
+              title={it.title}
+              onClick={() => {
+                setOpen(false);
+                it.onSelect();
+              }}
+            >
+              {it.icon && <Icon icon={it.icon} />}
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

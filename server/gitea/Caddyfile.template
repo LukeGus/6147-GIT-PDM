@@ -42,7 +42,7 @@ http://:{{PORTAL_PUBLIC_PORT}} {
 	}
 	handle @api {
 		request_body {
-			max_size {{PORTAL_MAX_SHOP_FILE_MB}}MB
+			max_size {{PORTAL_MAX_CHECKIN_MB}}MB
 		}
 		# No buffering, so live events (Server-Sent Events) arrive at once.
 		reverse_proxy 127.0.0.1:{{PORTAL_INTERNAL_PORT}} {

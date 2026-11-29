@@ -91,6 +91,8 @@ Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button 
 | Skeleton | Grey blocks the shape of the content while loading. Never a blank page, never a spinner on its own for a whole page. |
 | PartNumber | Mono, with a copy button where it helps. |
 | Time | Plain words ("3 hours ago", "since Tuesday"), the full date in a tooltip. |
+| DropZone | Dashed box with one line on what to drop and a "Pick files" button. The file input stays real for keyboards. Border turns yellow while files are over it. |
+| Menu | One "More" button for the less used actions of a screen. Items are buttons with an icon and words, danger items are red. Arrow keys move, Esc and a click outside close it. |
 
 ## 6. Words
 - Short, friendly, plain. Write like you are telling a teammate.
@@ -100,6 +102,11 @@ Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button 
 - Destructive actions confirm in a dialog that names the thing: "Break Cayden's check out of 6147-27-DT-0104 Bracket? Cayden loses changes they have not checked in."
 - No em dashes or en dashes. Use a period, a comma or "to" ("A to Z").
 - Numbers: "3 files", not "3 file(s)".
+
+## 6b. Layout
+- Top bar: logo, search, messages (bell with a count), a small Downloads button for the add-in, the theme switch, who you are and Sign out.
+- Left sidebar on wide screens, grouped: **My work** (Home, Check in with your check out count, New file), **Vault** (Browse, Search, Done, Materials), **Team** (Who has what, Activity, Deleted, Admin for admins). On phones the sidebar is the menu under the top bar.
+- A file page has one main action for the state the file is in: **Check out** when it is free, **Check in** when you have it, **Ask to check in** when someone else has it. The rest is under **More**.
 
 ## 7. Behaviour
 - Keyboard: `/` jumps to search, `Esc` closes search, menus and dialogs, Enter opens the selected result, arrow keys move in lists and tabs. Focus is always visible.

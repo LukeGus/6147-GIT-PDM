@@ -5,12 +5,15 @@ import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import { ApiError, setRepo, signInUrl } from "./api/client";
 import { useMe } from "./api/hooks";
 import { PageHead, Shell } from "./layout/Shell";
+import { ActivityPage } from "./pages/ActivityPage";
 import { AdminPage } from "./pages/Admin";
 import { BrowsePage } from "./pages/Browse";
+import { CheckInPage } from "./pages/CheckIn";
 import { CheckoutsPage } from "./pages/Checkouts";
 import { DeletedPage } from "./pages/Deleted";
 import { HomePage } from "./pages/Home";
 import { MaterialsPage } from "./pages/Materials";
+import { NewFilePage } from "./pages/NewFile";
 import { DownloadsPage } from "./pages/Downloads";
 import { SearchPage } from "./pages/SearchPage";
 import { ShopPage } from "./pages/Shop";
@@ -149,6 +152,9 @@ export default function App() {
               <Route path="browse/*" element={<Page><BrowsePage /></Page>} />
               <Route path="done" element={<Page><ShopPage /></Page>} />
               <Route path="checkouts" element={<Page><CheckoutsPage /></Page>} />
+              <Route path="check-in" element={<Page><CheckInPage /></Page>} />
+              <Route path="new" element={<Page><NewFilePage /></Page>} />
+              <Route path="activity" element={<Page><ActivityPage /></Page>} />
               <Route path="materials" element={<Page><MaterialsPage /></Page>} />
               <Route path="downloads" element={<Page><DownloadsPage /></Page>} />
               <Route path="deleted" element={<Page><DeletedPage /></Page>} />

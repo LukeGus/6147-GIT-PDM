@@ -245,10 +245,12 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         if (!_o.IsWatched(repo)) return new HookCheckResult(true, problems);
         var options = pushOptions.ToArray();
         var versions = options.Where(v => v.StartsWith("pdm-client=", StringComparison.Ordinal)).ToArray();
+        // Website check ins are made by the portal, so they are always current.
+        var web = versions.Length == 1 && versions[0] == "pdm-client=" + _o.WebClient;
         var maintenance = versions.Length == 0 && (pusher.Equals(_o.ServiceUser, StringComparison.OrdinalIgnoreCase) ||
             (pusher.Equals(_o.AddinMaintenanceUser, StringComparison.OrdinalIgnoreCase) &&
                 options.Contains("pdm-maintenance")));
-        if (!maintenance && _o.CheckAddinVersion(versions.Length == 1 ? versions[0]["pdm-client=".Length..] : null) is { } update)
+        if (!maintenance && !web && _o.CheckAddinVersion(versions.Length == 1 ? versions[0]["pdm-client=".Length..] : null) is { } update)
             return new HookCheckResult(false, [update]);
         repo = _o.CanonicalRepo(repo);
         var cad = paths.Select(VaultPaths.ToCad).Select(p => p.ToLowerInvariant()).Distinct().ToList();

@@ -5,7 +5,7 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 ## Set up this PC once
 
 1. Wait for the team lead to send the portal link, your sign-in details and the steps to connect. In a browser, sign in with your temporary password. Gitea will ask you to choose your own password. Use the new password for both the portal and the add-in.
-2. Close SOLIDWORKS. Under **Downloads** in the portal, click **Get 6147 PDM for Windows**, then run the Windows `.msi` from step 2. If setup says the PC needs the machine setup, or the team logo is missing after setup, ask school IT or a PC admin to run the step 1 machine setup once on that PC.
+2. Close SOLIDWORKS. In the portal, click the download button at the top (Get the SOLIDWORKS add-in), then **Get 6147 PDM for Windows**, then run the Windows `.msi` from step 2. If setup says the PC needs the machine setup, or the team logo is missing after setup, ask school IT or a PC admin to run the step 1 machine setup once on that PC.
 3. In SOLIDWORKS, click the team logo in the right task pane, then **Sign in**. Finish in the browser and return to SOLIDWORKS.
 4. Click **Set up vault**. All folders download by default. Use **Downloads** at the bottom of the pane to skip folders you rarely use.
 
@@ -18,6 +18,24 @@ Fusion saved versions for you. In SOLIDWORKS, you save to your PC and **Check in
 5. Leave **Keep checked out so I can keep working** clear at the end of your session. That gives the next person a turn. If the add-in says the check-in is waiting to send, keep the vault on this PC and reconnect so it can finish.
 
 ![Check-in pane showing the comment box and yellow Check in button](images/check-in.png)
+
+## No add-in? Work on the website
+
+School PCs often cannot install the add-in. You can do the same work on the portal website.
+
+1. Open the file in the portal and choose **Check out**.
+2. Choose **Download to edit**. An assembly or drawing comes as a zip with every part it uses. Unzip it into `C:\6147 Vault` if you can, or into Documents. Keep the folders as they are.
+3. Open it in SOLIDWORKS and make your changes. Press **Save** (for an assembly, **File, Save All**). Keep the same file names.
+4. In the portal, go to **Check in** and drop the saved files there. The portal checks each one: the right name, real content, and that it has your changes.
+5. Fill in anything the data card still needs, write what you changed, and choose **Check in**.
+
+Good to know:
+- New parts: use **New file** in the portal to get a number and the team template. Save with the exact name it shows, then drop the file on **Check in**. In **Browse**, each folder also has **New file** and **Upload files**, so new files go straight into that folder.
+- For a big assembly, use **File, Pack and Go, Save to Zip file** and drop the zip.
+- The website cannot read which parts an assembly uses. When you add or remove parts, update **Parts in this assembly** on the check in page so the BOM stays right.
+- Renaming or moving a file that other files use only works from the 6147 tab, so the assemblies update too.
+- To release from the website, choose **More, Release new revision**, then upload the STEP, STL, DXF or PDF files it asks for.
+- If someone else has a file, choose **Ask to check in**. They see your message on their Home page.
 
 ## Make a new part or drawing
 

@@ -1,6 +1,22 @@
 # State
 
-Last updated: 2026-11-28.
+Last updated: 2026-11-29.
+
+## Working from the website, and the new portal layout (add-in 0.9.21)
+
+- Everything a student does in the 6147 tab now also works on the portal, for PCs that cannot install the add-in. See [DESIGN section 12](DESIGN.md#12-working-from-the-website).
+  - **Check out** and **Undo** on a file page make or drop the student's own LFS lock.
+  - **Download to edit** gives a part, or a zip of an assembly or drawing with every file it uses in vault folders. **Download folder** on Browse zips a whole folder.
+  - **Check in** takes saved files or a Pack and Go zip. It checks names, content and that the file changed, shows the data card, and pushes one commit as the student with `-o pdm-client=web`. The server hook checks it like any push. 3D previews still come from check ins in SOLIDWORKS.
+  - **New file** gets a number, the team template and the exact name to save with. Each folder in Browse has **New file** and **Upload files** for that folder. **More** on a file page has Release new revision (with upload slots for STEP, STL, DXF and PDF), Make a copy, Move or rename (only when nothing uses the file) and Delete. History has **Make this the newest**. Deleted has **Restore**.
+  - **Ask to check in** sends the holder a message. Messages show in the bell in the top bar and on Home. A broken check out also sends one.
+- New layout: a grouped sidebar (My work, Vault, Team, no separate Search page since the box at the top does it), Downloads as a small button by the theme switch, Home as "My work" (check outs with actions, messages, unused numbers), a full Activity page with filters.
+- The add-in copies a data card changed on the website into the SOLIDWORKS file at its next check out (`WebCardSync`).
+- Web sign in now asks for `read:user write:repository` and keeps the tokens encrypted (`user_tokens`). Everyone signs in once more after this deploy.
+- New config keys: `PORTAL_MAX_CHECKIN_MB` (300, also the Caddy `/api` body limit), `PORTAL_WEB_CLIENT` (`web`). The portal also gets `VAULT_PATH` and `ADDIN_TEMPLATES_DIR`. Migration `WebWork` adds `user_tokens`, `checkout_notes` and `notifications`.
+- New API: `POST/DELETE /api/files/{id}/checkout`, `GET /api/checkin`, `POST /api/checkin/upload`, `POST /api/checkin`, `POST /api/files/{id}/rollback|copy|move|ask|web-release`, `GET /api/files/{id}/release-plan`, `GET /api/releases/{id}/exports`, `POST /api/deleted/{id}/restore`, `GET /api/files/{id}/download-set`, `GET /api/tree/download`, `GET /api/card-rules`, `GET /api/templates`, `GET /api/notifications`, `POST /api/notifications/read`, and `user` and `type` filters on `/api/activity`.
+- Not done on the website: copy design of a whole assembly, and rename or move of a file other files use. Both stay in the add-in, which updates the saved paths inside SOLIDWORKS files.
+- Checks: CHECKS_PLACEHOLDER
 
 ## WireGuard access, the machine setup link and a check in fix (0.9.19, 0.9.20)
 

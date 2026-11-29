@@ -1,26 +1,31 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Factory,
-  FolderTree,
-  Layers,
+  Activity,
   Download,
+  Factory,
+  FilePlus,
+  FolderTree,
   House,
+  Layers,
   Lock,
+  LogIn,
   LogOut,
   Menu,
   Moon,
   Settings,
   Sun,
   Trash2,
+  Upload,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
-import { api, currentRepo } from "../api/client";
-import { useMe } from "../api/hooks";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { api, currentRepo, signInUrl } from "../api/client";
+import { useLocks, useMe } from "../api/hooks";
 import { useLiveUpdates } from "../lib/live";
 import { Button, Icon, Notice } from "../ui";
+import { Notifications } from "./Notifications";
 import { SearchBox } from "./SearchBox";
 
 type Theme = "dark" | "light";
@@ -44,16 +49,47 @@ function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
-const NAV: { to: string; label: string; icon: LucideIcon; admin?: boolean }[] = [
-  { to: "/", label: "Home", icon: House },
-  { to: "/browse", label: "Browse", icon: FolderTree },
-  { to: "/done", label: "Done", icon: Factory },
-  { to: "/checkouts", label: "Who has what", icon: Lock },
-  { to: "/materials", label: "Materials", icon: Layers },
-  { to: "/downloads", label: "Downloads", icon: Download },
-  { to: "/deleted", label: "Deleted", icon: Trash2 },
-  { to: "/admin", label: "Admin", icon: Settings, admin: true },
+type NavItem = { to: string; label: string; icon: LucideIcon; admin?: boolean; count?: "mine" };
+
+const GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: "My work",
+    items: [
+      { to: "/", label: "Home", icon: House },
+      { to: "/check-in", label: "Check in", icon: Upload, count: "mine" },
+      { to: "/new", label: "New file", icon: FilePlus },
+    ],
+  },
+  {
+    title: "Vault",
+    items: [
+      { to: "/browse", label: "Browse", icon: FolderTree },
+      { to: "/done", label: "Done", icon: Factory },
+      { to: "/materials", label: "Materials", icon: Layers },
+    ],
+  },
+  {
+    title: "Team",
+    items: [
+      { to: "/checkouts", label: "Who has what", icon: Lock },
+      { to: "/activity", label: "Activity", icon: Activity },
+      { to: "/deleted", label: "Deleted", icon: Trash2 },
+      { to: "/admin", label: "Admin", icon: Settings, admin: true },
+    ],
+  },
 ];
+
+function MineCount() {
+  const me = useMe();
+  const locks = useLocks();
+  const n = locks.data?.filter((l) => l.owner === me.data?.login).length ?? 0;
+  if (!n) return null;
+  return (
+    <span className="count" aria-label={`${n} checked out`}>
+      {n}
+    </span>
+  );
+}
 
 export function Shell() {
   const me = useMe();
@@ -73,7 +109,6 @@ export function Shell() {
     }
   };
 
-  const links = NAV.filter((n) => !n.admin || me.data?.admin);
   const repo = currentRepo();
 
   return (
@@ -83,12 +118,26 @@ export function Shell() {
       </a>
       <header className="topbar">
         <div className="topbar-inner">
+          <Button
+            kind="ghost"
+            iconOnly
+            icon={menu ? X : Menu}
+            label={menu ? "Close menu" : "Open menu"}
+            className="show-phone"
+            aria-expanded={menu}
+            aria-controls="nav"
+            onClick={() => setMenu((m) => !m)}
+          />
           <NavLink to="/" className="brand" aria-label="6147 PDM home">
             <img src="/logo.png" alt="" width={32} height={32} />
             <span>6147 PDM</span>
           </NavLink>
           <SearchBox />
           <div className="topbar-tools">
+            <Notifications />
+            <Link to="/downloads" className="btn btn--ghost btn--icon" title="Get the SOLIDWORKS add-in" aria-label="Get the SOLIDWORKS add-in">
+              <Icon icon={Download} />
+            </Link>
             <Button
               kind="ghost"
               iconOnly
@@ -102,48 +151,57 @@ export function Shell() {
               </span>
             )}
             <Button kind="ghost" iconOnly icon={LogOut} label="Sign out" onClick={signOut} className="hide-phone" />
-            <Button
-              kind="ghost"
-              iconOnly
-              icon={menu ? X : Menu}
-              label={menu ? "Close menu" : "Open menu"}
-              className="show-phone"
-              aria-expanded={menu}
-              aria-controls="nav"
-              onClick={() => setMenu((m) => !m)}
-            />
           </div>
         </div>
-        <nav id="nav" className={"nav" + (menu ? " is-open" : "")} aria-label="Main">
-          <div className="nav-inner">
-            {links.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.to === "/"} className="nav-link">
-                <Icon icon={n.icon} />
-                {n.label}
-              </NavLink>
-            ))}
-            <button type="button" className="nav-link show-phone" onClick={signOut}>
+      </header>
+      <div className="frame">
+        <nav id="nav" className={"side" + (menu ? " is-open" : "")} aria-label="Main">
+          {GROUPS.map((g) => {
+            const items = g.items.filter((n) => !n.admin || me.data?.admin);
+            return (
+              <div key={g.title} className="side-group">
+                <p className="side-title">{g.title}</p>
+                {items.map((n) => (
+                  <NavLink key={n.to} to={n.to} end={n.to === "/"} className="nav-link">
+                    <Icon icon={n.icon} />
+                    <span className="grow">{n.label}</span>
+                    {n.count === "mine" && <MineCount />}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
+          <div className="side-group show-phone-block">
+            <button type="button" className="nav-link" onClick={signOut}>
               <Icon icon={LogOut} />
               Sign out
             </button>
           </div>
         </nav>
-      </header>
-      <main id="main" className="page">
-        {repo && repo !== "vault" && (
-          <Notice kind="warning" title={`Showing test data from ${repo}`}>
-            <p>
-              This is not the real vault. Change it under Admin, Show data from.
-            </p>
-          </Notice>
-        )}
-        {!live && (
-          <Notice kind="warning" title="Live updates paused">
-            <p>Lost the connection to the server. Trying again. Lists may be out of date until then.</p>
-          </Notice>
-        )}
-        <Outlet />
-      </main>
+        <main id="main" className="page">
+          {repo && repo !== "vault" && (
+            <Notice kind="warning" title={`Showing test data from ${repo}`}>
+              <p>This is not the real vault. Change it under Admin, Show data from.</p>
+            </Notice>
+          )}
+          {me.data && !me.data.canWork && (
+            <Notice title="Sign in once more to work from the website">
+              <p>The portal can now check out and check in for you. It needs you to sign in again to allow that.</p>
+              <p>
+                <a className="btn" href={signInUrl()}>
+                  <Icon icon={LogIn} /> Sign in again
+                </a>
+              </p>
+            </Notice>
+          )}
+          {!live && (
+            <Notice kind="warning" title="Live updates paused">
+              <p>Lost the connection to the server. Trying again. Lists may be out of date until then.</p>
+            </Notice>
+          )}
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

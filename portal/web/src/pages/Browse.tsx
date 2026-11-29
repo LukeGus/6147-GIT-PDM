@@ -1,11 +1,11 @@
-import { ChevronRight, Download, Folder, FolderOpen, FolderPlus } from "lucide-react";
+import { ChevronRight, Download, FilePlus, Folder, FolderOpen, FolderPlus, Upload } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, currentRepo } from "../api/client";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMe, useTree } from "../api/hooks";
 import { PageHead } from "../layout/Shell";
-import { Button, Card, CheckoutBadge, Dialog, EmptyState, errorText, FileStateBadge, Icon, Input, LoadError, PartNumber, Skeleton, Time } from "../ui";
+import { Button, ButtonLink, Card, CheckoutBadge, Dialog, EmptyState, errorText, FileStateBadge, Icon, Input, LoadError, PartNumber, Skeleton, Time } from "../ui";
 
 function browseUrl(path: string) {
   return "/browse" + (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "");
@@ -36,11 +36,24 @@ export function BrowsePage() {
   return (
     <>
       <PageHead
-        actions={canCreate && <Button icon={FolderPlus} onClick={() => {
-          create.reset();
-          setName("");
-          setCreating(true);
-        }}>New folder</Button>}
+        actions={<>
+          {path && (q.data?.files.length ?? 0) + (q.data?.folders.length ?? 0) > 0 && (
+            <a className="btn" href={`/api/tree/download?path=${encodeURIComponent(path)}${currentRepo() ? `&repo=${encodeURIComponent(currentRepo()!)}` : ""}`} download>
+              <Icon icon={Download} /> Download folder
+            </a>
+          )}
+          {path && (
+            <>
+              <ButtonLink to={`/new?folder=${encodeURIComponent(path)}`} icon={FilePlus}>New file</ButtonLink>
+              <ButtonLink to={`/check-in?folder=${encodeURIComponent(path)}`} icon={Upload}>Upload files</ButtonLink>
+            </>
+          )}
+          {canCreate && <Button icon={FolderPlus} onClick={() => {
+            create.reset();
+            setName("");
+            setCreating(true);
+          }}>New folder</Button>}
+        </>}
         title={parts.length ? parts[parts.length - 1] : "Vault"}
         sub={
           <nav className="crumbs" aria-label="Folder">
@@ -56,7 +69,7 @@ export function BrowsePage() {
       />
       <Dialog open={creating} title="New folder" onClose={() => { if (!create.isPending) setCreating(false); }}
         footer={<Button type="submit" form="new-vault-folder" kind="primary" disabled={!name.trim() || create.isPending}>
-          {create.isPending ? "Creating?" : "Create folder"}
+          {create.isPending ? "Creating" : "Create folder"}
         </Button>}>
         <form id="new-vault-folder" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !create.isPending) create.mutate(); }}>
           <Input label="Folder name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required autoFocus
@@ -70,7 +83,7 @@ export function BrowsePage() {
           <LoadError error={q.error} retry={q.refetch} />
         ) : q.data.folders.length === 0 && q.data.files.length === 0 ? (
           <EmptyState icon={FolderOpen} title="This folder is empty">
-            Files show up here after someone checks them in from SOLIDWORKS.
+            Files show up here after someone checks them in, from SOLIDWORKS or the website.
           </EmptyState>
         ) : (
           <div className="table-wrap">

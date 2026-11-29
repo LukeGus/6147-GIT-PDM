@@ -585,3 +585,34 @@ namespace Frc6147.Pdm.Tests
         }
     }
 }
+
+namespace Frc6147.Pdm.Tests
+{
+    public class WebCardSyncTests
+    {
+        private readonly VaultRules _rules = VaultRules.Load(Repo.FakeVault());
+
+        [Fact]
+        public void Copies_user_fields_and_release_values_but_not_add_in_fields()
+        {
+            var meta = JsonNode.Parse("{\"properties\":{\"Description\":\"Plate\",\"Notes\":\"From the web\",\"Revision\":\"B\",\"State\":\"Released\",\"Designer\":\"Web\"}}").AsObject();
+            var file = new Dictionary<string, string> { ["Description"] = "Plate", ["Notes"] = "Old", ["Designer"] = "Sam" };
+            var diff = WebCardSync.Diff(_rules, "2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT", meta, file);
+            Assert.Equal("From the web", diff["Notes"]);
+            Assert.Equal("B", diff["Revision"]);
+            Assert.Equal("Released", diff["State"]);
+            Assert.False(diff.ContainsKey("Description"));
+            Assert.False(diff.ContainsKey("Designer"));
+        }
+
+        [Fact]
+        public void A_field_cleared_on_the_web_is_removed()
+        {
+            var meta = JsonNode.Parse("{\"properties\":{}}").AsObject();
+            var diff = WebCardSync.Diff(_rules, "2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT", meta,
+                new Dictionary<string, string> { ["Notes"] = "Old" });
+            Assert.True(diff.ContainsKey("Notes"));
+            Assert.Null(diff["Notes"]);
+        }
+    }
+}

@@ -10,6 +10,7 @@ namespace Pdm.Portal.Gitea;
 
 public sealed record GiteaUser(long Id, string Login, string FullName, bool IsAdmin, bool Blocked = false);
 public sealed record GiteaLock(string Id, string Path, string Owner, DateTimeOffset LockedAt);
+public sealed record OAuthTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt);
 public sealed record GiteaAccount(string Login, string FullName, bool IsAdmin, bool Active, bool ProhibitLogin, bool Restricted,
     DateTimeOffset? LastLogin, DateTimeOffset? Created);
 
@@ -169,26 +170,151 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
         if (!res.IsSuccessStatusCode) throw await Fail(res, "POST lfs/locks/unlock", ct);
     }
 
-    // Swaps an OAuth code for an access token. The web app sends its secret, the add-in does this itself.
-    public async Task<string> ExchangeCode(string code, string verifier, string redirectUri, CancellationToken ct)
+    // Swaps an OAuth code for tokens. The web app sends its secret, the add-in does this itself.
+    public Task<OAuthTokens> ExchangeCode(string code, string verifier, string redirectUri, CancellationToken ct) =>
+        TokenRequest(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["redirect_uri"] = redirectUri,
+            ["client_id"] = _o.OAuthClientId,
+            ["client_secret"] = _o.OAuthClientSecret,
+            ["code_verifier"] = verifier,
+        }, "token exchange", ct);
+
+    // New access token from a refresh token. Null when Gitea no longer accepts the refresh token.
+    public async Task<OAuthTokens?> RefreshTokens(string refreshToken, CancellationToken ct)
+    {
+        try
+        {
+            return await TokenRequest(new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token",
+                ["refresh_token"] = refreshToken,
+                ["client_id"] = _o.OAuthClientId,
+                ["client_secret"] = _o.OAuthClientSecret,
+            }, "token refresh", ct);
+        }
+        catch (GiteaException e) when (e.Status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+        {
+            return null;
+        }
+    }
+
+    private async Task<OAuthTokens> TokenRequest(Dictionary<string, string> form, string what, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, Base + "login/oauth/access_token")
         {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = "authorization_code",
-                ["code"] = code,
-                ["redirect_uri"] = redirectUri,
-                ["client_id"] = _o.OAuthClientId,
-                ["client_secret"] = _o.OAuthClientSecret,
-                ["code_verifier"] = verifier,
-            }),
+            Content = new FormUrlEncodedContent(form),
         };
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var res = await http.SendAsync(req, ct);
-        if (!res.IsSuccessStatusCode) throw await Fail(res, "token exchange", ct);
+        if (!res.IsSuccessStatusCode) throw await Fail(res, what, ct);
         var tok = await res.Content.ReadFromJsonAsync<TokenDto>(Json, ct);
-        return tok?.AccessToken ?? throw new GiteaException("Gitea gave no access token");
+        if (string.IsNullOrEmpty(tok?.AccessToken)) throw new GiteaException("Gitea gave no access token");
+        var life = tok.ExpiresIn is > 0 ? tok.ExpiresIn.Value : 3600;
+        return new OAuthTokens(tok.AccessToken, tok.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(life));
+    }
+
+    // LFS request made with a person's own token, so Gitea sees that person.
+    private HttpRequestMessage LfsAs(string token, string login, HttpMethod method, string repo, string path, object? body = null)
+    {
+        var req = Lfs(method, repo, path, body);
+        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{login}:{token}"));
+        req.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
+        return req;
+    }
+
+    // Check out as the person. If they have it already, that check out comes back. A 409 means someone else has it.
+    public async Task<GiteaLock> LockAs(string token, string login, string repo, string path, CancellationToken ct)
+    {
+        using var res = await http.SendAsync(LfsAs(token, login, HttpMethod.Post, repo, "locks", new { path }), ct);
+        if (res.StatusCode == HttpStatusCode.Conflict)
+        {
+            var existing = await res.Content.ReadFromJsonAsync<LockResponse>(Json, ct);
+            var who = existing?.Lock?.Owner?.Name;
+            if (existing?.Lock != null && who != null && who.Equals(login, StringComparison.OrdinalIgnoreCase))
+                return new GiteaLock(existing.Lock.Id, existing.Lock.Path, who, existing.Lock.LockedAt.ToUniversalTime());
+            throw new PortalProblem(409, who == null ? "Someone else has this checked out." : $"{who} has this checked out.");
+        }
+        if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new PortalProblem(403, "Gitea did not let you check out this file. Sign in again, or ask an admin.");
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "POST lfs/locks", ct);
+        var l = (await res.Content.ReadFromJsonAsync<LockResponse>(Json, ct))?.Lock
+            ?? throw new GiteaException("Gitea returned no checkout ID.");
+        return new GiteaLock(l.Id, l.Path, l.Owner?.Name ?? login, l.LockedAt.ToUniversalTime());
+    }
+
+    // Undo your own check out (not forced).
+    public async Task UnlockAs(string token, string login, string repo, string lockId, CancellationToken ct)
+    {
+        using var res = await http.SendAsync(LfsAs(token, login, HttpMethod.Post, repo, $"locks/{Uri.EscapeDataString(lockId)}/unlock",
+            new { force = false }), ct);
+        if (res.StatusCode == HttpStatusCode.NotFound) return;
+        if (res.StatusCode == HttpStatusCode.Forbidden)
+            throw new PortalProblem(403, "That check out belongs to someone else.");
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "POST lfs/locks/unlock", ct);
+    }
+
+    // Sends one file to Git LFS as the person (batch API, basic transfer). Skips it when the server has it already.
+    public async Task LfsUpload(string token, string login, string repo, string oid, long size, string file, CancellationToken ct)
+    {
+        var body = new
+        {
+            operation = "upload",
+            transfers = new[] { "basic" },
+            objects = new[] { new { oid, size } },
+            hash_algo = "sha256",
+        };
+        using var res = await http.SendAsync(LfsAs(token, login, HttpMethod.Post, repo, "objects/batch", body), ct);
+        if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new PortalProblem(403, "Gitea did not let you upload files. Sign in again, or ask an admin.");
+        if (!res.IsSuccessStatusCode) throw await Fail(res, "POST lfs/objects/batch", ct);
+        var batch = await res.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
+        var obj = batch.GetProperty("objects").EnumerateArray().FirstOrDefault();
+        if (obj.ValueKind != JsonValueKind.Object) throw new GiteaException("Gitea LFS gave no answer for the file.");
+        if (obj.TryGetProperty("error", out var err))
+            throw new GiteaException("Gitea LFS refused the file: " + (err.TryGetProperty("message", out var m) ? m.GetString() : "unknown"));
+        if (!obj.TryGetProperty("actions", out var actions) || !actions.TryGetProperty("upload", out var upload)) return;
+
+        using (var put = new HttpRequestMessage(HttpMethod.Put, LocalHref(upload.GetProperty("href").GetString()!)))
+        {
+            await using var stream = File.OpenRead(file);
+            put.Content = new StreamContent(stream);
+            put.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            put.Content.Headers.ContentLength = size;
+            AddHeaders(put, upload);
+            using var up = await http.SendAsync(put, ct);
+            if (!up.IsSuccessStatusCode) throw await Fail(up, "LFS upload", ct);
+        }
+        if (actions.TryGetProperty("verify", out var verify))
+        {
+            using var v = new HttpRequestMessage(HttpMethod.Post, LocalHref(verify.GetProperty("href").GetString()!))
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { oid, size }), Encoding.UTF8, "application/vnd.git-lfs+json"),
+            };
+            v.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.git-lfs+json"));
+            AddHeaders(v, verify);
+            using var vr = await http.SendAsync(v, ct);
+            if (!vr.IsSuccessStatusCode) throw await Fail(vr, "LFS verify", ct);
+        }
+    }
+
+    private static void AddHeaders(HttpRequestMessage req, JsonElement action)
+    {
+        if (!action.TryGetProperty("header", out var h) || h.ValueKind != JsonValueKind.Object) return;
+        foreach (var kv in h.EnumerateObject())
+        {
+            req.Headers.Remove(kv.Name);
+            req.Headers.TryAddWithoutValidation(kv.Name, kv.Value.GetString());
+        }
+    }
+
+    // Gitea writes its public address into LFS links. The portal talks to it on the local one.
+    private string LocalHref(string href)
+    {
+        var pub = _o.GiteaPublicUrl.TrimEnd('/') + "/";
+        return href.StartsWith(pub, StringComparison.OrdinalIgnoreCase) ? Base + href[pub.Length..] : href;
     }
 
     // Streams one file at a commit. LFS files come back as their real content, not the pointer.
@@ -347,5 +473,8 @@ public sealed class GiteaClient(HttpClient http, IOptions<PortalOptions> options
     private sealed record LockDto(string Id, string Path, DateTimeOffset LockedAt, LockOwner? Owner);
     private sealed record LockList(List<LockDto>? Locks, string? NextCursor);
     private sealed record LockResponse(LockDto? Lock);
-    private sealed record TokenDto([property: JsonPropertyName("access_token")] string? AccessToken);
+    private sealed record TokenDto(
+        [property: JsonPropertyName("access_token")] string? AccessToken,
+        [property: JsonPropertyName("refresh_token")] string? RefreshToken,
+        [property: JsonPropertyName("expires_in")] int? ExpiresIn);
 }

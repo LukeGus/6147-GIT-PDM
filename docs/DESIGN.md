@@ -210,13 +210,34 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 | Revise (older files only) | `POST /api/files/<id>/revise` with a reason, then the next check in uses `git push -o pdm-revise=<number> origin main`. The add-in no longer offers it. |
 | Who has what | `git lfs locks --json`, or the portal's mirror of Gitea's LFS locks |
 | Free disk space | `git lfs prune` (on a schedule) |
+| Website check out | `POST <repo>.git/info/lfs/locks {path}` with the person's token |
+| Website check in | LFS batch upload as the person; in the portal's bare clone: `read-tree <main>`, `hash-object -w` for pointers and meta files, `update-index --cacheinfo`, `write-tree`, `commit-tree -p <main>`; `git push -o pdm-client=web -o pdm-lock=<id> origin <commit>:refs/heads/main` as the person; `POST .../locks/<id>/unlock` |
 | Server side check | pre-receive hook (`hooks/pre-receive.d/pdm`) reads old and new refs from stdin, lists the paths each new commit changes with `git diff-tree`, checks locks (Gitea LFS locks endpoint `/<owner>/<repo>.git/info/lfs/locks`), files being revised (portal) and `Archive/`. The pusher is `GITEA_PUSHER_NAME`; push options are in `GIT_PUSH_OPTION_*` |
 
 git-lfs only makes lockable files read-only when they change between two commits, so a new clone's first checkout leaves them writable. The `post-checkout` call in Setup fixes that once; after it, `git lfs pull`, Get latest, lock and unlock keep them right (G4, `vault-seed/test-vault.sh`).
 
 Push options reach the hook (confirmed in G3 with `pdm-archive`). Annotated tags through `POST /repos/{owner}/{repo}/tags` with a message, and force unlock through the LFS locks endpoint as a site admin, are confirmed in G5.
 
-## 12. Later (not in G0 to G14)
+## 12. Working from the website
+
+Some PCs cannot install the add-in (school PCs need an admin for the one HKLM key). Every daily job also works in the portal, and the add-in keeps working the same way.
+
+| Job | On the website |
+|---|---|
+| Check out, undo | The portal takes or drops the LFS lock with the person's own Gitea token, so the lock is theirs. |
+| Download to edit | A part downloads as is. An assembly or drawing downloads as a zip with every file it uses, in vault folders, so SOLIDWORKS finds them after unzipping. |
+| Check in | The student drops the saved files (or a Pack and Go zip). The portal checks the name, the content and that it changed, uploads the files to Git LFS as the student, writes the meta files, and pushes one commit as the student. |
+| Data card | The website card edits the meta file. It keeps configurations, mass and material from the last check in, since only SOLIDWORKS knows them. For assemblies the student keeps the parts list. The add-in copies a website card into the file at its next check out. |
+| New file | The portal gets the number and offers the team template and the exact name to save with. |
+| Release | The portal stamps the revision on the cards, makes the release, and asks for the STEP, STL, DXF and PDF files by name. |
+| Roll back, restore, copy | Made on the server from files already in Git LFS. |
+| Rename or move | Only for a file nothing else uses, since the website cannot change the paths saved inside other files. Otherwise use the add-in. |
+
+Why the person's own token: the lock, the push and the hook checks then belong to the student, exactly as with the add-in. The web sign in asks for the same scopes as the add-in, and the portal keeps the tokens encrypted.
+
+Why git plumbing and not the Gitea file API: the hook needs push options (`pdm-client=web`, `pdm-lock=<id>`), and the file API cannot send them.
+
+## 13. Later (not in G0 to G14)
 
 1. Private team access after the server moves. Tailscale is temporary admin access at the current location. Luke will choose the first users and how their devices get access.
 2. Backups are deferred. If approved later, choose where copies go, how often to make them, and how to test a restore.

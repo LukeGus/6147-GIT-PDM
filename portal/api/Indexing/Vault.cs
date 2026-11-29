@@ -29,6 +29,7 @@ public static partial class VaultPaths
     };
 
     public static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
+    public static string Folder(string path) => path.LastIndexOf('/') is var i and >= 0 ? path[..i] : "";
 
     // "6147-27-DT-0104 Bracket.SLDPRT" gives "Bracket".
     public static string DescriptionFromName(string path, string? number)

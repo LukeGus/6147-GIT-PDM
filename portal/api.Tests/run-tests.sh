@@ -75,7 +75,8 @@ bash "$PDM_ROOT/vault-seed/render.sh" "$work/seed" >/dev/null
     gitea_git "$GITEA_ADMIN_USER" "$admin_token" push -q "${GITEA_URL}$GITEA_ORG/$REPO.git" "HEAD:$VAULT_BRANCH" 2>/dev/null
 ) || pdm_die "Could not seed the test repo"
 
-# Sign in tokens for the API (read:user only), made with each user's password. Old test tokens go first.
+# Tokens like the add-in's sign in (read:user and write:repository), made with each user's password.
+# The website work tests check out and check in with them. Old test tokens go first.
 user_token() {
     local who="$1" pw="$2" id
     gitea_auth_basic "$who" "$pw"
@@ -83,7 +84,7 @@ user_token() {
     for id in $(jq -r '.[] | select(.name | startswith("pdm-portal-test")) | .id' <<< "$API_BODY"); do
         gitea_api_ok DELETE "/users/$who/tokens/$id"
     done
-    gitea_api_ok POST "/users/$who/tokens" "$(jq -n --arg n "pdm-portal-test-$(date +%s)" '{name: $n, scopes: ["read:user"]}')"
+    gitea_api_ok POST "/users/$who/tokens" "$(jq -n --arg n "pdm-portal-test-$(date +%s)" '{name: $n, scopes: ["read:user", "write:repository"]}')"
     jq -r .sha1 <<< "$API_BODY"
 }
 export PDM_TEST_PASS_A PDM_TEST_PASS_B PDM_TEST_TOKEN_A PDM_TEST_TOKEN_B

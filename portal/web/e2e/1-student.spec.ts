@@ -80,7 +80,7 @@ test("file page: data card, history with downloads, where used, releases", async
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Thicker side plate");
-  const [newest] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download", exact: true }).click()]);
+  const [newest] = await Promise.all([page.waitForEvent("download"), page.getByRole("tabpanel").getByRole("link", { name: "Download", exact: true }).click()]);
   expect(newest.suggestedFilename()).toBe(`${num("0101")} Side Plate.SLDPRT`);
   expect(readFileSync((await newest.path())!).length).toBe(6000);
   const [old] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download this version" }).click()]);
@@ -165,10 +165,10 @@ test("who has what lists check outs, oldest first, with no break button for stud
   await expect(page.getByRole("button", { name: "Break check out" })).toHaveCount(0);
 });
 
-test("downloads has the Windows installer and Home stays focused on work", async ({ page }) => {
+test("downloads sits in the top bar and Home stays focused on work", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Get 6147 PDM for Windows" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Downloads", exact: true }).click();
+  await page.getByRole("link", { name: "Get the SOLIDWORKS add-in" }).click();
   await expect(page.getByRole("link", { name: "Get 6147 PDM for Windows" })).toBeVisible();
 });
 

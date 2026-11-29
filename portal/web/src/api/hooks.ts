@@ -102,3 +102,45 @@ export function useBreakLock() {
     onSettled: () => qc.invalidateQueries({ queryKey: keys.locks() }),
   });
 }
+
+// Website work: check out, check in and the rest without the add-in.
+
+export const useNotifications = () =>
+  useQuery({ queryKey: ["notifications"], queryFn: () => api<T.Notification[]>("/notifications"), refetchInterval: 120_000 });
+export const useCardRules = () =>
+  useQuery({ queryKey: ["cardRules", r()], queryFn: () => api<T.CardRules>(withRepo("/card-rules")), staleTime: 10 * 60_000 });
+export const useTemplates = () =>
+  useQuery({ queryKey: ["templates", r()], queryFn: () => api<T.Template[]>(withRepo("/templates")), staleTime: 10 * 60_000 });
+export const useSubsystems = () =>
+  useQuery({ queryKey: ["subsystems"], queryFn: () => api<T.Subsystem[]>("/subsystems"), staleTime: 10 * 60_000 });
+export const useMyNumbers = () => useQuery({ queryKey: ["myNumbers"], queryFn: () => api<T.NumberReservation[]>("/numbers/mine") });
+export const useMine = () => useQuery({ queryKey: ["mine", r()], queryFn: () => api<T.Inspect>(withRepo("/checkin")) });
+export const useReleasePlan = (id: number, enabled: boolean) =>
+  useQuery({ queryKey: ["releasePlan", id], queryFn: () => api<T.ReleasePlan>(`/files/${id}/release-plan`), enabled, staleTime: 0 });
+
+// Everything a check out, check in or file change can touch.
+const WORK = new Set(["locks", "tree", "file", "history", "activity", "search", "mine", "bom", "whereUsed", "deleted", "releases", "shop", "myNumbers", "notifications"]);
+export function refreshWork(qc: ReturnType<typeof useQueryClient>) {
+  return qc.invalidateQueries({ predicate: (q) => WORK.has(String(q.queryKey[0])) });
+}
+
+function useWork<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSettled: () => refreshWork(qc) });
+}
+
+export const useCheckOut = () =>
+  useWork(({ id, note }: { id: number; note?: string }) => api<{ lockId: string }>(`/files/${id}/checkout`, { method: "POST", json: { note: note ?? null } }));
+export const useUndoCheckOut = () => useWork((id: number) => api<void>(`/files/${id}/checkout`, { method: "DELETE" }));
+export const useAsk = () =>
+  useWork(({ id, message }: { id: number; message?: string }) => api<void>(`/files/${id}/ask`, { method: "POST", json: { message: message ?? null } }));
+export const useRollback = () =>
+  useWork(({ id, versionId, keep }: { id: number; versionId: number; keep: boolean }) =>
+    api<T.CheckInResult>(`/files/${id}/rollback`, { method: "POST", json: { versionId, keepCheckedOut: keep, comment: null } }));
+export const useRestore = () => useWork((id: number) => api<T.CheckInResult>(`/deleted/${id}/restore`, { method: "POST", json: {} }));
+export const useCopy = () =>
+  useWork(({ id, description }: { id: number; description: string }) => api<T.CheckInResult>(`/files/${id}/copy`, { method: "POST", json: { description } }));
+export const useMove = () =>
+  useWork(({ id, folder, description }: { id: number; folder: string; description?: string }) =>
+    api<T.CheckInResult>(`/files/${id}/move`, { method: "POST", json: { folder, description: description || null } }));
+export const useMarkRead = () => useWork(() => api<void>("/notifications/read", { method: "POST" }));

@@ -222,3 +222,41 @@ public sealed class ClientSeen
     public string Version { get; set; } = "";
     public DateTimeOffset LastSeen { get; set; }
 }
+
+// A web user's Gitea OAuth tokens, kept so the portal can check out and check in as that person.
+// Both tokens are encrypted with the portal's Data Protection keys.
+public sealed class UserToken
+{
+    public string Login { get; set; } = "";
+    public string AccessToken { get; set; } = "";
+    public string? RefreshToken { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+// What a check out is for, and where it was made (web or addin). Keyed by the Gitea lock id.
+public sealed class CheckoutNote
+{
+    public string Repo { get; set; } = "";
+    public string LockId { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Owner { get; set; } = "";
+    public string Source { get; set; } = "web";
+    public string? Note { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+// Something one person should see: a request to check in, a broken check out, a finished release.
+public sealed class Notification
+{
+    public long Id { get; set; }
+    public string User { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string From { get; set; } = "";
+    public string Repo { get; set; } = "";
+    public long? FileId { get; set; }
+    public string? Path { get; set; }
+    public string Text { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ReadAt { get; set; }
+}

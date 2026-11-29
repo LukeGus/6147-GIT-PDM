@@ -1,10 +1,10 @@
-import { Box, ChevronRight, Download, FileDown, Image, Layers, ListTree, Network, Trash2 } from "lucide-react";
+import { ArchiveRestore, Box, ChevronRight, Download, FileDown, Image, Layers, ListTree, Network } from "lucide-react";
 import { formatWeight } from "../lib/weight";
 import { Fragment, lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { useBom, useFile, useHistory, useMe, useWhereUsed } from "../api/hooks";
+import { useBom, useFile, useHistory, useMe, useRestore, useWhereUsed } from "../api/hooks";
 import type { FileDetail } from "../api/types";
 import { PageHead } from "../layout/Shell";
 import { bomCsv, downloadText } from "../lib/csv";
@@ -26,6 +26,8 @@ import {
   Tabs,
   Time,
 } from "../ui";
+
+import { FileActions, FinishRelease, RollbackButton } from "../work/FileWork";
 
 const Viewer = lazy(() => import("../viewer/Viewer"));
 
@@ -56,7 +58,8 @@ function LockLine({ d }: { d: FileDetail }) {
     <span className="line">
       <CheckoutBadge owner={d.lock.owner} ownerName={d.lock.ownerName} me={me.data?.login} />
       <span className="muted small">
-        {mine ? "You have" : `${d.lock.ownerName || d.lock.owner} has`} this checked out <Time value={d.lock.lockedAt} mode="since" />.
+        {mine ? "You have" : `${d.lock.ownerName || d.lock.owner} has`} this checked out <Time value={d.lock.lockedAt} mode="since" />
+        {d.lock.source === "web" ? " on the website" : ""}.{d.lock.note ? ` ${d.lock.note}` : ""}
       </span>
     </span>
   );
@@ -70,7 +73,7 @@ function Preview({ d }: { d: FileDetail }) {
   if (!glb && !png)
     return (
       <EmptyState icon={Image} title="No preview yet">
-        The add-in makes a 3D preview each time someone checks this file in from SOLIDWORKS.
+        A 3D preview is made when someone checks this in from SOLIDWORKS with the 6147 tab.
       </EmptyState>
     );
   if (glb && !use2d)
@@ -110,7 +113,7 @@ function DataCard({ d }: { d: FileDetail }) {
     <div className="card-body stack">
       {d.latest?.metaError && (
         <Notice kind="warning" title="The data card has a problem">
-          <p>It {d.latest.metaError}. Check the file in again from SOLIDWORKS to fix it.</p>
+          <p>It {d.latest.metaError}. Check the file in again to fix it.</p>
         </Notice>
       )}
       <dl className="facts">
@@ -180,7 +183,8 @@ function DataCard({ d }: { d: FileDetail }) {
   );
 }
 
-function History({ id }: { id: number }) {
+function History({ d }: { d: FileDetail }) {
+  const id = d.file.id;
   const q = useHistory(id);
   if (q.isPending) return <Skeleton rows={5} label="Loading history" />;
   if (q.isError) return <LoadError error={q.error} retry={q.refetch} />;
@@ -214,10 +218,13 @@ function History({ id }: { id: number }) {
               <td>{v.releasedRevision ? <StatusBadge kind="released">{v.releasedRevision}</StatusBadge> : null}</td>
               <td className="nowrap">
                 {v.change !== "D" && (
-                  <a className="btn btn--ghost" href={`/api/files/${id}/versions/${v.id}/download`} download>
-                    <Icon icon={Download} />
-                    {i === 0 ? "Download" : "Download this version"}
-                  </a>
+                  <span className="btn-row">
+                    <a className="btn btn--ghost" href={`/api/files/${id}/versions/${v.id}/download`} download>
+                      <Icon icon={Download} />
+                      {i === 0 ? "Download" : "Download this version"}
+                    </a>
+                    {i > 0 && !d.file.deleted && d.file.kind !== "other" && <RollbackButton d={d} v={v} />}
+                  </span>
                 )}
               </td>
             </tr>
@@ -342,7 +349,7 @@ function Releases({ d }: { d: FileDetail }) {
   if (d.releases.length === 0)
     return (
       <EmptyState icon={Layers} title="Never released">
-        Release it from SOLIDWORKS when it is ready to make. Anyone on the team can, with a comment.
+        When it is ready to make, choose More, Release new revision. Anyone on the team can, with a comment.
       </EmptyState>
     );
   return (
@@ -372,6 +379,9 @@ function Releases({ d }: { d: FileDetail }) {
             {r.packageStatus && <p className="muted small">{
               { Pending: "Exports pending", NeedsAttention: "Exports need attention", Ready: "Exports ready" }[r.packageStatus]
             }</p>}
+            {!r.revisedAt && (r.packageStatus === "Pending" || r.packageStatus === "NeedsAttention") && (
+              <div><FinishRelease releaseId={r.id} done={r.shopFiles} /></div>
+            )}
             {r.shopFiles.length > 0 && (
               <p className="shop-files">
                 {r.shopFiles.map((s) => (
@@ -390,7 +400,7 @@ function Releases({ d }: { d: FileDetail }) {
 
 function DeleteReferences({ id }: { id: number }) {
   const uses = useWhereUsed(id);
-  if (uses.isPending) return <p className="muted">Checking references?</p>;
+  if (uses.isPending) return <p className="muted">Checking what uses it</p>;
   if (uses.isError) return <p className="muted">Any assemblies or drawings using this file may lose their references.</p>;
   if (uses.data.length === 0) return null;
   return (
@@ -403,39 +413,45 @@ function DeleteReferences({ id }: { id: number }) {
   );
 }
 
-function DeleteFileButton({ detail, versionId }: { detail: FileDetail; versionId: number }) {
-  const [target, setTarget] = useState<{ versionId: number; released: boolean } | null>(null);
-  const open = target !== null;
+function DeleteFileDialog({ detail, versionId, open, onClose }: { detail: FileDetail; versionId: number; open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const file = detail.file;
+  const released = file.state === "Released";
   const remove = useMutation({
-    mutationFn: ({ versionId, released }: NonNullable<typeof target>) =>
-      api<void>("/files/" + file.id + "?versionId=" + versionId + "&confirmReleased=" + released, { method: "DELETE" }),
+    mutationFn: () => api<void>("/files/" + file.id + "?versionId=" + versionId + "&confirmReleased=" + released, { method: "DELETE" }),
     onSuccess: () => {
-      setTarget(null);
+      onClose();
       const stale = new Set(["activity", "bom", "deleted", "file", "history", "releases", "search", "shop", "tree", "whereUsed"]);
       return qc.invalidateQueries({ predicate: (query) => stale.has(String(query.queryKey[0])) });
     },
   });
-  const blocked = detail.lock ? "Check in this file before deleting it." :
-    file.state === "Revising" ? "Check in the active revision before deleting this file." : undefined;
-  const close = () => { if (!remove.isPending) setTarget(null); };
+  const close = () => { if (!remove.isPending) { remove.reset(); onClose(); } };
+  return (
+    <Dialog open={open} title="Delete file?" onClose={close}
+      footer={<>
+        <Button onClick={close} disabled={remove.isPending}>Cancel</Button>
+        <Button kind="danger-fill" onClick={() => remove.mutate()} disabled={remove.isPending}>
+          {remove.isPending ? "Deleting" : "Delete file"}
+        </Button>
+      </>}>
+      <p>Delete <strong>{file.name}</strong> from the shared vault? It goes to Deleted, where anyone can bring it back.</p>
+      {released && <p>Revision {file.revision} and its release files will stay in history.</p>}
+      {open && <DeleteReferences id={file.id} />}
+      {remove.isError && <p role="alert" className="c-danger">{errorText(remove.error)}</p>}
+    </Dialog>
+  );
+}
+
+function RestoreButton({ id }: { id: number }) {
+  const restore = useRestore();
+  const nav = useNavigate();
   return (
     <>
-      <Button icon={Trash2} kind="danger" title={blocked} disabled={Boolean(blocked) || remove.isPending}
-        onClick={() => { remove.reset(); setTarget({ versionId, released: file.state === "Released" }); }}>Delete file</Button>
-      <Dialog open={open} title="Delete file?" onClose={close}
-        footer={<>
-          <Button onClick={close} disabled={remove.isPending}>Cancel</Button>
-          <Button kind="danger-fill" onClick={() => { if (target) remove.mutate(target); }} disabled={Boolean(blocked) || remove.isPending}>
-            {remove.isPending ? "Deleting" : "Delete file"}
-          </Button>
-        </>}>
-        <p>Delete <strong>{file.name}</strong> from the shared vault? It will appear under Deleted with restore instructions.</p>
-        {file.state === "Released" && <p>Revision {file.revision} and its release files will stay in history.</p>}
-        {open && <DeleteReferences id={file.id} />}
-        {remove.isError && <p role="alert">{errorText(remove.error)}</p>}
-      </Dialog>
+      <Button kind="primary" icon={ArchiveRestore} disabled={restore.isPending}
+        onClick={() => restore.mutate(id, { onSuccess: (r) => { const f = r.files[0]?.fileId; if (f) nav(`/files/${f}`); } })}>
+        {restore.isPending ? "Bringing it back" : "Restore this file"}
+      </Button>
+      {restore.isError && <span role="alert" className="c-danger small">{errorText(restore.error)}</span>}
     </>
   );
 }
@@ -478,12 +494,9 @@ export default function FilePage() {
   return (
     <>
       <PageHead
-        actions={!d.file.deleted && d.latest && <>
-          <a className="btn" href={"/api/files/" + id + "/download"} download>
-            <Icon icon={Download} /> Download CAD
-          </a>
-          {d.file.kind !== "other" && <DeleteFileButton key={id} detail={d} versionId={d.latest.id} />}
-        </>}
+        actions={d.file.deleted ? (d.file.kind !== "other" && <RestoreButton id={id} />) : d.latest && (
+          <FileActions key={id} d={d} renderDelete={(open, close) => <DeleteFileDialog detail={d} versionId={d.latest!.id} open={open} onClose={close} />} />
+        )}
         title={
           <div className="file-head">
             <Crumbs path={d.file.path} />
@@ -507,7 +520,7 @@ export default function FilePage() {
       {d.file.deleted && (
         <Notice kind="warning" title="This file was deleted">
           <p>
-            It is kept in history. See <Link to="/deleted">Deleted</Link> for how to get it back.
+            It is kept in history. Choose Restore this file to bring it back, with the files deleted together with it.
           </p>
         </Notice>
       )}
@@ -528,7 +541,7 @@ export default function FilePage() {
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "preview" && <Preview d={d} />}
           {tab === "card" && <DataCard d={d} />}
-          {tab === "history" && <History id={d.file.id} />}
+          {tab === "history" && <History d={d} />}
           {tab === "used" && <WhereUsed id={d.file.id} />}
           {tab === "bom" && <Bom d={d} />}
           {tab === "releases" && <Releases d={d} />}

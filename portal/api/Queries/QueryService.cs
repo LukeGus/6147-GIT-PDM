@@ -15,7 +15,7 @@ public sealed record VersionDto(long Id, string Commit, int Seq, string Path, st
     string Author, string Comment, DateTimeOffset Date, string? MetaError, string? ReleasedRevision);
 
 public sealed record LockDto(string Id, string Repo, string Path, string Owner, DateTimeOffset LockedAt, double AgeHours,
-    long? FileId, string? Number, string? Name, string? OwnerName = null);
+    long? FileId, string? Number, string? Name, string? OwnerName = null, string? Note = null, string? Source = null, string? Kind = null);
 
 public sealed record ReleaseDto(long Id, string Number, string Revision, string Comment, string ReleasedBy, DateTimeOffset ReleasedAt,
     string Commit, string Path, string? LfsOid, string Tag, string? RevisedBy, DateTimeOffset? RevisedAt, string? RevisedReason,
@@ -137,11 +137,14 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, M
         var files = await db.Files.AsNoTracking().Where(f => f.Repo == repo && !f.Deleted && paths.Contains(f.Path.ToLower()))
             .ToListAsync(ct);
         var now = DateTimeOffset.UtcNow;
+        var ids = locks.Select(l => l.LockId).ToList();
+        var notes = await db.CheckoutNotes.AsNoTracking().Where(n => n.Repo == repo && ids.Contains(n.LockId)).ToDictionaryAsync(n => n.LockId, ct);
         return locks.Select(l =>
         {
             var f = files.FirstOrDefault(x => x.Path.Equals(l.Path, StringComparison.OrdinalIgnoreCase));
+            var n = notes.GetValueOrDefault(l.LockId);
             return new LockDto(l.LockId, l.Repo, l.Path, l.Owner, l.LockedAt, Math.Round((now - l.LockedAt).TotalHours, 1),
-                f?.Id, f?.Number, f?.Name ?? VaultPaths.FileName(l.Path), names.GetValueOrDefault(l.Owner));
+                f?.Id, f?.Number, f?.Name ?? VaultPaths.FileName(l.Path), names.GetValueOrDefault(l.Owner), n?.Note, n?.Source, f?.Kind);
         }).ToList();
     }
 
@@ -251,12 +254,14 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, M
             $"git restore --source={r.c.ParentSha} -- \"{r.f.Path}\" \"{VaultPaths.CadToMeta(r.f.Path)}\"")).ToList();
     }
 
-    public async Task<List<Activity>> Activity(string? repo, long? before, int limit, CancellationToken ct)
+    public async Task<List<Activity>> Activity(string? repo, long? before, int limit, CancellationToken ct, string? user = null, string? type = null)
     {
         repo = _o.CanonicalRepo(repo);
         limit = Math.Clamp(limit, 1, 200);
         var q = db.Activities.AsNoTracking().Where(a => a.Repo == repo);
         if (before != null) q = q.Where(a => a.Id < before);
+        if (!string.IsNullOrWhiteSpace(user)) q = q.Where(a => a.User == user);
+        if (!string.IsNullOrWhiteSpace(type)) q = q.Where(a => a.Type == type || a.Type.StartsWith(type + "."));
         var rows = await q.OrderByDescending(a => a.Id).Take(limit).ToListAsync(ct);
         if (rows.Count == 0) return rows;
         var names = await membership.DisplayNames(ct);

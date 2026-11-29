@@ -65,7 +65,7 @@ public static class PortalApp
             throw new InvalidOperationException("Set ADDIN_MIN_VERSION to three version numbers, for example 0.9.1.");
         builder.Services.Configure<PortalOptions>(builder.Configuration.GetSection(PortalOptions.Section));
 
-        builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = Math.Max(o.MaxShopFileBytes, o.MaxPreviewBytes) + 1024 * 1024);
+        builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = Math.Max(o.MaxCheckInBytes, Math.Max(o.MaxShopFileBytes, o.MaxPreviewBytes)) + 1024 * 1024);
 
         builder.Services.AddDbContext<PortalDb>(db => db.UseNpgsql(o.Db).UseSnakeCaseNamingConvention());
         builder.Services.AddMemoryCache();
@@ -81,6 +81,17 @@ public static class PortalApp
         builder.Services.AddScoped<WorkflowService>();
         builder.Services.AddScoped<QueryService>();
         builder.Services.AddScoped<Pdm.Portal.Admin.AdminService>();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<Pdm.Portal.Web.UserGitea>();
+        builder.Services.AddScoped<Pdm.Portal.Web.WebWork>();
+        builder.Services.AddScoped<Pdm.Portal.Web.DownloadSet>();
+        builder.Services.AddSingleton<Pdm.Portal.Web.WebCommitter>();
+        builder.Services.AddSingleton<Pdm.Portal.Web.Staging>();
+        builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(f =>
+        {
+            f.MultipartBodyLengthLimit = o.MaxCheckInBytes + 1024 * 1024;
+            f.ValueCountLimit = 1024;
+        });
         if (o.BackgroundJobs)
         {
             builder.Services.AddHostedService<IndexWorker>();

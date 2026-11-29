@@ -212,11 +212,37 @@ namespace Frc6147.Pdm.Core.Vault
                 res.Done.Add(p);
             }
             if (res.Done.Count > 0) Host.AfterCheckOut(res.Done.Select(Full));
+            await SyncWebCardsAsync(res.Done, ct).ConfigureAwait(false);
             await LocksAsync(ct).ConfigureAwait(false);
             await RefreshPortalLocks().ConfigureAwait(false);
             res.Message = res.Done.Count > 0 ? "Checked out " + Plural(res.Done.Count, "file") + "." : null;
             return res;
         }, ct);
+
+        // Only for files whose last data card change came from the website, so a normal check out opens nothing.
+        private async Task SyncWebCardsAsync(IEnumerable<string> paths, CancellationToken ct)
+        {
+            VaultRules rules;
+            try { rules = VaultRules.Load(Root); }
+            catch (PdmException) { return; }
+            foreach (var p in paths.Where(VaultPaths.IsCad))
+            {
+                var last = await G(ct, "log", "-1", "--format=%B", "--", VaultPaths.MetaFor(p)).ConfigureAwait(false);
+                if (!last.Ok || !last.Out.Contains(WebCardSync.Trailer)) continue;
+                var meta = MetaFile.Read(Root, p);
+                if (meta == null) continue;
+                try
+                {
+                    var info = Host.Describe(Full(p));
+                    if (info == null) continue;
+                    var changes = WebCardSync.Diff(rules, p, meta, info.Properties);
+                    if (changes.Count == 0) continue;
+                    Host.WriteProperties(Full(p), changes);
+                    Log.Info("Copied the website data card into " + p);
+                }
+                catch (PdmException ex) { Log.Warn("Website data card for " + p + ": " + ex.Message); }
+            }
+        }
 
         private void MakeWritable(string p)
         {

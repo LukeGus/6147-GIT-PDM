@@ -47,6 +47,15 @@ public sealed class PortalOptions
     public int IndexSafetySeconds { get; set; } = 300;
     public int MaxPreviewMb { get; set; } = 50;
     public int MaxShopFileMb { get; set; } = 200;
+    // Biggest website check in, all files together.
+    public int MaxCheckInMb { get; set; } = 300;
+    // Push option value for website check ins (pdm-client=web).
+    public string WebClient { get; set; } = "web";
+    // Where the add-in keeps the vault on a PC (VAULT_PATH), sent with / so it survives the env file.
+    public string VaultPath { get; set; } = "";
+    // Folder with the approved SOLIDWORKS templates (ADDIN_TEMPLATES_DIR).
+    public string TemplatesDir { get; set; } = "00 Templates";
+    public string VaultPathForPc => VaultPath.Replace('/', '\\');
     public bool BackgroundJobs { get; set; } = true;
     public string GitPath { get; set; } = "git";
     // Gitea accounts that start with this are setup and test accounts, not people.
@@ -65,4 +74,5 @@ public sealed class PortalOptions
 
     public long MaxPreviewBytes => MaxPreviewMb * 1024L * 1024L;
     public long MaxShopFileBytes => MaxShopFileMb * 1024L * 1024L;
+    public long MaxCheckInBytes => MaxCheckInMb * 1024L * 1024L;
 }

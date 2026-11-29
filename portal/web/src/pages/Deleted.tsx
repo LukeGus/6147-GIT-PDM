@@ -1,9 +1,23 @@
-import { Trash2 } from "lucide-react";
-import { Link } from "react-router";
-import { useDeleted, useMe } from "../api/hooks";
+import { ArchiveRestore, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { useDeleted, useMe, useRestore } from "../api/hooks";
 import { PageHead } from "../layout/Shell";
 import { plainName } from "../lib/time";
-import { Card, CopyButton, EmptyState, LoadError, Notice, PartNumber, Skeleton, Time } from "../ui";
+import { Button, Card, CopyButton, EmptyState, errorText, LoadError, Notice, PartNumber, Skeleton, Time } from "../ui";
+
+function Restore({ id }: { id: number }) {
+  const restore = useRestore();
+  const nav = useNavigate();
+  return (
+    <div className="stack-tight">
+      <Button icon={ArchiveRestore} disabled={restore.isPending}
+        onClick={() => restore.mutate(id, { onSuccess: (r) => { const f = r.files[0]?.fileId; if (f) nav(`/files/${f}`); } })}>
+        {restore.isPending ? "Bringing it back" : "Restore"}
+      </Button>
+      {restore.isError && <span role="alert" className="c-danger small">{errorText(restore.error)}</span>}
+    </div>
+  );
+}
 
 export function DeletedPage() {
   const q = useDeleted();
@@ -12,9 +26,8 @@ export function DeletedPage() {
     <>
       <PageHead title="Deleted" sub="Deleted files are never really gone. Each one is kept in history and can come back." />
       <Notice title="How to get a file back">
-        <p>1. Ask an admin, or open SOLIDWORKS with the 6147 tab.</p>
-        <p>2. At the bottom of the 6147 tab, choose Deleted files, find the file and choose Restore.</p>
-        <p>3. Check it in. It is back for everyone with its old history.</p>
+        <p>Choose Restore next to the file. It comes back for everyone with its old history, together with the files deleted at the same time.</p>
+        <p className="muted small">In SOLIDWORKS you can also use Deleted files at the bottom of the 6147 tab.</p>
       </Notice>
       <Card>
         {q.isPending ? (
@@ -47,6 +60,7 @@ export function DeletedPage() {
                     </details>
                   )}
                 </div>
+                <Restore id={d.fileId} />
               </li>
             ))}
           </ul>

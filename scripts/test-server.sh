@@ -221,6 +221,24 @@ if [[ -n "$fid" ]]; then
     fi
 fi
 
+if [[ -n "$fid" ]]; then
+    echo "== Website check in ($GITEA_ORG/$TR, through the server hook)"
+    lock="$(papi POST "/files/$fid/checkout" -H "Content-Type: application/json" -d '{"note": "Live check"}' | jq -r '.lockId // empty')"
+    check "website check out makes a lock" test -n "$lock"
+    head -c 9000 /dev/urandom > "$work/web.bin"
+    want="$(sha256sum "$work/web.bin" | cut -d' ' -f1)"
+    # curl on Windows needs a Windows path inside -F.
+    webfile="$work/web.bin"
+    command -v cygpath >/dev/null 2>&1 && webfile="$(cygpath -w "$webfile")"
+    up="$(curl -s -H "@$ahdr" -H "X-Pdm-Csrf: 1" -F "files=@$webfile;filename=$(basename "$part")" "$P/checkin/upload?repo=$TR")"
+    check "upload is matched to the check out" test "$(jq -r '.files[0].role' <<< "$up")" = update
+    body="$(jq -n --arg u "$(jq -r .uploadId <<< "$up")" --arg n "$(basename "$part")" --argjson id "$fid"         '{uploadId: $u, comment: "Website live check", keepCheckedOut: false, items: [{name: $n, fileId: $id}]}')"
+    web="$(papi POST "/checkin?repo=$TR" -H "Content-Type: application/json" -d "$body")"
+    check "website check in passes the server hook" test "$(jq -r '.commit | length' <<< "$web" 2>/dev/null)" = 40
+    check "the server has the uploaded bytes" test "$(curl -s -H "@$ahdr" "$P/files/$fid/download" | sha256sum | cut -d' ' -f1)" = "$want"
+    check "the check out is gone after the check in" test "$(papi POST "/locks/refresh?repo=$TR" | jq --arg p "$part" '[.[] | select(.path == $p)] | length')" = 0
+fi
+
 echo "== Lock enforcement (server/hooks/test-locks.sh --hook)"
 lock_out="$(bash "$PDM_ROOT/server/hooks/test-locks.sh" --hook 2>&1)"
 grep -E '^(OK|FAIL) ' <<< "$lock_out"

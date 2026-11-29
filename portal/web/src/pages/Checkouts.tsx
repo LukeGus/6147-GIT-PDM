@@ -110,6 +110,9 @@ export function CheckoutsPage() {
                         <PartNumber value={l.number} />
                         {l.fileId ? <Link to={`/files/${l.fileId}`}>{plainName(l.name, l.number)}</Link> : <span className="mono">{l.path}</span>}
                       </span>
+                      {(l.note || l.source === "web") && (
+                        <span className="muted small">{[l.source === "web" ? "On the website" : null, l.note].filter(Boolean).join(". ")}</span>
+                      )}
                     </td>
                     <td>
                       <CheckoutBadge owner={l.owner} ownerName={l.ownerName} me={me.data?.login} />

@@ -60,7 +60,7 @@ With SOLIDWORKS closed, sign in with the normal and `second` profiles and run `p
 
 ## Add-in downloads and releases
 
-The portal **Downloads** page links to the private download page at `https://10.10.10.11:8443/updates/`. Use Tailscale or WireGuard. The page shows the current version, the machine setup MSI (step 1, once per PC, admin) and the Windows MSI (step 2, each person). Close SOLIDWORKS before running it. Future add-in updates install after SOLIDWORKS closes.
+The download button at the top of the portal opens the Downloads page, which links to the private download page at `https://10.10.10.11:8443/updates/`. Use Tailscale or WireGuard. The page shows the current version, the machine setup MSI (step 1, once per PC, admin) and the Windows MSI (step 2, each person). Close SOLIDWORKS before running it. Future add-in updates install after SOLIDWORKS closes.
 
 1. On a new CT, run the regular container and Gitea setup scripts below. They set up the firewall and Caddy. Run the portal API and web deploy scripts to add the download link. Caddy generates its private certificate on the CT.
 2. On the admin PC, copy the public Caddy certificate via SSH. Run this from Git Bash after checking the container SSH host key.
@@ -237,8 +237,16 @@ The integration tests remake `frc6147/pdm-portal-test`, set up `PortalTestTeam` 
 - The index looks wrong, or after restoring the database: `bash portal/reindex.sh`. It stops the portal, reads every commit again, and starts it. Releases, part numbers, uploads and activity stay. A file that was in "being revised" with no check in since comes back as Revising only if its release row has the revise recorded (it always does for revises made through the API).
 - Run the indexer now: `POST /api/index/run?repo=vault` as an admin. Normally the webhook does it within a second, with a full check every 5 minutes.
 - Unused part numbers go back after `reserveDays` (in `.pdm/settings.json`, now 7), checked every hour.
-- Upload limits: `PORTAL_MAX_PREVIEW_MB` and `PORTAL_MAX_SHOP_FILE_MB` in config, then `run-setup.sh` (Caddy) and `run-deploy.sh`.
+- Upload limits: `PORTAL_MAX_PREVIEW_MB`, `PORTAL_MAX_SHOP_FILE_MB` and `PORTAL_MAX_CHECKIN_MB` in config, then `run-setup.sh` (Caddy uses the check in limit for `/api`) and `run-deploy.sh`. Keep the check in limit at least the shop limit.
 - The live check in `test-server.sh` leaves releases for `pdm-portal-test` in the portal database. They are harmless. `portal/web/e2e/seed.sh` clears them.
+
+### Working from the website
+- The portal checks out and checks in as the signed in person, with their own Gitea token. Web sign in asks for `read:user write:repository`, the same as the add-in. The tokens are kept encrypted in the `user_tokens` table with the portal's Data Protection keys (`PORTAL_DATA_DIR/keys`). Signing out removes them.
+- After the first deploy with this, everyone sees "Sign in once more to work from the website" until they sign in again, and Gitea shows the Allow page once.
+- Website check ins are built in `PORTAL_DATA_DIR/web/<repo>.git` and pushed with `-o pdm-client=web` (`PORTAL_WEB_CLIENT`), so the server hook checks them like any other push. Their commit message ends with `Pdm-Source: web`. Uploads wait in `PORTAL_DATA_DIR/staging` and are removed after a day.
+- A refused website check in shows the hook's message to the student. To see why a push failed: `journalctl -u pdm-portal | grep "Web check in"`.
+- If `PORTAL_DATA_DIR/web` gets into a bad state, stop the portal, delete that folder, and start it. It is made again on the next check in.
+- When the add-in checks out a file whose data card was last changed on the website, it copies the file level card values into the SOLIDWORKS file, so they stay at the next check in.
 
 ### Secrets
 - New portal token: empty `PORTAL_GITEA_TOKEN`, run `gitea-setup.sh`, then `run-deploy.sh`.
@@ -271,6 +279,10 @@ The seed (`portal/web/e2e/seed.sh`) remakes `frc6147/pdm-portal-test` with sampl
 - Accounts that start with `pdm-` (`PORTAL_SYSTEM_USER_PREFIX`) are setup and test accounts. The Admin page lists them apart and will not change them.
 
 ### Restore CAD files
+
+On the website: **Deleted**, then **Restore** next to the file (it brings back the files deleted with it). For a file still in the vault, check it out, open **History** and choose **Make this the newest**.
+
+In SOLIDWORKS:
 
 1. Get latest in SOLIDWORKS. To bring back a deleted file, choose **Deleted files** at the bottom of the 6147 tab and select **Restore**. To restore a folder deletion, choose **All CAD files from the same deletion**.
 2. For a file still in the vault, select its version in **History**. Use **Open read-only** to check it. Then use **Roll back as a new version**. For a released file, release the corrected version after the check-in. It replaces the old revision in Done.

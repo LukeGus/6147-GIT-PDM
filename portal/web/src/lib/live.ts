@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 
 // Which lists to reload for each live event type.
 const RELOAD: Record<string, string[]> = {
-  lock: ["locks", "tree", "file"],
-  push: ["activity", "tree", "search", "file", "history", "bom", "whereUsed", "deleted", "locks", "releases", "shop"],
+  lock: ["locks", "tree", "file", "mine", "notifications"],
+  push: ["activity", "tree", "search", "file", "history", "bom", "whereUsed", "deleted", "locks", "releases", "shop", "mine", "myNumbers"],
+  notify: ["notifications"],
   release: ["activity", "releases", "shop", "file", "history", "tree"],
   revise: ["activity", "releases", "shop", "file", "tree"],
   shop: ["shop", "activity"],

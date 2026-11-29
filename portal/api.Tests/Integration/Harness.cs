@@ -59,6 +59,7 @@ public sealed class PortalFixture : IAsyncLifetime
             ["Pdm:MaxPreviewMb"] = "1",
             ["Pdm:MaxShopFileMb"] = "2",
             ["Pdm:BackgroundJobs"] = "false",
+            ["Pdm:VaultPath"] = "C:/6147 Vault",
         };
         App = PortalApp.Build([], b =>
         {

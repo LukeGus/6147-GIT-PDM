@@ -21,6 +21,9 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
     public DbSet<ShopMark> ShopMarks => Set<ShopMark>();
     public DbSet<ClientSeen> Clients => Set<ClientSeen>();
     public DbSet<PurgedDeletion> PurgedDeletions => Set<PurgedDeletion>();
+    public DbSet<UserToken> UserTokens => Set<UserToken>();
+    public DbSet<CheckoutNote> CheckoutNotes => Set<CheckoutNote>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -106,6 +109,13 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
         });
         b.Entity<ClientSeen>(e => e.ToTable("clients_seen").HasKey(x => new { x.User, x.Client }));
         b.Entity<PurgedDeletion>(e => e.ToTable("purged_deletions").HasKey(x => new { x.Repo, x.Path, x.CommitSha }));
+        b.Entity<UserToken>(e => e.ToTable("user_tokens").HasKey(x => x.Login));
+        b.Entity<CheckoutNote>(e => e.ToTable("checkout_notes").HasKey(x => new { x.Repo, x.LockId }));
+        b.Entity<Notification>(e =>
+        {
+            e.ToTable("notifications");
+            e.HasIndex(x => new { x.User, x.Id });
+        });
     }
 }
 

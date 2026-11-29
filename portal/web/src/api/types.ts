@@ -8,6 +8,7 @@ export interface Me {
   fullName: string;
   team: boolean;
   admin: boolean;
+  canWork: boolean;
 }
 
 export interface FileSummary {
@@ -50,6 +51,9 @@ export interface Lock {
   fileId: number | null;
   number: string | null;
   name: string | null;
+  note?: string | null;
+  kind?: Kind | null;
+  source?: string | null;
 }
 
 export interface ShopFile {
@@ -78,6 +82,7 @@ export interface Release {
   revisedAt: string | null;
   revisedReason: string | null;
   shopFiles: ShopFile[];
+  drawingPaths?: string[];
 }
 
 export interface MetaConfiguration {
@@ -280,4 +285,139 @@ export interface LiveEvent {
   number: string | null;
   text: string | null;
   time: string;
+}
+
+export interface MetaRef {
+  path: string;
+  configuration?: string | null;
+  quantity?: number | null;
+}
+
+export interface CardConfig {
+  name: string;
+  properties: Record<string, string>;
+}
+
+export interface Card {
+  properties: Record<string, string>;
+  configurations: CardConfig[];
+  references: MetaRef[];
+}
+
+export interface CheckLine {
+  ok: boolean;
+  text: string;
+}
+
+export type StagedRole = "update" | "new" | "blocked";
+
+export interface StagedItem {
+  name: string;
+  size: number;
+  sha256: string;
+  fromZip: string | null;
+  role: StagedRole;
+  fileId: number | null;
+  path: string | null;
+  kind: Kind;
+  number: string | null;
+  folder: string | null;
+  checks: CheckLine[];
+  card: Card | null;
+}
+
+export interface MineItem {
+  fileId: number;
+  path: string;
+  name: string;
+  kind: Kind;
+  number: string | null;
+  uploaded: boolean;
+  card: Card;
+}
+
+export interface Inspect {
+  uploadId: string;
+  files: StagedItem[];
+  checkedOut: MineItem[];
+}
+
+export interface CardField {
+  name: string;
+  type: "text" | "list" | "number";
+  list: string | null;
+  level: "file" | "configuration";
+  appliesTo: Kind[];
+  filledBy: "user" | "addin";
+  requiredAtCheckIn: boolean;
+  requiredAtRelease: boolean;
+  requiredForReleaseProcess: string | null;
+}
+
+export interface CardRules {
+  fields: CardField[];
+  lists: Record<string, string[]>;
+  example: string;
+  vaultPath: string;
+}
+
+export interface CheckInResult {
+  commit: string;
+  files: { fileId: number | null; path: string; lfsOid: string | null }[];
+}
+
+export interface ReleaseExport {
+  name: string;
+  kind: "pdf" | "step" | "stl" | "dxf";
+  member: string;
+  configuration: string | null;
+  how: string;
+}
+
+export interface ReleasePlan {
+  revision: string;
+  members: string[];
+  problems: string[];
+  exports: ReleaseExport[];
+}
+
+export interface WebRelease {
+  release: Release;
+  exports: ReleaseExport[];
+}
+
+export interface Notification {
+  id: number;
+  type: "ask" | "broken" | string;
+  from: string;
+  fromName: string | null;
+  fileId: number | null;
+  path: string | null;
+  text: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface Template {
+  fileId: number;
+  name: string;
+  path: string;
+  kind: Kind;
+}
+
+export interface Subsystem {
+  code: string;
+  name: string;
+  folder: string;
+}
+
+export interface NumberReservation {
+  number: string;
+  subsystem: string;
+  kind: Kind;
+  description: string | null;
+  reservedBy: string;
+  reservedAt: string;
+  usedAt: string | null;
+  expiresAt: string;
 }

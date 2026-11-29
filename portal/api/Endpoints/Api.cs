@@ -31,7 +31,7 @@ public sealed record ReviseRequest(string Reason);
 public sealed record BreakRequest(string? Reason);
 public sealed record PurgeRequest(string Path, string Commit);
 public sealed record HookCheckRequest(string Repo, string Pusher, List<string>? Options, List<string>? Paths);
-public sealed record MeDto(string Login, string FullName, bool Team, bool Admin);
+public sealed record MeDto(string Login, string FullName, bool Team, bool Admin, bool CanWork);
 public sealed record AuthConfigDto(string GiteaUrl, string AuthorizeUrl, string TokenUrl, string AddinClientId,
     string AddinRedirect, string Scopes);
 public sealed record SubsystemDto(string Code, string Name, string Folder);
@@ -139,9 +139,10 @@ public static class Api
 
         MapStorage(api);
         WebApi.Map(api);
+        Pdm.Portal.Web.WorkApi.Map(api);
 
-        api.MapGet("/activity", (string? repo, long? before, int? limit, QueryService qs, CancellationToken ct) =>
-            qs.Activity(repo, before, limit ?? 50, ct)).WithTags("Activity");
+        api.MapGet("/activity", (string? repo, long? before, int? limit, string? user, string? type, QueryService qs, CancellationToken ct) =>
+            qs.Activity(repo, before, limit ?? 50, ct, user, type)).WithTags("Activity");
         api.MapGet("/deleted", (string? repo, QueryService qs, CancellationToken ct) => qs.Deleted(repo, ct)).WithTags("Files");
         api.MapPost("/admin/deleted/purge", async (string? repo, PurgeRequest req, ClaimsPrincipal user,
             Indexer indexer, IOptions<PortalOptions> o, CancellationToken ct) =>
@@ -217,12 +218,12 @@ public static class Api
                 $"&redirect_uri={Uri.EscapeDataString(CallbackUrl(o.Value))}" +
                 "&response_type=code" +
                 $"&state={state}&code_challenge={Pkce.Challenge(verifier)}&code_challenge_method=S256" +
-                $"&scope={Uri.EscapeDataString("read:user")}";
+                $"&scope={Uri.EscapeDataString(AddinScopes)}";
             return Results.Redirect(url);
         }).AllowAnonymous().WithTags("Auth");
 
         open.MapGet("/auth/callback", async (string? code, string? state, string? error, HttpContext ctx, IDataProtectionProvider dp,
-            GiteaClient gitea, Membership membership, IOptions<PortalOptions> o, CancellationToken ct) =>
+            GiteaClient gitea, Membership membership, Pdm.Portal.Web.UserGitea tokens, IOptions<PortalOptions> o, CancellationToken ct) =>
         {
             if (!string.IsNullOrEmpty(error)) return Results.Problem(detail: "Sign in was cancelled.", statusCode: 400);
             var cookie = ctx.Request.Cookies["pdm_oauth"];
@@ -240,8 +241,8 @@ public static class Api
                     Encoding.UTF8.GetBytes(parts[0]), Encoding.UTF8.GetBytes(state ?? "")))
                 return Results.Problem(detail: "Sign in did not match. Try again.", statusCode: 400);
 
-            var token = await gitea.ExchangeCode(code, parts[1], CallbackUrl(o.Value), ct);
-            var user = await gitea.GetUserForToken(token, ct) ?? throw new GiteaException("Gitea did not accept its own token");
+            var tokenSet = await gitea.ExchangeCode(code, parts[1], CallbackUrl(o.Value), ct);
+            var user = await gitea.GetUserForToken(tokenSet.AccessToken, ct) ?? throw new GiteaException("Gitea did not accept its own token");
             var access = await membership.Get(user.Login, ct);
             if (!access.Team)
                 return Results.Problem(detail: "Your account is not on the 6147 team in Gitea. Ask an admin to add you.", statusCode: 403);
@@ -250,20 +251,25 @@ public static class Api
                 new Claim(ClaimTypes.Name, user.Login),
                 new Claim(PdmAuth.FullNameClaim, user.FullName),
             }, PdmAuth.Cookie);
+            await tokens.Save(user.Login, tokenSet, ct);
             await ctx.SignInAsync(PdmAuth.Cookie, new ClaimsPrincipal(id));
             return Results.Redirect(parts[2]);
         }).AllowAnonymous().WithTags("Auth");
 
-        api.MapPost("/auth/logout", async (HttpContext ctx) =>
+        api.MapPost("/auth/logout", async (HttpContext ctx, ClaimsPrincipal user, Pdm.Portal.Web.UserGitea tokens, CancellationToken ct) =>
         {
+            if (ctx.Request.Headers.Authorization.Count == 0) await tokens.Forget(user.User(), ct);
             await ctx.SignOutAsync(PdmAuth.Cookie);
             return Results.NoContent();
         }).WithTags("Auth");
 
-        api.MapGet("/me", async (ClaimsPrincipal user, Membership membership, CancellationToken ct) =>
+        api.MapGet("/me", async (ClaimsPrincipal user, HttpContext ctx, Membership membership, PortalDb db, CancellationToken ct) =>
         {
             var a = await membership.Get(user.User(), ct);
-            return new MeDto(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", a.Team, a.Admin);
+            // CanWork: the portal can check out and check in for you (it has your token).
+            var me = user.User();
+            var canWork = ctx.Request.Headers.Authorization.Count > 0 || await db.UserTokens.AnyAsync(t => t.Login == me, ct);
+            return new MeDto(me, user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", a.Team, a.Admin, canWork);
         }).WithTags("Auth");
     }
 
@@ -383,7 +389,13 @@ public static class Api
             if (rel.LfsOid == null) return Results.Problem(detail: "That release has no file content to attach to.", statusCode: 409);
             if (ctx.Request.ContentLength > o.Value.MaxShopFileBytes)
                 return Results.Problem(detail: $"The file is too big. The limit is {o.Value.MaxShopFileMb} MB.", statusCode: 413);
-            var (size, sha) = await store.Save(store.ShopPath(rel.LfsOid, name), ctx.Request.Body, o.Value.MaxShopFileBytes, ct);
+            var target = store.ShopPath(rel.LfsOid, name);
+            var (size, sha) = await store.Save(target, ctx.Request.Body, o.Value.MaxShopFileBytes, ct);
+            if (Pdm.Portal.Web.UploadChecks.Export(name, await Pdm.Portal.Web.UploadChecks.Head(target, ct), size) is { } bad)
+            {
+                File.Delete(target);
+                return Results.Problem(detail: bad, statusCode: 400);
+            }
             var row = await db.ShopFiles.FirstOrDefaultAsync(s => s.ReleaseId == id && s.Name == name, ct);
             if (row == null) db.ShopFiles.Add(row = new ShopFile { ReleaseId = id, Name = name });
             row.Size = size; row.Sha256 = sha; row.UploadedBy = user.User(); row.UploadedAt = DateTimeOffset.UtcNow;

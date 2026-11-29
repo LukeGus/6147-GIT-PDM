@@ -18,11 +18,19 @@
 | Send a design to the shop | Check it in, right-click the model and choose **Release**. Get the right revision from **Done** in the portal. |
 | See an old version | **History**, then **Open read-only**. For a deleted file, choose **Deleted files**, then **Restore**. |
 
+## On the website (no add-in)
+
+1. Open the file and choose **Check out**, then **Download to edit**. Unzip assemblies into `C:\6147 Vault` or Documents and keep the folders.
+2. Edit in SOLIDWORKS and **Save** with the same name.
+3. Go to **Check in**, drop the saved files, write what you changed, and choose **Check in**.
+
+New part: **New file** gets the number and template. Release: **More, Release new revision**, then upload the shop files.
+
 ## If you get stuck
 
 - **Red lock** means someone else has it. Ask them to check in.
 - **Push refused** means the server stopped the check-in. Read the message and keep your edits.
-- **Missing parts** usually means a folder or file needs to be downloaded. Use **Get latest**, then **Downloads** or the file?s **Download** action.
+- **Missing parts** usually means a folder or file needs to be downloaded. Use **Get latest**, then **Downloads** or the file's **Download** action.
 - **Offline** means save on this PC. Reconnect and check that any waiting check-ins finish.
 
 Use **New file**, move files in the 6147 tab, check in daily with a comment, edit inside the vault and make only released designs.
