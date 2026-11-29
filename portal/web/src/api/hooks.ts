@@ -148,10 +148,11 @@ export const useMarkRead = () => useWork(() => api<void>("/notifications/read", 
 export const useFolders = () =>
   useQuery({ queryKey: ["folders", r()], queryFn: () => api<string[]>(withRepo("/folders")), staleTime: 60_000 });
 // Names from the team material list (Materials page).
-export const useMaterialNames = () =>
+export const useMaterialChoices = () =>
   useQuery({
-    queryKey: ["materials", "names", r()],
-    queryFn: async () => (await api<{ profiles: { name: string }[] }>(withRepo("/materials"))).profiles.map((p) => p.name),
+    queryKey: ["materials", "choices", r()],
+    queryFn: async () =>
+      (await api<{ profiles: T.MaterialChoice[] }>(withRepo("/materials"))).profiles.map((p) => ({ name: p.name, densityKgM3: p.densityKgM3 })),
     staleTime: 10 * 60_000,
   });
 export const useSaveCard = () =>

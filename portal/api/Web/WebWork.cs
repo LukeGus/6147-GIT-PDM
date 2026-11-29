@@ -257,7 +257,10 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             ? ra.OfType<JsonObject>().Select(r => new MetaRef(r["path"]?.ToString() ?? "", r["configuration"]?.ToString(),
                 r["quantity"] is JsonValue q && q.TryGetValue<int>(out var qi) ? qi : null)).Where(r => r.Path.Length > 0).ToList()
             : [];
-        return new CardDto(file, configs.Select(c => new CardConfig(c.Key, new Dictionary<string, string>(c.Value))).ToList(), refs);
+        var masses = meta["configurations"] is JsonArray cm
+            ? cm.OfType<JsonObject>().ToDictionary(c => c["name"]?.ToString() ?? "", c => c["mass"] is JsonValue v && v.TryGetValue<decimal>(out var d) ? d : (decimal?)null)
+            : [];
+        return new CardDto(file, configs.Select(c => new CardConfig(c.Key, new Dictionary<string, string>(c.Value), null, masses.GetValueOrDefault(c.Key))).ToList(), refs);
     }
 
     private async Task<string?> SuggestFolder(string repo, CardRules rules, string? number, string kind, CancellationToken ct)
@@ -769,7 +772,8 @@ public sealed class WebWork(PortalDb db, GiteaClient gitea, UserGitea users, Web
             sha = (await Latest(file, ct)).Commit.Sha;
         }
         await AfterPush(who, file.Repo, [], ct);
-        var release = await workflow.Release(who.Login, file.Id, sha, req.Comment, ct, plan.Revision, exportPending: true);
+        // Shop files are optional on the website, so the release does not wait for them.
+        var release = await workflow.Release(who.Login, file.Id, sha, req.Comment, ct, plan.Revision, exportPending: true, waitForExports: false);
         return new WebReleaseResult(QueryService.ToDto(release), plan.Exports);
     }
 

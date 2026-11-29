@@ -1,7 +1,8 @@
 import { Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearch } from "../api/hooks";
-import type { Card, CardField, CardRules, Kind } from "../api/types";
+import type { Card, CardConfig, CardField, CardRules, Kind, MaterialChoice } from "../api/types";
+import { formatWeight, toKilograms, toPounds, weightFromVolume } from "../lib/weight";
 import { Button, Input, PartNumber, Select } from "../ui";
 
 function FieldInput({ f, value, onChange, choices }: { f: CardField; value: string; onChange: (v: string) => void; choices: string[] | null }) {
@@ -20,6 +21,51 @@ function FieldInput({ f, value, onChange, choices }: { f: CardField; value: stri
     );
   }
   return <Input label={label} value={value} onChange={(e) => onChange(e.target.value)} inputMode={f.type === "number" ? "decimal" : undefined} />;
+}
+
+// Weight for one configuration: worked out from the material and the model volume, or typed in.
+function WeightField({ kind, c, materials, onChange }: {
+  kind: Kind; c: CardConfig; materials: MaterialChoice[]; onChange: (c: CardConfig) => void;
+}) {
+  const wasTyped = c.properties["Mass source"] === "Measured";
+  const [typed, setMode] = useState(wasTyped);
+  const [text, setText] = useState(() => (wasTyped && c.mass ? String(Number(toPounds(c.mass).toFixed(4))) : ""));
+  const material = c.properties.Material;
+  const density = materials.find((m) => m.name === material)?.densityKgM3;
+  const worked = kind === "part" ? weightFromVolume(c.properties, density) : null;
+  const fromSw = !wasTyped && c.properties["Mass source"] === "SOLIDWORKS" ? c.mass : null;
+  const auto = worked ?? fromSw ?? (!wasTyped ? c.mass : null);
+  const setTyped = (t: string) => {
+    setText(t);
+    const lbs = Number(t);
+    onChange({ ...c, weight: t.trim() === "" ? undefined : Number.isFinite(lbs) && lbs > 0 ? String(toKilograms(lbs)) : t });
+  };
+  return (
+    <div className="stack-tight">
+      <Select label="Weight" value={typed ? "typed" : "auto"}
+        onChange={(e) => {
+          const t = e.target.value === "typed";
+          setMode(t);
+          if (t) setTyped(text);
+          else onChange({ ...c, weight: wasTyped ? "" : undefined });
+        }}>
+        <option value="auto">{kind === "part" ? "Work it out from the material" : "From SOLIDWORKS"}</option>
+        <option value="typed">Type the weight</option>
+      </Select>
+      {typed ? (
+        <Input label="Weight (lbs)" inputMode="decimal" value={text} onChange={(e) => setTyped(e.target.value)}
+          help="For example from a scale. This wins over the material." />
+      ) : auto != null ? (
+        <p className="muted small">{formatWeight(auto)}{worked != null && material ? ` from ${material}` : ""}</p>
+      ) : (
+        <p className="muted small">
+          {kind === "part" && !material ? "Pick a material to work out the weight. " : ""}
+          SOLIDWORKS has not measured this {kind === "part" ? "part" : "assembly"} yet. That happens the first time it is checked in with the 6147
+          tab. Until then you can type the weight.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function RefPicker({ onAdd }: { onAdd: (path: string) => void }) {
@@ -54,13 +100,13 @@ function RefPicker({ onAdd }: { onAdd: (path: string) => void }) {
 
 // The data card on the website: only the fields a person fills in. Material comes from the team material list.
 export function CardEditor({ kind, card, rules, materials, onChange, hideName }: {
-  kind: Kind; card: Card; rules: CardRules; materials: string[]; onChange: (c: Card) => void; hideName?: boolean;
+  kind: Kind; card: Card; rules: CardRules; materials: MaterialChoice[]; onChange: (c: Card) => void; hideName?: boolean;
 }) {
   const fields = rules.fields.filter((f) => f.appliesTo.includes(kind) && f.filledBy === "user");
   const fileFields = fields.filter((f) => f.level === "file" && !(hideName && f.name === "Name"));
   const configFields = kind === "drawing" ? [] : fields.filter((f) => f.level === "configuration");
   const choices = (f: CardField) =>
-    f.name === "Material" && materials.length > 0 ? materials : f.type === "list" && f.list ? rules.lists[f.list] ?? [] : null;
+    f.name === "Material" && materials.length > 0 ? materials.map((m) => m.name) : f.type === "list" && f.list ? rules.lists[f.list] ?? [] : null;
   const setProp = (k: string, v: string) => onChange({ ...card, properties: { ...card.properties, [k]: v } });
   const setConfig = (name: string, k: string, v: string) =>
     onChange({
@@ -70,6 +116,8 @@ export function CardEditor({ kind, card, rules, materials, onChange, hideName }:
   const refs = card.references;
   const setRefs = (r: Card["references"]) => onChange({ ...card, references: r });
   const configs = card.configurations.length ? card.configurations : [];
+  const setWhole = (c: CardConfig) => onChange({ ...card, configurations: card.configurations.map((x) => (x.name === c.name ? c : x)) });
+  const weighs = kind === "part" || kind === "assembly";
 
   return (
     <div className="stack">
@@ -80,7 +128,7 @@ export function CardEditor({ kind, card, rules, materials, onChange, hideName }:
           ))}
         </div>
       )}
-      {configFields.length > 0 &&
+      {(configFields.length > 0 || weighs) &&
         configs.map((c) => (
           <div key={c.name} className="stack-tight">
             {configs.length > 1 && <h3>Configuration {c.name}</h3>}
@@ -88,11 +136,12 @@ export function CardEditor({ kind, card, rules, materials, onChange, hideName }:
               {configFields.map((f) => (
                 <FieldInput key={f.name} f={f} choices={choices(f)} value={c.properties[f.name] ?? ""} onChange={(v) => setConfig(c.name, f.name, v)} />
               ))}
+              {weighs && <WeightField kind={kind} c={c} materials={materials} onChange={setWhole} />}
             </div>
           </div>
         ))}
       {kind === "part" && materials.length > 0 && (
-        <p className="muted small">Picking a material sets the weight. SOLIDWORKS gets the same material the next time the file is opened with the 6147 tab.</p>
+        <p className="muted small">SOLIDWORKS gets the same material and weight the next time the file is checked out with the 6147 tab.</p>
       )}
       {kind === "assembly" && (
         <div className="stack-tight">

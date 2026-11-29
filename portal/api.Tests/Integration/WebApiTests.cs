@@ -192,8 +192,9 @@ public class WebApiTests(PortalFixture f)
         Assert.Equal("Pending", rel.GetProperty("packageStatus").GetString());
         var repeated = await Json.Read(await f.A.PostAsync($"/api/files/{id}/release", Json.Body(releaseRequest)));
         Assert.Equal(relId, repeated.GetProperty("id").GetInt64());
-        Assert.Equal(HttpStatusCode.Conflict,
-            (await f.A.PutAsync($"/api/done/{relId}/made", Put(new { made = true }))).StatusCode);
+        // Made works before the exports arrive, so a missing file never holds up the shop.
+        Assert.True((await Json.Read(await f.A.PutAsync($"/api/done/{relId}/made", Put(new { made = true })))).GetProperty("made").GetBoolean());
+        await Json.Read(await f.A.PutAsync($"/api/done/{relId}/made", Put(new { made = false })));
         Assert.Equal(HttpStatusCode.NoContent, (await f.A.PostAsync($"/api/releases/{relId}/done/failed", null)).StatusCode);
         var failed = await Json.Read(await f.A.GetAsync($"/api/releases/{relId}"));
         Assert.Equal("NeedsAttention", failed.GetProperty("packageStatus").GetString());

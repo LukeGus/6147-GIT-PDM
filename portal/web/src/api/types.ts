@@ -297,6 +297,15 @@ export interface MetaRef {
 export interface CardConfig {
   name: string;
   properties: Record<string, string>;
+  // Sent on save: "" works the weight out from the material again, a number in kg is a typed weight.
+  weight?: string | null;
+  // The weight now in kg, from the server.
+  mass?: number | null;
+}
+
+export interface MaterialChoice {
+  name: string;
+  densityKgM3: number;
 }
 
 export interface Card {

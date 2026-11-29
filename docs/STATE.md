@@ -2,6 +2,15 @@
 
 Last updated: 2026-11-29.
 
+## Easier website work (add-in 0.9.22)
+
+- A second browser download is saved as `Name (1).SLDPRT`. Check in now drops that copy number, so the file matches its vault name and nobody has to rename it.
+- Weight: the data card shows where the weight came from (from the material, from SOLIDWORKS or typed in). **Edit data card** has a Weight choice for each configuration: work it out from the material, or type it in pounds. A typed weight wins until it is set back. Add-in 0.9.22 copies a typed weight into SOLIDWORKS (mass override) at the next check out, and clears it when it is set back.
+- A part made and checked in only on the website has no model volume, because only SOLIDWORKS can measure it. Its weight says "Not known yet" until someone types one or checks it in once with the 6147 tab. File 968 (`6147-27-SH-0102 Cayden`) was like this.
+- Shop files are optional for a website release. The release no longer waits for them, **Made** in Done can always be ticked, and **Add shop files** stays on the Releases tab.
+- Home only shows messages (when there are any), My check outs and Recent activity.
+- Checks: 91 portal unit tests, the 6 website integration tests plus the Shop and website release tests, a real "(1)" upload round trip in the website check in test, 55 add-in unit tests (including the new weight copy test), 26 web unit tests, 25 Playwright tests (the speed test hit 1003 ms on Downloads once and passed on rerun). The weight copy into SOLIDWORKS was not run in SOLIDWORKS yet. CT 104 runs API `20261129-124430-8c4926ddf5-dirty` and web `20261129-125732-8c4926ddf5-dirty`. The feed serves add-in 0.9.22.
+
 ## Working from the website, and the new portal layout (add-in 0.9.21)
 
 - Everything a student does in the 6147 tab now also works on the portal, for PCs that cannot install the add-in. See [DESIGN section 12](DESIGN.md#12-working-from-the-website).

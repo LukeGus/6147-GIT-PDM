@@ -3,7 +3,7 @@ import { BadgeCheck, Check, Copy, Download, FolderInput, MessageSquare, Pencil, 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api/client";
-import { refreshWork, useAsk, useCardRules, useCopy, useFolders, useMaterialNames, useMe, useMove, useReleasePlan, useRollback, useSaveCard, useWhereUsed } from "../api/hooks";
+import { refreshWork, useAsk, useCardRules, useCopy, useFolders, useMaterialChoices, useMe, useMove, useReleasePlan, useRollback, useSaveCard, useWhereUsed } from "../api/hooks";
 import type { Card as CardData, FileDetail, ReleaseExport, ShopFile, Version, WebRelease } from "../api/types";
 import { Button, ButtonLink, Dialog, errorText, Icon, Input, Menu, Notice, Select, TextArea, useToast, type MenuItem } from "../ui";
 import { CheckOutButton, DownloadToEdit, UndoCheckOutButton } from "./Actions";
@@ -12,7 +12,7 @@ import { CardEditor } from "./CardEditor";
 function cardOf(d: FileDetail): CardData {
   return {
     properties: { ...(d.meta?.properties ?? d.properties ?? {}) },
-    configurations: (d.meta?.configurations ?? []).map((c) => ({ name: c.name, properties: { ...(c.properties ?? {}) } })),
+    configurations: (d.meta?.configurations ?? []).map((c) => ({ name: c.name, properties: { ...(c.properties ?? {}) }, mass: c.mass ?? null })),
     references: d.meta?.references ?? [],
   };
 }
@@ -21,7 +21,7 @@ function cardOf(d: FileDetail): CardData {
 export function EditCardButton({ d }: { d: FileDetail }) {
   const me = useMe();
   const rules = useCardRules();
-  const materials = useMaterialNames();
+  const materials = useMaterialChoices();
   const save = useSaveCard();
   const toast = useToast();
   const [card, setCard] = useState<CardData | null>(null);
@@ -59,7 +59,8 @@ function Problems({ text }: { text: string }) {
   );
 }
 
-// One upload slot per shop file. Each file goes up as soon as it is picked and is checked by the server.
+// One upload slot per shop file. Each file goes up as soon as it is picked, is checked by the server and shows in Done.
+// All of them are optional.
 export function ExportUploads({ releaseId, exports, done: already, onReady }: {
   releaseId: number; exports: ReleaseExport[]; done: ShopFile[]; onReady?: () => void;
 }) {
@@ -93,7 +94,20 @@ export function ExportUploads({ releaseId, exports, done: already, onReady }: {
     }
   };
   const missing = exports.filter((x) => !hashes[x.name]);
-  if (finished) return <Notice title="The manufacturing files are ready"><p>The shop sees them in Done now.</p></Notice>;
+  const sent = exports.length - missing.length;
+  const finish = async () => {
+    // Marking the package ready is a nice to have. The files already show in Done.
+    if (missing.length === 0 && exports.length > 0 && (await complete.mutateAsync().then(() => true, () => false))) return;
+    await refreshWork(qc);
+    setFinished(true);
+    onReady?.();
+  };
+  if (finished)
+    return (
+      <Notice title={sent > 0 ? "The shop files are saved" : "Released"}>
+        <p>{sent > 0 ? "The shop sees them in Done now." : "The part is in Done. You can add shop files later from the Releases tab."}</p>
+      </Notice>
+    );
   return (
     <div className="stack">
       <ul className="list">
@@ -125,10 +139,9 @@ export function ExportUploads({ releaseId, exports, done: already, onReady }: {
           </li>
         ))}
       </ul>
-      {complete.isError && <Problems text={errorText(complete.error)} />}
       <div className="btn-row">
-        <Button kind="primary" icon={BadgeCheck} disabled={missing.length > 0 || complete.isPending || !!busy} onClick={() => complete.mutate()}>
-          {missing.length ? `${missing.length} ${missing.length === 1 ? "file" : "files"} to go` : complete.isPending ? "Finishing" : "Send to the shop"}
+        <Button kind="primary" icon={BadgeCheck} disabled={complete.isPending || !!busy} onClick={finish}>
+          {complete.isPending ? "Finishing" : sent === 0 ? "Skip for now" : "Done"}
         </Button>
       </div>
     </div>
@@ -172,7 +185,7 @@ function ReleaseDialog({ d, open, onClose }: { d: FileDetail; open: boolean; onC
     >
       {made ? (
         <div className="stack">
-          <p>Make each file in SOLIDWORKS, then upload it. You can also finish later from the Releases tab.</p>
+          <p>Shop files are optional. Upload the ones the shop needs, or skip this and add them later from the Releases tab.</p>
           <ExportUploads releaseId={made.release.id} exports={made.exports} done={[]} />
         </div>
       ) : plan.isPending ? (
@@ -192,7 +205,7 @@ function ReleaseDialog({ d, open, onClose }: { d: FileDetail; open: boolean; onC
             </Notice>
           ) : (
             <>
-              <p className="muted small">After this you upload {p!.exports.length} {p!.exports.length === 1 ? "file" : "files"} for the shop: {p!.exports.map((x) => x.kind.toUpperCase()).join(", ")}.</p>
+              {p!.exports.length > 0 && <p className="muted small">After this you can upload files for the shop ({p!.exports.map((x) => x.kind.toUpperCase()).join(", ")}). They are optional.</p>}
               <TextArea label="What is this release for?" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={300} />
             </>
           )}
@@ -209,7 +222,7 @@ export function FinishRelease({ releaseId, done }: { releaseId: number; done: Sh
   const q = useQuery({ queryKey: ["exports", releaseId], queryFn: () => api<ReleaseExport[]>(`/releases/${releaseId}/exports`), enabled: open });
   return (
     <>
-      <Button icon={Upload} onClick={() => setOpen(true)}>Upload shop files</Button>
+      <Button icon={Upload} onClick={() => setOpen(true)}>{done.length > 0 ? "Change shop files" : "Add shop files"}</Button>
       <Dialog open={open} title="Shop files for this release" onClose={() => setOpen(false)}>
         {q.isPending ? <p className="muted">Loading</p> : q.isError ? <Problems text={errorText(q.error)} /> :
           <ExportUploads releaseId={releaseId} exports={q.data} done={done} onReady={() => setOpen(false)} />}

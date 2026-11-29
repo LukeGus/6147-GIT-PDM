@@ -20,6 +20,16 @@ public class WebWorkTests
         }
     }
 
+    [Theory]
+    [InlineData("6147-27-SH-0102 Cayden(1).SLDPRT", "6147-27-SH-0102 Cayden.SLDPRT")]
+    [InlineData("6147-27-SH-0102 Cayden (2).SLDPRT", "6147-27-SH-0102 Cayden.SLDPRT")]
+    [InlineData("6147-27-SH-0100 Shooter (12).sldasm", "6147-27-SH-0100 Shooter.sldasm")]
+    [InlineData("6147-27-SH-0102 Cayden.SLDPRT", "6147-27-SH-0102 Cayden.SLDPRT")]
+    [InlineData("Pack (1).zip", "Pack (1).zip")]
+    [InlineData("(1).SLDPRT", "(1).SLDPRT")]
+    public void Browser_copy_numbers_are_dropped(string uploaded, string expected) =>
+        Assert.Equal(expected, Staging.WithoutCopyNumber(uploaded));
+
     private static CardRules Rules()
     {
         var text = File.ReadAllText(Path.Combine(Root, "vault-seed", "content", ".pdm", "settings.json"))
@@ -106,6 +116,42 @@ public class WebWorkTests
         Assert.Equal("6061-T6", meta["material"]!.GetValue<string>());
         Assert.Equal(0.27m, meta["mass"]!.GetValue<decimal>());
         Assert.Equal("Material", meta["configurations"]![0]!["properties"]!["Mass source"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void A_typed_weight_wins_until_it_is_cleared()
+    {
+        var rules = Rules();
+        const string path = "2027/Robot/Intake/6147-27-IN-0102 Clip.SLDPRT";
+        var previous = JsonNode.Parse("""
+            {"schemaVersion":1,"path":"2027/Robot/Intake/6147-27-IN-0102 Clip.SLDPRT","number":"6147-27-IN-0102","kind":"part","swVersion":2026,
+             "properties":{"Number":"6147-27-IN-0102","Name":"Clip","Designer":"Sam","Subsystem":"IN"},
+             "configurations":[{"name":"Default","properties":{"Material":"PLA","Model volume (cm3)":"100","Mass source":"SOLIDWORKS"},"mass":0.124,"material":"PLA"}],
+             "references":[],"mass":0.124,"material":"PLA"}
+            """)!.AsObject();
+        var materials = new List<Frc6147.Pdm.Core.Vault.MaterialProfile> { new() { Name = "PLA", DensityKgM3 = 1240 }, new() { Name = "ABS", DensityKgM3 = 1040 } };
+        var typed = WebCard.Build(rules, path, previous, new CardEdit(null, [new CardConfig("Default", new(), "0.2")], null), "Sam", materials: materials);
+        Assert.Null(Valid(typed, path));
+        Assert.Equal(0.2m, typed["mass"]!.GetValue<decimal>());
+        Assert.Equal("Measured", typed["configurations"]![0]!["properties"]!["Mass source"]!.GetValue<string>());
+
+        // A new material keeps the typed weight.
+        var abs = WebCard.Build(rules, path, typed, new CardEdit(null, [new CardConfig("Default", new() { ["Material"] = "ABS" })], null), "Sam", materials: materials);
+        Assert.Equal(0.2m, abs["mass"]!.GetValue<decimal>());
+
+        var back = WebCard.Build(rules, path, abs, new CardEdit(null, [new CardConfig("Default", new() { ["Material"] = "ABS" }, "")], null), "Sam", materials: materials);
+        Assert.Equal(0.104m, back["mass"]!.GetValue<decimal>());
+        Assert.Equal("Material", back["configurations"]![0]!["properties"]!["Mass source"]!.GetValue<string>());
+
+        // Without a model volume, clearing the typed weight leaves no weight rather than an old one.
+        var noVolume = JsonNode.Parse(typed.ToJsonString())!.AsObject();
+        ((JsonObject)noVolume["configurations"]![0]!["properties"]!).Remove("Model volume (cm3)");
+        var cleared = WebCard.Build(rules, path, noVolume, new CardEdit(null, [new CardConfig("Default", new(), "")], null), "Sam", materials: materials);
+        Assert.Null(cleared["mass"]);
+        Assert.Null(cleared["configurations"]![0]!["mass"]);
+
+        Assert.Throws<Pdm.Portal.Numbers.PortalProblem>(() =>
+            WebCard.Build(rules, path, previous, new CardEdit(null, [new CardConfig("Default", new(), "heavy")], null), "Sam", materials: materials));
     }
 
     [Fact]

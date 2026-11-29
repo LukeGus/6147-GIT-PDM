@@ -1,10 +1,10 @@
-import { Activity as ActivityIcon, BadgeCheck, FilePlus, MessageSquare, Pencil, Upload } from "lucide-react";
+import { Activity as ActivityIcon, FilePlus, MessageSquare, Pencil, Upload } from "lucide-react";
 import { Link } from "react-router";
-import { useActivity, useLocks, useMe, useMyNumbers, useNotifications, useRecentReleases } from "../api/hooks";
+import { useActivity, useLocks, useMe, useNotifications } from "../api/hooks";
 import type { Activity, Lock } from "../api/types";
 import { PageHead } from "../layout/Shell";
 import { plainName } from "../lib/time";
-import { ButtonLink, Card, EmptyState, LoadError, PartNumber, Skeleton, StatusBadge, Time } from "../ui";
+import { ButtonLink, Card, EmptyState, LoadError, PartNumber, Skeleton, Time } from "../ui";
 import { DownloadToEdit, UndoCheckOutButton } from "../work/Actions";
 
 function fileLink(a: Pick<Activity, "fileId" | "path">) {
@@ -110,65 +110,6 @@ function Requests() {
   );
 }
 
-const SHOW_NUMBERS = 5;
-
-function MyNumbers() {
-  const q = useMyNumbers();
-  const now = Date.now();
-  const open = q.data?.filter((n) => !n.usedAt && new Date(n.expiresAt).getTime() > now) ?? [];
-  if (q.isPending || open.length === 0) return null;
-  return (
-    <Card title="Numbers you have not used yet">
-      <ul className="list">
-        {open.slice(0, SHOW_NUMBERS).map((n) => (
-          <li key={n.number}>
-            <div className="grow stack-tight">
-              <p className="line">
-                <PartNumber value={n.number} copy />
-                <span>{n.description ?? n.kind}</span>
-              </p>
-              <p className="muted small">
-                Goes back <Time value={n.expiresAt} /> if no file uses it.
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {open.length > SHOW_NUMBERS && <p className="card-body muted small">And {open.length - SHOW_NUMBERS} more.</p>}
-    </Card>
-  );
-}
-
-function RecentReleases() {
-  const q = useRecentReleases(5);
-  if (q.isPending) return <Skeleton rows={4} label="Loading releases" />;
-  if (q.isError) return <LoadError error={q.error} retry={q.refetch} />;
-  if (q.data.length === 0)
-    return (
-      <EmptyState icon={BadgeCheck} title="Nothing is released yet">
-        When a part is ready to make, release it from its page or from SOLIDWORKS. It then shows up here and in Done.
-      </EmptyState>
-    );
-  return (
-    <ul className="list">
-      {q.data.map((r) => (
-        <li key={r.release.id}>
-          <div className="grow">
-            <p className="line">
-              <PartNumber value={r.release.number} />
-              {r.fileId ? <Link to={`/files/${r.fileId}`}>{r.description ?? r.name}</Link> : <span>{r.name}</span>}
-            </p>
-            <p className="muted small">
-              {r.release.releasedBy} released rev {r.release.revision} <Time value={r.release.releasedAt} />
-            </p>
-          </div>
-          {r.current ? <StatusBadge kind="released">Rev {r.release.revision}</StatusBadge> : <span className="muted small">Replaced</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function HomePage() {
   const me = useMe();
   const locks = useLocks();
@@ -178,7 +119,7 @@ export function HomePage() {
     <>
       <PageHead
         title={name ? `Hi ${name}` : "Home"}
-        sub="Your work, what the team did lately, and what is ready to make."
+        sub="What you have checked out and what the team did lately."
         actions={
           mine.length > 0 ? (
             <>
@@ -192,9 +133,9 @@ export function HomePage() {
           )
         }
       />
-      <div className="grid-main">
-        <div className="stack">
-          <Requests />
+      <div className="stack">
+        <Requests />
+        <div className="grid-2">
           <Card title="My check outs">
             {locks.isPending || me.isPending ? (
               <Skeleton rows={3} label="Loading your check outs" />
@@ -205,19 +146,7 @@ export function HomePage() {
             )}
           </Card>
           <Card title="Recent activity" actions={<Link to="/activity" className="small">See all</Link>}>
-            <ActivityList limit={6} />
-          </Card>
-        </div>
-        <div className="stack">
-          <MyNumbers />
-          <Card title="Recently released">
-            <RecentReleases />
-          </Card>
-          <Card title="No add-in on this computer?">
-            <div className="card-body stack-tight">
-              <p>You can do everything here: check out, download, edit in SOLIDWORKS, then check in.</p>
-              <p className="muted small">On your own laptop the SOLIDWORKS add-in is quicker. Get it with the download button at the top.</p>
-            </div>
+            <ActivityList limit={10} />
           </Card>
         </div>
       </div>

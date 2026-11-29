@@ -78,8 +78,10 @@ public class WebWorkFlowTests(PortalFixture f)
             c => !c.GetProperty("ok").GetBoolean() && c.GetProperty("text").GetString()!.Contains("press Save"));
 
         var changed = Bytes(5000);
-        var up = await Upload(f.A, (name, changed));
+        // A second browser download is saved as "Name (1).SLDPRT". It still matches the vault file.
+        var up = await Upload(f.A, (Path.GetFileNameWithoutExtension(name) + " (1)" + Path.GetExtension(name), changed));
         var item = up.GetProperty("files")[0];
+        Assert.Equal(name, item.GetProperty("name").GetString());
         Assert.Equal("update", item.GetProperty("role").GetString());
         Assert.Equal(id, item.GetProperty("fileId").GetInt64());
         Assert.All(item.GetProperty("checks").EnumerateArray(), c => Assert.True(c.GetProperty("ok").GetBoolean()));
@@ -252,7 +254,7 @@ public class WebWorkFlowTests(PortalFixture f)
         var made = await Json.Read(await f.A.PostAsync($"/api/files/{id}/web-release", Json.Body(new { comment = "Print it" })));
         var rel = made.GetProperty("release");
         Assert.Equal("A", rel.GetProperty("revision").GetString());
-        Assert.Equal("Pending", rel.GetProperty("packageStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, rel.GetProperty("packageStatus").ValueKind);
         var rid = rel.GetProperty("id").GetInt64();
         var detail = await Json.Read(await f.A.GetAsync($"/api/files/{id}"));
         Assert.Equal("A", detail.GetProperty("properties").GetProperty("Revision").GetString());

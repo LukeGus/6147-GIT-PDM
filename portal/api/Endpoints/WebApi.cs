@@ -45,8 +45,6 @@ public static class WebApi
                 ?? throw new PortalProblem(404, "That release was not found.");
             var allowed = (await qs.Shop(rel.Repo, ct)).Any(g => g.Items.Any(item => item.ReleaseId == releaseId));
             if (!allowed) throw new PortalProblem(409, "This job is not in the active Done list.");
-            if (req.Made && rel.PackageStatus is "Pending" or "NeedsAttention")
-                throw new PortalProblem(409, "Wait until the manufacturing files are ready.");
             var me = user.User();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await LockShopRelease(db, releaseId, ct);

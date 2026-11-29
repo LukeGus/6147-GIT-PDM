@@ -29,7 +29,8 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
         return file.Kind == "drawing" ? [] : await Drawings(file).OrderBy(f => f.Path).Select(f => f.Path).ToArrayAsync(ct);
     }
 
-    public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct, string? expectedRevision = null, bool exportPending = false)
+    public async Task<Release> Release(string user, long fileId, string? commitSha, string? comment, CancellationToken ct, string? expectedRevision = null, bool exportPending = false,
+        bool waitForExports = true)
     {
         if (string.IsNullOrWhiteSpace(comment)) throw new PortalProblem(400, "Add a comment that says what this release is for.");
         var file = await db.Files.FindAsync([fileId], ct) ?? throw new PortalProblem(404, "That file was not found.");
@@ -115,7 +116,7 @@ public sealed class WorkflowService(PortalDb db, GiteaClient gitea, Indexer inde
             ReleasedBy = user, ReleasedAt = now, CommitSha = commit.Sha, Path = version.Path,
             LfsOid = version.LfsOid, MetaBlob = version.MetaBlob, TagName = tag,
             DrawingPaths = drawings.Select(d => d.Path).Order().ToArray(),
-            PackageStatus = exportPending ? "Pending" : null,
+            PackageStatus = exportPending && waitForExports ? "Pending" : null,
         };
         // The new revision replaces the current one, so the Done list only shows the newest.
         var replaced = await db.Releases.Where(r => r.Repo == file.Repo && r.Number == file.Number && r.RevisedAt == null)

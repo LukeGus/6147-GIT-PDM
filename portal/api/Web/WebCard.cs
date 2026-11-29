@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Frc6147.Pdm.Core.Vault;
 using Pdm.Portal.Indexing;
+using Pdm.Portal.Numbers;
 
 namespace Pdm.Portal.Web;
 
@@ -61,7 +62,9 @@ public sealed record CardRules(VaultSettings Settings, List<CardField> Fields, D
     public string Example() => Settings.FormatNumber("DT", 104);
 }
 
-public sealed record CardConfig(string Name, Dictionary<string, string> Properties);
+// Weight on an edit: null leaves it, "" works it out from the material again, a number in kg is a weight someone typed.
+// Mass is the weight now, sent to the website only.
+public sealed record CardConfig(string Name, Dictionary<string, string> Properties, string? Weight = null, decimal? Mass = null);
 
 // The data card as the website edits it: file level properties, per configuration properties, and for assemblies
 // and drawings the files it uses.
@@ -190,13 +193,15 @@ public static class WebCard
                         if (rules.For(kind).Any(f => f.Name.Equals(k, StringComparison.OrdinalIgnoreCase) && f.Level == "configuration" && f.FilledBy == "user"))
                             Set(cp, Canonical(rules, k), v);
                     hit.Node["properties"] = ToObject(cp);
+                    if (ce.Weight != null && kind != "drawing") SetWeight(hit.Node, ce.Weight);
                 }
         }
         if (kind == "part" && materials is { Count: > 0 })
             foreach (var (_, node) in configs) Weigh(node, materials);
-        if (configs.Count == 1 && configs[0].Node["mass"] is JsonValue m)
+        if (configs.Count == 1)
         {
-            o["mass"] = m.DeepClone();
+            if (configs[0].Node["mass"] is JsonValue m) o["mass"] = m.DeepClone();
+            else o.Remove("mass");
             if (configs[0].Node["material"] is JsonValue mat) o["material"] = mat.DeepClone();
         }
         o["configurations"] = new JsonArray(configs.Select(c => (JsonNode)c.Node).ToArray());
@@ -217,6 +222,28 @@ public static class WebCard
         o["properties"] = ToObject(props);
         o["number"] = props.TryGetValue("Number", out var n) && !string.IsNullOrWhiteSpace(n) ? JsonValue.Create(n) : null;
         return Ordered(o);
+    }
+
+    private static void SetWeight(JsonObject config, string weight)
+    {
+        var props = Props(config["properties"]);
+        if (weight.Trim().Length == 0)
+        {
+            if (!props.TryGetValue("Mass source", out var was) || was != "Measured") return;
+            props.Remove("Mass source");
+            config.Remove("mass");
+            // Weigh below works it out again from the material.
+            config.Remove("material");
+        }
+        else
+        {
+            if (!decimal.TryParse(weight, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var kg) ||
+                kg <= 0 || kg > 10_000)
+                throw new PortalProblem(400, "Type the weight as a number bigger than 0.");
+            config["mass"] = JsonValue.Create(Math.Round(kg, 6));
+            props["Mass source"] = "Measured";
+        }
+        config["properties"] = ToObject(props);
     }
 
     // A material picked on the website sets the weight from the model volume SOLIDWORKS saved and the material's density,

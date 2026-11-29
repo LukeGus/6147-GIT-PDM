@@ -20,15 +20,14 @@ async function openFile(page: Page, query: string, pick: RegExp) {
   await expect(page).toHaveURL(/\/files\/\d+/);
 }
 
-test("home shows my check outs, activity and releases", async ({ page }) => {
+test("home shows my check outs and activity", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Hi Test" })).toBeVisible();
   await expect(page.getByText("Showing test data from")).toBeVisible();
   const mine = page.locator("section", { has: page.getByRole("heading", { name: "My check outs" }) });
   await expect(mine.getByText(num("0100"))).toBeVisible();
   await expect(mine.getByText(/Checked out (for|since)/)).toBeVisible();
-  const released = page.locator("section", { has: page.getByRole("heading", { name: "Recently released" }) });
-  await expect(released.getByText("Rev A", { exact: true })).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: "Recently released" })).toHaveCount(0);
   const activity = page.locator("section", { has: page.getByRole("heading", { name: "Recent activity" }) });
   await expect(activity.getByRole("listitem").first()).toBeVisible();
   await expect(activity.getByRole("link", { name: "See all" })).toBeVisible();
@@ -198,4 +197,16 @@ test("theme switch keeps the choice", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("a typed weight is saved on the data card", async ({ page }) => {
+  await openFile(page, num("0102"), /Roller\.SLDPRT/);
+  await page.getByRole("tab", { name: "Data card" }).click();
+  await page.getByRole("button", { name: "Edit data card" }).click();
+  await page.getByRole("combobox", { name: "Weight" }).first().selectOption("typed");
+  await page.getByLabel("Weight (lbs)").first().fill("0.75");
+  await page.getByRole("button", { name: "Save data card" }).click();
+  await expect(page.getByText("The data card is saved.")).toBeVisible();
+  await expect(page.getByText("0.75 lbs").first()).toBeVisible();
+  await expect(page.getByText("(typed in)").first()).toBeVisible();
 });

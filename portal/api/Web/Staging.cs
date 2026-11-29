@@ -35,7 +35,7 @@ public sealed class Staging(IOptions<PortalOptions> options)
         {
             foreach (var f in uploads)
             {
-                var name = CleanName(f.FileName);
+                var name = WithoutCopyNumber(CleanName(f.FileName));
                 if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
                     await using var zs = f.OpenReadStream();
@@ -46,7 +46,7 @@ public sealed class Staging(IOptions<PortalOptions> options)
                         unpacked += entry.Length;
                         if (unpacked > _o.MaxCheckInBytes)
                             throw new PortalProblem(413, $"The zip is too big when unpacked. The limit is {_o.MaxCheckInMb} MB.");
-                        var inner = CleanName(entry.Name);
+                        var inner = WithoutCopyNumber(CleanName(entry.Name));
                         if (inner.StartsWith("~$", StringComparison.Ordinal) || !UploadChecks.IsCad(inner)) continue;
                         await using var es = entry.Open();
                         files.Add(await Store(dir, inner, es, name, files, ct));
@@ -117,6 +117,18 @@ public sealed class Staging(IOptions<PortalOptions> options)
         foreach (var d in Directory.EnumerateDirectories(Root))
             if (Directory.GetCreationTimeUtc(d) < DateTime.UtcNow.AddDays(-1)) Delete(Path.GetFileName(d));
     }
+
+    // A browser saves a second download of the same file as "Name (1).SLDPRT". Vault files never end like that,
+    // so the copy number is dropped and the file matches its vault name again.
+    public static string WithoutCopyNumber(string name)
+    {
+        if (!UploadChecks.IsCad(name)) return name;
+        var m = CopyNumber.Match(name);
+        return m.Success ? m.Groups[1].Value + m.Groups[2].Value : name;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex CopyNumber =
+        new(@"^(.*\S)\s*\(\d{1,3}\)(\.[A-Za-z]+)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     // Only the file name, never a folder. Browsers send just the name, zips may hold folders.
     public static string CleanName(string name)

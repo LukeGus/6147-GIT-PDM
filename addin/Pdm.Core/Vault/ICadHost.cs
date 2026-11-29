@@ -65,6 +65,8 @@ namespace Frc6147.Pdm.Core.Vault
 
         // Sets the SOLIDWORKS material of part configurations (configuration name to team material), then saves.
         void SetMaterials(string fullPath, IDictionary<string, string> materials);
+        // Weight in kg per configuration that someone typed. Null goes back to the weight SOLIDWORKS works out.
+        void SetMeasuredMasses(string fullPath, IDictionary<string, double?> masses);
 
         void SaveAll(IEnumerable<string> fullPaths);
 
@@ -95,6 +97,7 @@ namespace Frc6147.Pdm.Core.Vault
         public CadInfo Describe(string fullPath) => null;
         public void WriteProperties(string fullPath, IDictionary<string, string> fileProps) { }
         public void SetMaterials(string fullPath, IDictionary<string, string> materials) { }
+        public void SetMeasuredMasses(string fullPath, IDictionary<string, double?> masses) { }
         public void SaveAll(IEnumerable<string> fullPaths) { }
         public Previews MakePreviews(string fullPath, string outDir) => null;
         public void Finish() { }

@@ -1,5 +1,5 @@
 import { ArchiveRestore, Box, ChevronRight, Download, FileDown, Image, Layers, ListTree, Network } from "lucide-react";
-import { formatWeight } from "../lib/weight";
+import { formatWeight, WEIGHT_KEYS, weightSource } from "../lib/weight";
 import { Fragment, lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -108,7 +108,10 @@ function Preview({ d }: { d: FileDetail }) {
 function DataCard({ d }: { d: FileDetail }) {
   const props = Object.entries(d.properties ?? {});
   const configs = d.meta?.configurations ?? [];
-  const configKeys = [...new Set(configs.flatMap((c) => Object.keys(c.properties ?? {})))];
+  const configKeys = [...new Set(configs.flatMap((c) => Object.keys(c.properties ?? {})))].filter((k) => !WEIGHT_KEYS.includes(k));
+  const one = configs.length === 1 ? configs[0] : null;
+  const mass = d.meta?.mass ?? one?.mass;
+  const source = one ? weightSource(one.properties, d.meta?.material) : null;
   return (
     <div className="card-body stack">
       <div className="btn-row">
@@ -137,7 +140,16 @@ function DataCard({ d }: { d: FileDetail }) {
         {d.file.kind !== "drawing" && (
           <>
             <dt>Weight</dt>
-            <dd>{formatWeight(d.meta?.mass)}</dd>
+            <dd>
+              {configs.length > 1 && mass == null ? "See the configurations below" : formatWeight(mass)}
+              {mass != null && source && <span className="muted"> ({source})</span>}
+              {mass == null && configs.length <= 1 && (
+                <p className="muted small">
+                  {d.file.kind === "part" && !one?.properties?.Material ? "Pick a material or type the weight with Edit data card. " : "Type the weight with Edit data card. "}
+                  SOLIDWORKS measures it the first time it is checked in with the 6147 tab, and then the weight is worked out from the material.
+                </p>
+              )}
+            </dd>
           </>
         )}
         {d.latest?.lfsSize != null && (
@@ -171,7 +183,10 @@ function DataCard({ d }: { d: FileDetail }) {
                 {configs.map((c) => (
                   <tr key={c.name}>
                     <td>{c.name}</td>
-                    <td>{formatWeight(c.mass)}</td>
+                    <td>
+                      {formatWeight(c.mass)}
+                      {c.mass != null && weightSource(c.properties) && <span className="muted small"> ({weightSource(c.properties)})</span>}
+                    </td>
                     {configKeys.map((k) => (
                       <td key={k}>{c.properties?.[k] ?? ""}</td>
                     ))}
@@ -377,10 +392,8 @@ function Releases({ d }: { d: FileDetail }) {
                   </>
                 ))}
             </p>
-            {r.packageStatus && <p className="muted small">{
-              { Pending: "Exports pending", NeedsAttention: "Exports need attention", Ready: "Exports ready" }[r.packageStatus]
-            }</p>}
-            {!r.revisedAt && (r.packageStatus === "Pending" || r.packageStatus === "NeedsAttention") && (
+            {r.packageStatus === "NeedsAttention" && <p className="muted small">Some shop files did not upload. Add them again if the shop needs them.</p>}
+            {!r.revisedAt && (
               <div><FinishRelease releaseId={r.id} done={r.shopFiles} /></div>
             )}
             {r.shopFiles.length > 0 && (

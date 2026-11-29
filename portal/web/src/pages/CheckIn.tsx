@@ -3,7 +3,7 @@ import { Check, CircleAlert, FileUp, Upload } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, withRepo } from "../api/client";
-import { refreshWork, useCardRules, useFolders, useMaterialNames, useMe, useMine, useSubsystems } from "../api/hooks";
+import { refreshWork, useCardRules, useFolders, useMaterialChoices, useMe, useMine, useSubsystems } from "../api/hooks";
 import type { Card as CardData, CheckInResult, Inspect, StagedItem } from "../api/types";
 import { uploadFiles } from "../api/upload";
 import { PageHead } from "../layout/Shell";
@@ -40,7 +40,7 @@ export function CheckInPage() {
   const rules = useCardRules();
   const folders = useFolders();
   const subs = useSubsystems();
-  const materials = useMaterialNames();
+  const materials = useMaterialChoices();
   const qc = useQueryClient();
   const [params] = useSearchParams();
   const targetFolder = params.get("folder");

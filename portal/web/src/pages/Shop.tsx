@@ -13,9 +13,8 @@ function ext(name: string) {
 }
 
 function Files({ item }: { item: ShopItem }) {
-  if (item.packageStatus === "Pending") return <span className="muted small">Exports pending</span>;
-  if (item.packageStatus === "NeedsAttention") return <span className="muted small">Exports need attention</span>;
-  if (item.files.length === 0) return <span className="muted small">No manufacturing files</span>;
+  if (item.files.length === 0)
+    return <span className="muted small">{item.packageStatus === "Pending" ? "Files on the way" : "No files"}</span>;
   const files = [...item.files].sort((a, b) => ORDER.indexOf(ext(a.name)) - ORDER.indexOf(ext(b.name)));
   return (
     <span className="shop-files">
@@ -43,7 +42,6 @@ function MadeBox({ item }: { item: ShopItem }) {
       <input
         type="checkbox"
         checked={checked}
-        disabled={item.packageStatus === "Pending" || item.packageStatus === "NeedsAttention"}
         onChange={(e) => {
           const made = e.target.checked;
           setChecked(made);

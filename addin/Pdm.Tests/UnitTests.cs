@@ -622,6 +622,25 @@ namespace Frc6147.Pdm.Tests
         }
 
         [Fact]
+        public void Weight_typed_on_the_web_is_set_in_solidworks()
+        {
+            var meta = JsonNode.Parse("{\"configurations\":[" +
+                "{\"name\":\"Typed\",\"mass\":0.2,\"properties\":{\"Mass source\":\"Measured\"}}," +
+                "{\"name\":\"Same\",\"mass\":0.3,\"properties\":{\"Mass source\":\"Measured\"}}," +
+                "{\"name\":\"Cleared\",\"mass\":0.1,\"properties\":{\"Mass source\":\"Material\"}}," +
+                "{\"name\":\"Plain\",\"mass\":0.1,\"properties\":{\"Mass source\":\"SOLIDWORKS\"}}]}").AsObject();
+            var info = new CadInfo();
+            info.Configurations.Add(new CadConfiguration { Name = "Typed", Mass = 0.1 });
+            info.Configurations.Add(new CadConfiguration { Name = "Same", Mass = 0.3, MeasuredMass = true });
+            info.Configurations.Add(new CadConfiguration { Name = "Cleared", Mass = 0.5, MeasuredMass = true });
+            info.Configurations.Add(new CadConfiguration { Name = "Plain", Mass = 0.1 });
+            var diff = WebCardSync.MassDiff("2027/Robot/Intake/6147-27-IN-0101 Plate.SLDPRT", meta, info);
+            Assert.Equal(2, diff.Count);
+            Assert.Equal(0.2, diff["Typed"]);
+            Assert.Null(diff["Cleared"]);
+        }
+
+        [Fact]
         public void Old_description_becomes_the_name()
         {
             var f = DataCard.Fill(_rules, "2027/Robot/Drivetrain/6147-27-DT-0104 Bracket.SLDPRT",

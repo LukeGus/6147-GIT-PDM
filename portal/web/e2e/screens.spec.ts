@@ -32,7 +32,7 @@ test.describe("admin screens", () => {
     for (const t of ["dark", "light"] as const) {
       await theme(page, t);
       await page.goto("/");
-      await shoot(page, `home-${t}`, () => expect(page.getByText("Rev A", { exact: true }).first()).toBeVisible());
+      await shoot(page, `home-${t}`, () => expect(page.locator("section", { has: page.getByRole("heading", { name: "Recent activity" }) }).getByRole("listitem").first()).toBeVisible());
       await page.goto(part);
       await shoot(page, `file-preview-${t}`, () => expect(page.locator(".viewer")).toHaveAttribute("data-state", "ready"));
       await page.goto(asm);

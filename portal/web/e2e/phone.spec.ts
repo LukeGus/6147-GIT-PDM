@@ -44,7 +44,7 @@ test("a part opens with its 3D view on a phone", async ({ page }) => {
 test("phone screenshots for the docs", async ({ page }) => {
   const out = env.screenshots;
   await page.goto("/");
-  await expect(page.getByText("Rev A", { exact: true }).first()).toBeVisible();
+  await expect(page.locator("section", { has: page.getByRole("heading", { name: "Recent activity" }) }).getByRole("listitem").first()).toBeVisible();
   await page.screenshot({ path: `${out}/phone-home-dark.png`, fullPage: true });
   await page.goto("/done");
   await expect(page.getByRole("heading", { name: "CNC router" })).toBeVisible();

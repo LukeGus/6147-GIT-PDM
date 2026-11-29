@@ -645,6 +645,14 @@ namespace Frc6147.Pdm.AddIn
             Save(doc);
         });
 
+        public void SetMeasuredMasses(string fullPath, IDictionary<string, double?> masses) => On(() =>
+        {
+            var doc = Get(fullPath, true) ?? throw new PdmException("Could not open " + Path.GetFileName(fullPath) + " to set its weight.");
+            foreach (var kv in masses)
+                SetMeasuredMass(doc, kv.Key, kv.Value?.ToString("R", CultureInfo.InvariantCulture));
+            Save(doc);
+        });
+
         private static void PutProperties(ModelDoc2 doc, IDictionary<string, string> fileProps)
         {
             var mgr = doc.Extension.CustomPropertyManager[""];
