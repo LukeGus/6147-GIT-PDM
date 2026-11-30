@@ -2,6 +2,13 @@
 
 Last updated: 2026-11-29.
 
+## Passwords at least 12 characters
+
+- Gitea `[security] MIN_PASSWORD_LENGTH = 12` (config `GITEA_MIN_PASSWORD_LENGTH`). It counts when a password is set or changed, so old passwords keep working until the next change. No leaked password check (Luke's choice).
+- Temporary passwords from the portal Admin page and `scripts/add-member.sh` are now three words and two digits (for example `bark-gear-fern-47`, at least 13 characters).
+- Checked on the live server: an 11 character password gets 400 "password must be at least 12 characters", a 17 character one is taken. Portal unit tests 92 pass, including a new check that 2000 temporary passwords are all long enough.
+- Deployed: Gitea settings (`server/gitea/run-setup.sh`) and portal API release `20261129-195952`.
+
 ## Test accounts blocked
 
 - `pdm-test-a`, `pdm-test-b` and `pdm-e2e` cannot sign in except while a test runs (`scripts/test-accounts.sh`). Test scripts call `pdm_with_test_accounts` (bash) or `Set-PdmTestAccounts` (PowerShell), which turns them on and blocks them again at the end, also on failure.

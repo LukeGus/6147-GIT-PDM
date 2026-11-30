@@ -43,12 +43,14 @@ if [[ "$API_CODE" == 404 ]]; then
         bush card cart cat crab desk duck farm fern gear gem grass hawk mash
         neck pear ram red track wrench)
     digits=23456789
-    random="$(openssl rand -hex 4)"
+    # Three words, so it is never shorter than GITEA_MIN_PASSWORD_LENGTH (12).
+    random="$(openssl rand -hex 5)"
     first=$((16#${random:0:2} % ${#words[@]}))
     second=$((16#${random:2:2} % ${#words[@]}))
-    tens=$((16#${random:4:2} % ${#digits}))
-    ones=$((16#${random:6:2} % ${#digits}))
-    pw="${words[first]}-${words[second]}-${digits:tens:1}${digits:ones:1}"
+    third=$((16#${random:4:2} % ${#words[@]}))
+    tens=$((16#${random:6:2} % ${#digits}))
+    ones=$((16#${random:8:2} % ${#digits}))
+    pw="${words[first]}-${words[second]}-${words[third]}-${digits:tens:1}${digits:ones:1}"
     pdm_set_secret "$key" "$pw"
     body="$(printf '%s' "$pw" | jq -Rs --arg u "$login" --arg n "$name" --arg email "$login@$USER_EMAIL_DOMAIN" \
         '{username:$u, login_name:$u, full_name:$n, email:$email, password:., source_id:0,

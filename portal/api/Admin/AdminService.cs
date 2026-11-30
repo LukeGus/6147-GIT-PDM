@@ -42,13 +42,15 @@ public static partial class TempPassword
         "hawk", "mash", "neck", "pear", "ram", "red", "track", "wrench",
     ];
 
+    // Three words, so it is never shorter than Gitea's minimum of 12.
     public static string Make() =>
-        $"{Words[RandomNumberGenerator.GetInt32(Words.Length)]}-{Words[RandomNumberGenerator.GetInt32(Words.Length)]}-" +
-        $"{RandomNumberGenerator.GetInt32(2, 10)}{RandomNumberGenerator.GetInt32(2, 10)}";
+        $"{Word()}-{Word()}-{Word()}-{RandomNumberGenerator.GetInt32(2, 10)}{RandomNumberGenerator.GetInt32(2, 10)}";
+
+    private static string Word() => Words[RandomNumberGenerator.GetInt32(Words.Length)];
 
     public static bool LooksRight(string p) => Shape().IsMatch(p);
 
-    [GeneratedRegex("^[a-hjkmnp-z]{3,}-[a-hjkmnp-z]{3,}-[2-9]{2}$")]
+    [GeneratedRegex("^[a-hjkmnp-z]{3,}-[a-hjkmnp-z]{3,}-[a-hjkmnp-z]{3,}-[2-9]{2}$")]
     private static partial Regex Shape();
 }
 

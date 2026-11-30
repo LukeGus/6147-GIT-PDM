@@ -54,6 +54,7 @@ EGRESS_MODE = strict
 ALLOWED_HOST_LIST = {{WEBHOOK_ALLOWED_HOSTS}}
 ; Caddy on this server is the only proxy, so client IPs in logs are real
 REVERSE_PROXY_TRUSTED_PROXIES = 127.0.0.0/8,::1/128
+MIN_PASSWORD_LENGTH = {{GITEA_MIN_PASSWORD_LENGTH}}
 
 [session]
 COOKIE_SECURE = true

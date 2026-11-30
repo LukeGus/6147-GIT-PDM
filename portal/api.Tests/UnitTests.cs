@@ -282,3 +282,17 @@ public class WebApiTests
         Assert.DoesNotContain((char)0x2014, msg);
     }
 }
+
+public class TempPasswordTests
+{
+    [Fact]
+    public void IsLongEnoughForGitea()
+    {
+        for (var i = 0; i < 2000; i++)
+        {
+            var p = Pdm.Portal.Admin.TempPassword.Make();
+            Assert.True(p.Length >= 12, p);
+            Assert.True(Pdm.Portal.Admin.TempPassword.LooksRight(p), p);
+        }
+    }
+}
