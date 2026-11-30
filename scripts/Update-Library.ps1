@@ -39,7 +39,7 @@ function Write-LibraryLog([string]$message) {
 
 # Parts checked in by pdm.exe get no website picture or 3D view, so make them here.
 function Add-LibraryPreview([string]$path, $detail) {
-    if (@($detail.previews) -contains 'preview.png' -and @($detail.previews) -contains 'preview.glb') { return }
+    if (@($detail.previews) -contains 'preview.png') { return }
     $oid = $detail.latest.lfsOid
     if ($oid -notmatch '^[0-9a-f]{64}$') { throw "No file content for $path." }
     $full = Join-Path $vault $path
@@ -50,6 +50,11 @@ function Add-LibraryPreview([string]$path, $detail) {
     $made = $script:cad.Previews($full, $out)
     foreach ($pair in @(@('preview.png', $made[0], 'image/png'), @('preview.glb', $made[1], 'model/gltf-binary'))) {
         if (!$pair[1]) { throw "SOLIDWORKS did not make $($pair[0]) for $path." }
+        # A 3D view over the portal limit is left out. The website shows the picture instead.
+        if ($pair[0] -eq 'preview.glb' -and (Get-Item -LiteralPath $pair[1]).Length -gt 1MB * [int](Get-PdmConfig PORTAL_MAX_PREVIEW_MB)) {
+            Write-LibraryLog "The 3D view of $path is over PORTAL_MAX_PREVIEW_MB, so only the picture is saved."
+            continue
+        }
         Invoke-WebRequest -UseBasicParsing -DisableKeepAlive -Method Put -Uri "$portal/blobs/$oid/$($pair[0])" -Headers $portalHeaders `
             -ContentType $pair[2] -InFile $pair[1] | Out-Null
     }
@@ -146,7 +151,7 @@ try {
                 }
                 if ($isVendor) { $card.Source = $entry.source }
                 if (!$script:cad) { $script:cad = New-LibraryCad }
-                $configs = $script:cad.Make($step, $destination, $template, [string]$entry.shape, [double[]]@($entry.mm | Where-Object { $_ }),
+                $configs = $script:cad.Make($step, $destination, $template, [string]$entry.shape, $(if ($entry.mm) { [double[]]@($entry.mm) } else { [double[]]@() }),
                     [string[]]@($card.Keys), [string[]]@($card.Values))
                 $limit = $partLimit
                 if ($Content -eq 'Library' -and $isVendor -and $entry.sizeClass -eq 'module') {
@@ -183,7 +188,7 @@ try {
             Write-LibraryLog "Released $path."
         } catch {
             $failed++
-            Write-LibraryLog "Skipped $($entry.pn). $($_.Exception.Message)"
+            Write-LibraryLog "Skipped $($entry.pn). $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
             if (Invoke-VaultGit status --porcelain) { throw 'Review the interrupted check-in before restarting.' }
         }
     }
