@@ -22,6 +22,32 @@ mkdir -p "$STATE_DIR"
 exec 9> /run/pdm-backup.lock
 flock -n 9 || die "Another backup is running"
 
+# Report runs to Healthchecks.io when server/monitor is set up. Silence or a failure sends an email.
+CLEANUP=""
+PING=""
+if [[ -f /etc/pdm-monitor/ping.env ]]; then
+    # shellcheck disable=SC1091
+    source /etc/pdm-monitor/ping.env
+    case "${1:-}" in
+        run) PING="${HC_PING_BACKUP:-}" ;;
+        check | lock-test) PING="${HC_PING_RESTORE:-}" ;;
+    esac
+fi
+hc_ping() { [[ -n "$PING" ]] && curl -fsS --max-time 10 --retry 5 -o /dev/null --data-binary @- "$PING$1" || true; }
+on_exit() {
+    local rc=$?
+    [[ -n "$CLEANUP" ]] && rm -rf "$CLEANUP"
+    { echo "pdm-backup ${1:-} on $BACKUP_HOST ended with exit code $rc"
+      [[ -n "${INVOCATION_ID:-}" ]] && journalctl -q -o cat _SYSTEMD_INVOCATION_ID="$INVOCATION_ID" -n 40 2>/dev/null
+    } | hc_ping "/$rc"
+}
+if [[ -n "$PING" ]]; then
+    echo "pdm-backup ${1:-} started" | hc_ping /start
+    trap 'on_exit "${1:-}"' EXIT
+else
+    trap '[[ -n "$CLEANUP" ]] && rm -rf "$CLEANUP"' EXIT
+fi
+
 
 # Signed S3 request to R2 with the server's key. The key goes in on stdin, not the command line.
 r2() {
@@ -88,7 +114,7 @@ cmd_check() {
     rm -rf "$BACKUP_RESTORE_DIR"
     mkdir -p "$BACKUP_RESTORE_DIR"
     chmod 700 "$BACKUP_RESTORE_DIR"
-    trap 'rm -rf "$BACKUP_RESTORE_DIR"' EXIT
+    CLEANUP="$BACKUP_RESTORE_DIR"
     restic restore latest --host "$BACKUP_HOST" --target "$BACKUP_RESTORE_DIR"
     local r="$BACKUP_RESTORE_DIR" fails=0 n=0 f db
     for db in $BACKUP_DATABASES; do

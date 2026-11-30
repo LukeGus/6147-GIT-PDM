@@ -11,11 +11,13 @@ source ./env.sh
 
 KEYS=(CT_HOSTNAME POSTGRES_PORT GITEA_DB_NAME PORTAL_DB_NAME GITEA_LFS_DIR GITEA_DATA_DIR
     BACKUP_BUCKET BACKUP_PREFIX BACKUP_TIME BACKUP_KEEP_DAYS BACKUP_KEEP_MONTHS BACKUP_CHECK_PERCENT BACKUP_MAX_AGE_HOURS
-    BACKUP_STAGING_DIR BACKUP_RESTORE_DIR BACKUP_PATHS BACKUP_LOCK_TEST_PREFIX
+    BACKUP_STAGING_DIR BACKUP_RESTORE_DIR BACKUP_PATHS BACKUP_LOCK_TEST_PREFIX BACKUP_RESTORE_DAY BACKUP_RESTORE_TIME
     RESTIC_VERSION RESTIC_SHA256 RESTIC_GPG_FINGERPRINT
     RESTIC_PASSWORD R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY)
 for k in "${KEYS[@]}"; do [[ -n "${!k:-}" ]] || die "$k is not set"; done
 [[ "$BACKUP_TIME" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || die "BACKUP_TIME must be HH:MM"
+[[ "$BACKUP_RESTORE_TIME" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || die "BACKUP_RESTORE_TIME must be HH:MM"
+[[ "$BACKUP_RESTORE_DAY" =~ ^([1-9]|1[0-9]|2[0-8])$ ]] || die "BACKUP_RESTORE_DAY must be 1 to 28"
 
 put_file() {
     local dest="$1" mode="$2" tmp
@@ -125,12 +127,12 @@ ExecStart=/usr/local/sbin/pdm-backup lock-test
 Nice=10
 IOSchedulingClass=idle
 EOF
-put_file /etc/systemd/system/pdm-backup-check.timer 644 <<'EOF' || true
+put_file /etc/systemd/system/pdm-backup-check.timer 644 <<EOF || true
 [Unit]
 Description=6147 PDM monthly backup restore test
 
 [Timer]
-OnCalendar=*-*-02 05:00:00
+OnCalendar=*-*-$(printf '%02d' "$BACKUP_RESTORE_DAY") $BACKUP_RESTORE_TIME:00
 Persistent=true
 
 [Install]

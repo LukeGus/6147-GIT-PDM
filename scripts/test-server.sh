@@ -24,6 +24,8 @@ echo "== Services on the server"
 for s in postgresql gitea caddy pdm-portal; do
     check "$s is running" ct "systemctl is-active --quiet $s"
 done
+check "health check timer is on" ct "systemctl is-active --quiet pdm-health.timer"
+check "health check passes" ct "sudo pdm-health show >/dev/null"
 ((fails == 0)) || exit "$fails"
 listen="$(ct "sudo ss -ltnH")"
 only_local() {

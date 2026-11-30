@@ -459,10 +459,39 @@ On the server (`ssh pdmadmin@100.126.255.55`):
 
 Backup files cannot be deleted for 30 days (R2 bucket lock), even with the server's key. To get one file back, restore it to a folder with `--target` and copy it over. For CAD files, use History in the add-in first.
 
+### Alerts by email
+
+Healthchecks.io (free plan) emails the address on its account when something breaks. Nothing is sent while all is well. Three checks, all tagged `6147-pdm`:
+
+| Check | Reports | Email when |
+|---|---|---|
+| 6147 PDM server | every 5 minutes (`pdm-health.timer`) | a service is down, a disk is over 90% full, the website or Gitea does not answer through Cloudflare, or a certificate has under 14 days left. Two failed runs in a row are needed, so one blip does not send an email. Also when no report comes for 15 minutes (server down). |
+| 6147 PDM nightly backup | each night's backup | the backup fails, or no backup finished 3 hours after 03:30 |
+| 6147 PDM monthly restore test | the restore and lock tests | a test fails, or none ran 8 hours after the 2nd at 05:00 |
+
+The email says what failed. You get one email when a check goes down, not one every 5 minutes.
+
+Set up (safe to run again):
+```bash
+bash server/monitor/run-setup.sh   # makes or updates the checks, installs pdm-health on the server
+bash server/backup/run-setup.sh    # the backup reports its runs (only needed once after an update)
+```
+It needs `HEALTHCHECKS_API_KEY`: on healthchecks.io open the project's Settings, API Access, Create next to "API key" (not read-only). Save it in a normal PowerShell window with `Set-PdmSecret HEALTHCHECKS_API_KEY (Read-Host "value")`. Limits and times are the `MONITOR_*` keys in config.
+
+To change who gets the email: on healthchecks.io, Integrations, add an Email integration for the new address and turn it on for the three checks. Keep the Account's Email Reports off so only failures send mail.
+
+Check:
+```bash
+bash server/monitor/check.sh               # timer on, server healthy, all three checks up
+bash server/monitor/check.sh --test-email  # also sends one test failure email
+```
+
+On the server: `sudo pdm-health show` runs every check and prints the result without reporting. `sudo journalctl -u pdm-health -n 20` shows the last runs.
+
 #### Restore everything onto a new server
 
 Not rehearsed yet. Read it through before you start.
-1. Build the server: `bash infra/container/run-base.sh`, `bash server/gitea/run-setup.sh`, `bash portal/run-deploy.sh`, `bash portal/web/run-deploy.sh`, then `bash server/backup/run-setup.sh`. It finds the existing backup and does not make a new one.
+1. Build the server: `bash infra/container/run-base.sh`, `bash server/gitea/run-setup.sh`, `bash portal/run-deploy.sh`, `bash portal/web/run-deploy.sh`, then `bash server/backup/run-setup.sh`. It finds the existing backup and does not make a new one. Run `bash server/monitor/run-setup.sh` last.
 2. On the server, stop everything that writes: `sudo systemctl stop pdm-backup.timer gitea pdm-portal`.
 3. Put the files back: `sudo pdm-backup restic restore latest --target /`.
 4. User ids can differ on a new server, so fix owners: `sudo chown -R git:git /var/lib/gitea` and `sudo chown -R pdm-portal:pdm-portal /var/lib/pdm-portal`.
@@ -470,6 +499,15 @@ Not rehearsed yet. Read it through before you start.
 6. Start again: `sudo systemctl start gitea pdm-portal pdm-backup.timer`. Then run `bash server/gitea/admin-setup.sh` and `bash scripts/test-server.sh`.
 
 If the add-in says the package does not match the file on the server, check History and the portal's Releases tab before changing anything. The pending record is in `%LOCALAPPDATA%\6147 PDM\data\default\shop\<file id>.json`. It records the commit and package folder. If the check-in was rejected and no release exists for that commit, rename the pending record to keep it for inspection. Correct the file, check in and choose Release again. If the portal has already tagged the version, keep its pending record and finish uploading that package.
+
+## Second admin
+
+So the PDM keeps running if Luke is away or graduates. Do this once with the mentor admin.
+1. Give them a Gitea account in the Admins team (portal Admin page).
+2. Share the secrets: put every value from `C:\Users\Luke\.6147-pdm\secrets.env` in a shared password manager vault both of you can open. The names are in `config/secret-names.txt`. Without `RESTIC_PASSWORD` nobody can open the backups.
+3. Invite them to the Tailscale network, so `ssh pdmadmin@100.126.255.55` works for them. SSH only works over Tailscale.
+4. Add them to the Vultr, Cloudflare and Healthchecks.io accounts (each has team or member settings), so they can pay, change DNS and get the alert emails.
+5. On their PC: clone this repo, write the secrets file from the password manager, and run `bash scripts/check-config.sh`, `bash server/monitor/check.sh` and `bash server/backup/check.sh`. All three should pass.
 
 ## Later
 

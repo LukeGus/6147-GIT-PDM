@@ -1,6 +1,17 @@
 # State
 
-Last updated: 2026-11-29.
+Last updated: 2026-11-30.
+
+## Failure emails
+
+- Healthchecks.io (free Hobbyist plan, 20 checks) emails Luke only when something breaks. The address is on the Healthchecks.io account, not in the repo.
+- `server/monitor/`: `run-setup.sh` makes or updates three checks through the Healthchecks.io API v3 (`unique: ["slug"]`, so safe to run again) and installs `pdm-health` on the server. `check.sh` checks it all, `--test-email` sends one test failure.
+- `pdm-health.timer` runs every 5 minutes: services (`MONITOR_SERVICES`), disk use on `/` and the data disk, `api/health` and Gitea `api/healthz` through Cloudflare, and certificate days for both hosts. It reports a failure after 2 failed runs in a row. No report for 15 minutes also sends an email.
+- `pdm-backup run`, `check` and `lock-test` report start, exit code and the last log lines to their own checks. A failure or a missed night sends an email.
+- The monthly restore test time is now config (`BACKUP_RESTORE_DAY`, `BACKUP_RESTORE_TIME`), same as before (2nd, 05:00).
+- Tested 2026-11-30: all three checks up after a real backup and lock test, `check.sh --test-email` sent a test failure.
+- RUNBOOK has a new "Second admin" checklist (secrets in a shared password manager, Tailscale, accounts).
+- New config keys: `HEALTHCHECKS_API_URL`, `MONITOR_*`, `BACKUP_RESTORE_DAY`, `BACKUP_RESTORE_TIME`. New secret: `HEALTHCHECKS_API_KEY`.
 
 ## Better parts library, add-in 0.9.29
 
@@ -506,6 +517,7 @@ Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22
 ## Later
 - [ ] Add the team roster now that the server is public
 - [ ] Rehearse a full rebuild of a new server from the backup
-- [ ] Alerts when a backup fails (now only `server/backup/check.sh`)
+- [x] Alerts when a backup fails or the server is down (`server/monitor/`)
+- [ ] Second admin set up (RUNBOOK, Second admin)
 - [ ] Add official 2027 Field and Kit of Parts CAD after kickoff
 - [ ] Season rollover script
