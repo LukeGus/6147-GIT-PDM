@@ -72,6 +72,19 @@ The download button at the top of the portal opens the Downloads page, which lin
    Use `-PackageOnly` for a local build. Use `-PublishOnly -Version <version>` to retry publishing the exact saved packages in `addin/out/g9-package-<version>`. The feed accepts new versions in increasing order. Open the page and verify the version before raising the minimum.
 5. Set `ADDIN_MIN_VERSION` in `config/vultr.env` to the oldest supported release and rerun `bash portal/run-deploy.sh`. Use `0.0.0` during pilots to allow older clients. With the minimum enabled, verify it using `bash server/hooks/test-addin-version.sh` and the dedicated portal test repo. Approved admin vault maintenance uses the `pdm-maintenance` push option with the configured Gitea admin account.
 
+### GitHub builds and signing
+
+The repo is public on GitHub (https://github.com/LukeGus/6147-GIT-PDM, MIT license). `.github/workflows/addin.yml` builds, tests and packages the add-in on every add-in change. A tag `v<ADDIN_VERSION>` (for example `v0.9.26`) also makes a GitHub release with the three installers. The tag must match `ADDIN_VERSION`.
+
+1. Set `ADDIN_VERSION` in both config files, commit and push.
+2. `git tag v<version>` and `git push origin v<version>`.
+3. When signing is on, approve both signing requests in SignPath (add-in files, then installers). The job waits up to 2 hours for each.
+4. Download the installers from the release and publish them to the team feed with `powershell -File scripts\release-addin.ps1 -PublishOnly -Version <version>` after copying them into `addin/out/g9-package-<version>`.
+
+Signing turns on when the SignPath project exists. In SignPath, add the GitHub connector to the project and add two artifact configurations named `stage` and `installers`, with the XML from `.signpath/artifact-configurations/`. In GitHub (Settings, Secrets and variables, Actions), add the secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_POLICY_SLUG`. The rules are in `docs/CODE_SIGNING.md`. Only our own files get signed, never MinGit, Git LFS or NuGet DLLs.
+
+Never put team names, student names or screenshots with real people in the repo. It is public.
+
 To replace a dev install, close SOLIDWORKS and run `powershell -File addin\Install-Dev.ps1 -Uninstall` once, then use the portal installer. The existing machine key can stay. After that, remove the add-in from Windows Installed apps.
 
 ## The server
@@ -339,7 +352,8 @@ Install the pinned .NET SDK for your user (safe to run again):
 powershell -File scripts\Install-DotnetSdk.ps1
 ```
 It goes to `%LOCALAPPDATA%\Microsoft\dotnet` and is not put on PATH (the machine dotnet would win). Build scripts call it by full path.
-Config keys: `DOTNET_SDK_VERSION`, `SW_INSTALL_DIR` (interop DLLs come from its `api\redist`), `ADDIN_INSTALL_DIR`.
+Config keys: `DOTNET_SDK_VERSION`, `SW_INSTALL_DIR` (the CAD test scripts use the interop DLLs in its `api\redist`), `ADDIN_INSTALL_DIR`.
+The add-in itself builds without SOLIDWORKS. It uses the SolidWorks.Interop NuGet packages 32.1.0 (the 2024 API, signed by Dassault) and embeds the types it uses, so no Dassault DLLs ship. Calls added after 2024 (`IsActiveTab`, `GetTaskpaneViewWndx64`) are late bound. CI installs Inno Setup with `scripts\Install-InnoSetup.ps1` (`ADDIN_INNO_VERSION`, `ADDIN_INNO_SHA256`).
 
 ## Add-in registration on a PC
 SOLIDWORKS only loads add-ins listed in `HKLM\SOFTWARE\SolidWorks\Addins`. That one key needs admin, once per PC. Everything else is per user. Details: `docs/notes/spike-results.md`.

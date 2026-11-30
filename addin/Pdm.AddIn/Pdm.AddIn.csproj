@@ -10,10 +10,12 @@
     <RootNamespace>Frc6147.Pdm.AddIn</RootNamespace>
   </PropertyGroup>
 
-  <Target Name="CheckSwInstallDir" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="'$(SwInstallDir)' == ''" Text="SwInstallDir is not set. Build with addin\Build-Addin.ps1." />
-    <Error Condition="!Exists('$(SwRedist)\SolidWorks.Interop.sldworks.dll')" Text="No SOLIDWORKS interop DLLs in $(SwRedist). Check SW_INSTALL_DIR in config." />
-  </Target>
+  <!-- SOLIDWORKS interop DLLs (signed by Dassault) are only used to build. Their types are embedded, so none ship. -->
+  <ItemGroup>
+    <PackageReference Include="SolidWorks.Interop.sldworks" Version="32.1.0" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="SolidWorks.Interop.swconst" Version="32.1.0" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="SolidWorks.Interop.swpublished" Version="32.1.0" GeneratePathProperty="true" ExcludeAssets="all" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Pdm.Core\Pdm.Core.csproj" />
@@ -22,16 +24,16 @@
 
   <ItemGroup>
     <Reference Include="SolidWorks.Interop.sldworks">
-      <HintPath>$(SwRedist)\SolidWorks.Interop.sldworks.dll</HintPath>
-      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <HintPath>$(PkgSolidWorks_Interop_sldworks)\lib\netstandard2.0\SolidWorks.Interop.sldworks.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
     </Reference>
     <Reference Include="SolidWorks.Interop.swconst">
-      <HintPath>$(SwRedist)\SolidWorks.Interop.swconst.dll</HintPath>
-      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <HintPath>$(PkgSolidWorks_Interop_swconst)\lib\netstandard2.0\SolidWorks.Interop.swconst.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
     </Reference>
     <Reference Include="SolidWorks.Interop.swpublished">
-      <HintPath>$(SwRedist)\SolidWorks.Interop.swpublished.dll</HintPath>
-      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <HintPath>$(PkgSolidWorks_Interop_swpublished)\lib\netstandard2.0\SolidWorks.Interop.swpublished.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
     </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
@@ -41,6 +43,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
 
   <ItemGroup>

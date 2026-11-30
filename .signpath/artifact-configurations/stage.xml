@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "stage": the add-in build folder. Only our own files are signed. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Frc6147.Pdm.AddIn.dll">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="Frc6147.Pdm.Core.dll">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="pdm.exe">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

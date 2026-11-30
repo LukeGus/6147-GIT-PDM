@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "installers": the setup exe, the user MSI, and the machine MSI in machine/. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="6147-PDM-*-Setup.exe">
+      <authenticode-sign/>
+    </pe-file>
+    <msi-file path="6147-PDM-*.msi">
+      <authenticode-sign/>
+    </msi-file>
+    <directory path="machine">
+      <msi-file path="6147-PDM-*-Machine.msi">
+        <authenticode-sign/>
+      </msi-file>
+    </directory>
+  </zip-file>
+</artifact-configuration>

@@ -6,8 +6,8 @@ Import-PdmConfig | Out-Null
 $build = Join-Path $repo 'addin/Pdm.AddIn/bin/Release/net48'
 $output = Join-Path ([IO.Path]::GetTempPath()) ('6147-cad-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($output) | Out-Null
-$refs = @('SolidWorks.Interop.sldworks.dll','SolidWorks.Interop.swconst.dll','Frc6147.Pdm.Core.dll')
-$refs = @($refs | ForEach-Object { Join-Path $build $_ })
+$redist = Join-Path (Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)) 'api\redist'
+$refs = @((Join-Path $redist 'SolidWorks.Interop.sldworks.dll'), (Join-Path $redist 'SolidWorks.Interop.swconst.dll'), (Join-Path $build 'Frc6147.Pdm.Core.dll'))
 foreach ($dll in $refs) { [Reflection.Assembly]::LoadFrom($dll) | Out-Null }
 Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName PresentationFramework
@@ -35,7 +35,9 @@ using SolidWorks.Interop.swconst;
 public static class CadHostTest {
     public static void Run(string build, string output, string exe, string templates) {
         var addin = Assembly.LoadFrom(Path.Combine(build, "Frc6147.Pdm.AddIn.dll"));
-        var sw = (SldWorks)addin.GetType("Frc6147.Pdm.AddIn.SwSession").GetMethod("Start").Invoke(null, new object[] { exe });
+        var sw = (SldWorks)addin.GetType("Frc6147.Pdm.AddIn.SwSession").GetMethod("Start").Invoke(null, new object[] { exe, null, System.Threading.CancellationToken.None });
+        var materialPref = (int)swUserPreferenceStringValue_e.swFileLocationsMaterialDatabases;
+        var materialLocations = sw.GetUserPreferenceStringValue(materialPref);
         try {
             sw.Visible = true;
             var type = Assembly.LoadFrom(Path.Combine(build, "Frc6147.Pdm.AddIn.dll")).GetType("Frc6147.Pdm.AddIn.SwHost", true);
@@ -97,12 +99,12 @@ public static class CadHostTest {
             if (info.Properties["Name"] != "Edited on the data card" || info.Configurations.Single().Properties["Material"] != "Rehearsal PETG" ||
                 !info.Configurations.Single().MeasuredMass || Math.Abs(info.Mass.Value - 0.4) > 0.00001)
                 throw new Exception("Card edits did not reach SOLIDWORKS.");
-            call("ExportShop", new object[] { part, output, "Plate A", info });
+            call("ExportShop", new object[] { part, output, "Plate A", info, null });
             var bodies = (object[])((PartDoc)doc).GetBodies2((int)swBodyType_e.swSolidBody, true);
             var face = (Face2)((object[])((Body2)bodies[0]).GetFaces())[0];
             if (!((Entity)face).Select4(false, null)) throw new Exception("Could not select the DXF face.");
             info.Configurations.Single().Properties["Process"] = "CNC router";
-            call("ExportShop", new object[] { part, output, "Router A", info });
+            call("ExportShop", new object[] { part, output, "Router A", info, null });
             create(swUserPreferenceStringValue_e.swDefaultTemplateAssembly, asm, null);
             call("InsertComponent", new object[] { part });
             host.SaveAll(new[] { asm });
@@ -126,7 +128,7 @@ public static class CadHostTest {
                 var box = (double[])note.GetExtent();
                 if (box[3] > .267) throw new Exception("Title text runs off the sheet: " + note.GetText());
             }
-            call("ExportShop", new object[] { drawing, output, "Drawing A", null });
+            call("ExportShop", new object[] { drawing, output, "Drawing A", null, null });
             call("CopyCad", new object[] { part, copy });
             call("CloseClean", new object[] { asm });
             call("RepointClosed", new object[] { asm, part, copy });
@@ -147,7 +149,7 @@ public static class CadHostTest {
             host.SaveAll(new[] { sheet });
             var sheetInfo = host.Describe(sheet);
             sheetInfo.Configurations.Single().Properties["Process"] = "Laser";
-            call("ExportShop", new object[] { sheet, output, "Laser A", sheetInfo });
+            call("ExportShop", new object[] { sheet, output, "Laser A", sheetInfo, null });
             foreach (var ext in new[] { "*.step", "*.stl", "*.pdf", "*.dxf" })
                 if (!Directory.GetFiles(output, ext).Any(p => new FileInfo(p).Length > 0)) throw new Exception("Missing " + ext);
             var historic = Directory.CreateDirectory(Path.Combine(output, "history")).FullName;
@@ -159,7 +161,7 @@ public static class CadHostTest {
                 if (old.GetProcessID() == sw.GetProcessID() || !((ModelDoc2)old.ActiveDoc).IsOpenedReadOnly())
                     throw new Exception("The old version is not isolated and read-only.");
             } finally { old.ExitApp(); }
-        } finally { sw.ExitApp(); }
+        } finally { sw.SetUserPreferenceStringValue(materialPref, materialLocations); sw.ExitApp(); }
     }
 }
 '@

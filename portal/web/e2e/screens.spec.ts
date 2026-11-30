@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { env, num, STATE } from "./env";
 
 // Screenshots for docs/STATE.md. Saved to docs/screenshots/g6, dark and light. Phone shots are in phone.spec.ts.
@@ -16,11 +16,11 @@ async function theme(page: Page, t: "dark" | "light") {
   await page.evaluate((v) => localStorage.setItem("pdm.theme", v), t);
 }
 
-async function shoot(page: Page, name: string, ready: () => Promise<unknown>) {
+async function shoot(page: Page, name: string, ready: () => Promise<unknown>, mask: Locator[] = []) {
   await ready();
   await page.locator(".who").waitFor();
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true, mask });
 }
 
 test.describe("admin screens", () => {
@@ -57,7 +57,8 @@ test.describe("admin screens", () => {
     await page.goto("/deleted");
     await shoot(page, "deleted-dark", () => expect(page.getByRole("link", { name: "Old Spacer" })).toBeVisible());
     await page.goto("/admin");
-    await shoot(page, "admin-people-dark", () => expect(page.getByText(/system and test accounts/)).toBeVisible());
+    // The repo is public, so hide real names.
+    await shoot(page, "admin-people-dark", () => expect(page.getByText(/system and test accounts/)).toBeVisible(), [page.locator("tbody td:first-child")]);
     await page.getByRole("tab", { name: "Storage and test data" }).click();
     await shoot(page, "admin-storage-dark", () => expect(page.getByRole("meter")).toBeVisible());
     await page.goto("/checkouts");

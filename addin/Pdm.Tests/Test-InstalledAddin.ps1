@@ -10,7 +10,6 @@ Import-PdmConfig | Out-Null
 if (Get-Process SLDWORKS -ErrorAction SilentlyContinue) { throw 'Close SOLIDWORKS before starting this test.' }
 $install = Expand-PdmPath (Get-PdmConfig ADDIN_INSTALL_DIR)
 $activeDll = Join-Path $install 'app\Frc6147.Pdm.AddIn.dll'
-$build = Join-Path $repo "addin\out\g9-stage-$ExpectedVersion"
 $swExe = Join-Path (Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)) 'SLDWORKS.exe'
 $boot = Join-Path $install 'logs\addin-start.log'
 
@@ -22,20 +21,19 @@ function Get-InstalledVersion {
 if ((Get-InstalledVersion) -ne $ExpectedVersion) { throw "Expected $ExpectedVersion before opening SOLIDWORKS." }
 $oldLength = 0
 if (Test-Path $boot) { $oldLength = (Get-Item -LiteralPath $boot).Length }
-$interop = Join-Path $build 'SolidWorks.Interop.sldworks.dll'
+$interop = Join-Path (Expand-PdmPath (Get-PdmConfig SW_INSTALL_DIR)) 'api\redist\SolidWorks.Interop.sldworks.dll'
 [Reflection.Assembly]::LoadFrom($interop) | Out-Null
 Add-Type -ReferencedAssemblies $interop -TypeDefinition @'
 public static class InstalledCadTest {
-    public static void Close(object application) {
-        ((SolidWorks.Interop.sldworks.ISldWorks)application).ExitApp();
+    public static void Close() {
+        ((SolidWorks.Interop.sldworks.ISldWorks)System.Runtime.InteropServices.Marshal.GetActiveObject("SldWorks.Application")).ExitApp();
     }
 }
 '@
-$addin = [Reflection.Assembly]::LoadFrom((Join-Path $build 'Frc6147.Pdm.AddIn.dll'))
-$session = $addin.GetType('Frc6147.Pdm.AddIn.SwSession').GetMethod('Start').CreateDelegate([Func[string,object]])
-$sw = $session.Invoke($swExe)
+# A normal start, like a student opening SOLIDWORKS. A worker session would skip the add-in on purpose.
+$process = Start-Process -FilePath $swExe -PassThru
 try {
-    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    $deadline = [DateTime]::UtcNow.AddSeconds(120)
     do {
         if (Test-Path $boot) {
             $read = [IO.File]::Open($boot, 'Open', 'Read', 'ReadWrite')
@@ -59,7 +57,8 @@ try {
         Write-Host "PASS: update $UpdateTo downloaded and waited for SOLIDWORKS to close"
     }
 } finally {
-    [InstalledCadTest]::Close($sw)
+    try { [InstalledCadTest]::Close() } catch { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+    $process.WaitForExit(60000) | Out-Null
 }
 if ($UpdateTo) {
     $deadline = [DateTime]::UtcNow.AddSeconds(90)

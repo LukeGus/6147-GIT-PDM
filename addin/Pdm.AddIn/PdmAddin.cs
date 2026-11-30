@@ -94,7 +94,7 @@ namespace Frc6147.Pdm.AddIn
             if (!_taskPane.DisplayWindowFromHandlex64(_host.Handle.ToInt64()))
                 throw new InvalidOperationException("Could not display the 6147 task pane.");
             _taskPane.TaskPaneActivateNotify += OnPaneActivate;
-            if (_taskPane.IsActiveTab()) OnPaneActivate();
+            if (PaneIsActive()) OnPaneActivate();
 
             _sw.FileOpenPostNotify += OnFileOpenPost;
             _sw.ActiveModelDocChangeNotify += OnActiveDocChange;
@@ -120,11 +120,14 @@ namespace Frc6147.Pdm.AddIn
         {
             _app.Post(() =>
             {
-                if (_taskPane != null && _taskPane.IsActiveTab())
-                    _host?.FitToPane(new IntPtr(_taskPane.GetTaskpaneViewWndx64()));
+                if (_taskPane != null && PaneIsActive())
+                    _host?.FitToPane(new IntPtr((long)((dynamic)_taskPane).GetTaskpaneViewWndx64()));
             });
             return 0;
         }
+
+        // Newer than the 2024 interop the build uses, so these are called late bound.
+        private bool PaneIsActive() => (bool)((dynamic)_taskPane).IsActiveTab();
 
         public bool DisconnectFromSW()
         {

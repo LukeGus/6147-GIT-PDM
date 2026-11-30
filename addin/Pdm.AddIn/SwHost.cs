@@ -616,8 +616,13 @@ namespace Frc6147.Pdm.AddIn
             }
             var preference = (int)swUserPreferenceStringValue_e.swFileLocationsMaterialDatabases;
             var locations = _app.GetUserPreferenceStringValue(preference) ?? "";
-            if (!locations.Split(';').Contains(folder, StringComparer.OrdinalIgnoreCase))
-                _app.SetUserPreferenceStringValue(preference, string.IsNullOrWhiteSpace(locations) ? folder : locations + ";" + folder);
+            // SOLIDWORKS finds the database by file name in the first folder that has it, so this vault goes first
+            // and other vaults' profile folders are dropped.
+            var others = locations.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(l => !l.TrimEnd('\\').EndsWith(Path.Combine(".git", "pdm-materials"), StringComparison.OrdinalIgnoreCase));
+            var wanted = string.Join(";", new[] { folder }.Concat(others));
+            if (!string.Equals(wanted, locations, StringComparison.OrdinalIgnoreCase))
+                _app.SetUserPreferenceStringValue(preference, wanted);
             return path;
         }
 

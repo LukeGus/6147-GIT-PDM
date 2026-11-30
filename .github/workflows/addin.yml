@@ -1,0 +1,136 @@
+# Builds, tests and packages the add-in. A v<version> tag also makes a GitHub release.
+# Signing turns on once the SignPath repo variables and secret are set (see docs/RUNBOOK.md).
+name: Add-in
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['addin/**', 'config/**', 'scripts/release-addin.ps1', 'scripts/Install-*.ps1', 'scripts/Lib.psm1', '.github/workflows/addin.yml', '.signpath/**']
+  pull_request:
+    paths: ['addin/**', 'config/**', 'scripts/release-addin.ps1', 'scripts/Install-*.ps1', 'scripts/Lib.psm1', '.github/workflows/addin.yml', '.signpath/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  addin:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: powershell
+    env:
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && github.ref_type == 'tag' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Version
+        run: |
+          $v = (Select-String -Path config\vultr.env -Pattern '^ADDIN_VERSION=(.+)$').Matches[0].Groups[1].Value.Trim()
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "v$v") { throw "Tag ${{ github.ref_name }} does not match ADDIN_VERSION $v." }
+          "VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Install .NET SDK
+        run: powershell -File scripts\Install-DotnetSdk.ps1
+
+      - name: Build
+        run: powershell -File addin\Build-Addin.ps1 -OutDir out\stage -BuildVersion $env:VERSION -Released
+
+      - name: Unit tests
+        working-directory: addin
+        run: |
+          $env:DOTNET_ROOT = "$env:LOCALAPPDATA\Microsoft\dotnet"
+          & "$env:DOTNET_ROOT\dotnet.exe" test --project Pdm.Tests/Pdm.Tests.csproj --configuration Release --no-build -- --filter-not-trait 'Category=Integration'
+
+      - name: Upload build
+        id: stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage
+          path: addin/out/stage
+
+      - name: Sign add-in files
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: stage
+          github-artifact-id: ${{ steps.stage.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: addin/out/stage-signed
+
+      - name: Use signed files
+        if: env.SIGN == 'true'
+        run: |
+          Remove-Item -Recurse -Force addin\out\stage
+          Rename-Item addin\out\stage-signed stage
+          foreach ($f in 'Frc6147.Pdm.AddIn.dll', 'Frc6147.Pdm.Core.dll', 'pdm.exe') {
+            if ((Get-AuthenticodeSignature "addin\out\stage\$f").Status -ne 'Valid') { throw "$f is not signed." }
+          }
+
+      - name: Installers
+        run: |
+          $iscc = powershell -File scripts\Install-InnoSetup.ps1 | Select-Object -Last 1
+          $wixVersion = (Select-String -Path config\vultr.env -Pattern '^ADDIN_WIX_VERSION=(.+)$').Matches[0].Groups[1].Value.Trim()
+          $wixDir = "addin\out\wix-$wixVersion"
+          & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" tool install wix --version $wixVersion --tool-path $wixDir
+          if ($LASTEXITCODE -ne 0) { throw 'WiX install failed.' }
+          & "$wixDir\wix.exe" eula accept wix7
+          powershell -File scripts\release-addin.ps1 -PackageOnly -Stage addin\out\stage -InnoCompiler $iscc
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging failed.' }
+          # Machine MSI in its own folder so the signing config can tell the two MSIs apart.
+          $pkg = "addin\out\g9-package-$env:VERSION"
+          New-Item -ItemType Directory -Force addin\out\installers\machine | Out-Null
+          Copy-Item "$pkg\6147-PDM-$env:VERSION-Setup.exe", "$pkg\6147-PDM-$env:VERSION.msi" addin\out\installers
+          Copy-Item "$pkg\6147-PDM-$env:VERSION-Machine.msi" addin\out\installers\machine
+
+      - name: Upload installers
+        id: installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers
+          path: addin/out/installers
+
+      - name: Sign installers
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.installers.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: addin/out/installers-signed
+
+      - name: Use signed installers
+        if: env.SIGN == 'true'
+        run: |
+          Remove-Item -Recurse -Force addin\out\installers
+          Rename-Item addin\out\installers-signed installers
+          foreach ($f in Get-ChildItem -Recurse addin\out\installers -Include *.exe, *.msi) {
+            if ((Get-AuthenticodeSignature $f.FullName).Status -ne 'Valid') { throw "$($f.Name) is not signed." }
+          }
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem -Recurse addin\out\installers -Include *.exe, *.msi | ForEach-Object { $_.FullName })
+          if ($env:SIGN -eq 'true') {
+            $notes = "Free code signing provided by SignPath.io, certificate by SignPath Foundation. See docs/CODE_SIGNING.md."
+          } else {
+            $notes = "Not signed yet. Windows Smart App Control may block it. See docs/CODE_SIGNING.md."
+          }
+          gh release create '${{ github.ref_name }}' $files --title "6147 PDM $env:VERSION" --notes $notes --verify-tag
+    permissions:
+      contents: write
+      actions: read

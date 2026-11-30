@@ -3,7 +3,9 @@ param(
     [string]$InnoCompiler,
     [switch]$PackageOnly,
     [switch]$PublishOnly,
-    [switch]$StudentOnly
+    [switch]$StudentOnly,
+    # A staged build to package as is, for example one CI already signed. Skips the build and tests.
+    [string]$Stage
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -47,14 +49,19 @@ try {
 
         $installName = (Get-PdmConfig ADDIN_INSTALL_DIR) -replace '^%LOCALAPPDATA%\\', ''
         if ($installName -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]*$') { throw 'Use one 6147 PDM install folder under LOCALAPPDATA.' }
-        $relativeStage = "out\g9-stage-$Version"
-        $stage = Join-Path $root "addin\$relativeStage"
-        & (Join-Path $root 'addin\Build-Addin.ps1') -OutDir $relativeStage -BuildVersion $Version -Released
-        Push-Location (Join-Path $root 'addin')
-        try {
-            & $dotnet test --project Pdm.Tests/Pdm.Tests.csproj --configuration Release --no-build -- --filter-not-trait 'Category=Integration'
-            if ($LASTEXITCODE -ne 0) { throw 'Add-in unit checks failed.' }
-        } finally { Pop-Location }
+        if ($Stage) {
+            $stage = (Resolve-Path -LiteralPath $Stage).Path
+            if (-not (Test-Path (Join-Path $stage 'Frc6147.Pdm.AddIn.dll'))) { throw "No add-in build in $stage." }
+        } else {
+            $relativeStage = "out\g9-stage-$Version"
+            $stage = Join-Path $root "addin\$relativeStage"
+            & (Join-Path $root 'addin\Build-Addin.ps1') -OutDir $relativeStage -BuildVersion $Version -Released
+            Push-Location (Join-Path $root 'addin')
+            try {
+                & $dotnet test --project Pdm.Tests/Pdm.Tests.csproj --configuration Release --no-build -- --filter-not-trait 'Category=Integration'
+                if ($LASTEXITCODE -ne 0) { throw 'Add-in unit checks failed.' }
+            } finally { Pop-Location }
+        }
 
         $source = Get-Content -Raw -LiteralPath (Join-Path $root 'addin\Pdm.AddIn\PdmAddin.cs')
         $clsid = [regex]::Match($source, 'Guid\("([0-9A-Fa-f-]{36})"\)').Groups[1].Value

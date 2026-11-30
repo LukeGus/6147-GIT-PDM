@@ -2,6 +2,19 @@
 
 Last updated: 2026-11-29.
 
+## Public repo, GitHub builds, add-in 0.9.26
+
+- The repo is public at https://github.com/LukeGus/6147-GIT-PDM under the MIT license (`LICENSE`). Before that, Gitleaks 8.30.1 found no secrets in all 101 commits, and history was rewritten to remove a screenshot with a teammate's full name. The screenshot test now masks names.
+- Goal: free code signing from SignPath Foundation, so Windows Smart App Control stops blocking the add-in. Not applied for yet. They want proof the project has users, so it may be turned down. Backup plan: Azure Trusted Signing (paid).
+- `docs/CODE_SIGNING.md` (policy, roles: Luke for all three) and `docs/PRIVACY.md`. The README links both and says where to download.
+- `.github/workflows/addin.yml`: builds, runs the 56 unit tests and makes the three installers on GitHub's Windows runners. A `v<version>` tag makes a GitHub release. Signing steps are ready and turn on when the SignPath variables are set (see RUNBOOK). Artifact configs in `.signpath/artifact-configurations/`.
+- The add-in no longer ships Dassault's interop DLLs. It builds against the SolidWorks.Interop 32.1.0 NuGet packages (signed by Dassault) with embedded types, so it builds without SOLIDWORKS. `IsActiveTab` and `GetTaskpaneViewWndx64` are late bound because they are newer than 2024.
+- Fix: a part's material from a print profile could fail with "could not assign" when SOLIDWORKS had more than one `pdm-materials` folder in its material locations (for example after a test vault). The current vault's folder now goes first and other vaults' folders are removed.
+- Fixed stale CAD test scripts: `Test-CadHost.ps1` and `Test-InstalledAddin.ps1` now call the current `SwSession.Start` and `ExportShop`, use the interop DLLs from the SOLIDWORKS install, and the installed test opens SOLIDWORKS normally (a worker session skips the add-in on purpose). `Test-CadHost.ps1` puts the material locations back when done.
+- New config keys: `ADDIN_INNO_SHA256`. New script: `scripts/Install-InnoSetup.ps1`. `release-addin.ps1 -Stage <folder>` packages an existing (signed) build.
+- Checked: 56 unit tests pass. `Test-CadHost.ps1` passed in SOLIDWORKS 2026 SP4.1 with the new build. 0.9.26 MSI installed on Luke's PC, and `Test-InstalledAddin.ps1 -ExpectedVersion 0.9.26` passed (add-in loaded and started). No `SolidWorks.Interop*` files in the install folder.
+- Known, old: at SOLIDWORKS exit the add-in logs `Refresh: ObjectDisposedException`. Harmless, also in 0.9.25.
+
 ## Behind the Cloudflare proxy
 
 - `git.tonkabots.site` and `pdm.tonkabots.site` are proxied by Cloudflare (orange cloud, free plan), set up by `server/cloudflare/run-setup.sh`. Settings: SSL Full (strict), minimum TLS 1.2, Always Use HTTPS off.
