@@ -51,9 +51,12 @@ C:\6147 Vault                 (repo frc6147/vault)
     schema\                   JSON Schemas for settings and meta files
     meta\                     one small JSON per CAD file, same folder tree as the vault
   00 Templates\               approved SOLIDWORKS templates and materials
-  Library\                    parts every season can use
-    Electronics\              motors, controllers and other purchased CAD
-    Hardware\                 screws, nuts, bearings, rivets
+  Library\                    parts every season can use, one folder per category
+    Electronics\              Motors, Motor controllers, Sensors, Power and control
+    Motion\                   Gearboxes, Swerve, Wheels, Sprockets and chain, Pulleys and belts, Gears, Bearings, Shafts and hubs
+    Structure\                Tube and channel, Brackets and gussets
+    Hardware\                 Screws, Nuts and washers, Rivets, Standoffs and spacers, Shaft collars, Bearings
+    Other\                    anything else
   2027\                       one folder per season
     Field\                    the game field and field elements
     KoP\                      Kit of Parts models when imported
@@ -65,7 +68,7 @@ C:\6147 Vault                 (repo frc6147/vault)
     Offseason\                offseason projects after that season
 ```
 
-The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. The portal and add-in use the same Library tree from the API. Purchased CAD lives under `Library/Electronics/`. The portal and add-in show the actual vault folder names. The server hook treats `Archive/` as read-only if it is ever added.
+The approved template files live under `00 Templates/`. The add-in checks them against the template release tag. The portal and add-in use the same library list from the API (`/api/library`). Purchased CAD lives in the category folders. Parts from before the categories sit straight in `Library/Electronics/` and `Library/Hardware/`, and the API picks their category from the name. The portal and add-in show the actual vault folder names. The server hook treats `Archive/` as read-only if it is ever added.
 
 The full format of `.gitattributes`, `.pdm/settings.json`, the schemas and meta files is in `docs/vault-format.md`.
 

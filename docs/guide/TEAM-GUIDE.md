@@ -45,9 +45,17 @@ Good to know:
 
 ## Use a library part
 
-1. Open your assembly and check it out. In the 6147 tab, click **Library** and find the part under **Hardware** or **Electronics**.
-2. Click the part name to insert it. Pick the right size and version. Use the shared hardware files for screws and nuts. Keep those files in the library so the assembly can find them on any team PC.
-3. If the part is missing from the library, ask the team lead to add it. Check the real part for tight fits.
+1. Open your assembly and check it out. In the 6147 tab, click **Library**. Type in the search box (a name, a vendor part number, or a size like `10-32`) or pick a category. Parts you used last are under **Recent**.
+2. Click the part name to insert it, or drag it into the assembly. Pick the right size and version. Use the shared hardware files for screws and nuts. Keep those files in the library so the assembly can find them on any team PC.
+3. On the website, **Library** has the same search and categories. Open a part to see it in 3D, or download it.
+4. Check the real part for tight fits.
+
+## Add a part to the library
+
+1. On the vendor's product page, download the STEP file (sometimes in a ZIP).
+2. On the website, open **Library** and choose **Add a part**. Drop the file in, then fill in the vendor, the vendor part number, a short name and the category. You can do the same from **Add a part** in the 6147 tab.
+3. Someone with SOLIDWORKS and the 6147 tab turns it into a part. On their PC, **Library** shows the waiting parts and a **Make them now** button. You get a notice when the part is in the library.
+4. Open the new part, check it looks right, then release it.
 
 ## Release a part for the shop
 

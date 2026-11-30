@@ -2,6 +2,30 @@
 
 Last updated: 2026-11-29.
 
+## Better parts library, add-in 0.9.28
+
+- The website is the main tool: many people cannot use the add-in. The add-in gets no feature the website lacks, except inserting into an assembly.
+- Website **Library** page (`/library`, in the menu under Vault):
+  - search by name, number, vendor or vendor part number
+  - categories with counts, a vendor filter, and **Recent** (kept in the browser)
+  - cards with the preview, the copy part number button, vendor page link and download
+  - **Download <category>** gets one category as a ZIP
+  - **Add a part**: upload a vendor STEP or ZIP (or paste a link) with vendor, part number, name and category
+  - **Waiting to be added** lists requests, with try again and cancel for the person who asked or an admin
+- Add-in **Library** tab: one search box over the whole library, categories with counts, **Recent** (last 8 inserted), bigger previews, and a right-click menu with Data card, Open vendor page and Copy part number. Click or drag inserts as before. **Add a part** uses the same queue as the website. When parts are waiting, it shows **Make them now**: the add-in takes each request, converts the STEP in SOLIDWORKS, checks the part in and tells the person who asked.
+- Portal API:
+  - `GET /api/library` lists every library, Field and KoP part with group, category, card name, vendor, vendor part number, material, source link and preview. It sends an ETag and answers 304 when nothing changed.
+  - `GET /api/library/categories`.
+  - `/api/library/requests`: list, create, `PUT {id}/file`, `GET {id}/file`, `claim`, `finish`, `retry`, delete. A claim not finished in 30 minutes goes back to waiting. The table is `library_requests` (migration `LibraryRequests`). Files are kept under `PORTAL_DATA_DIR/files/library-requests` until the part is made.
+- Library layout: new parts go in category folders: `Library/Electronics/{Motors, Motor controllers, Sensors, Power and control}`, `Library/Motion/{Gearboxes, Swerve, Wheels, Sprockets and chain, Pulleys and belts, Gears, Bearings, Shafts and hubs}`, `Library/Structure/{Tube and channel, Brackets and gussets}`, `Library/Hardware/{Screws, Nuts and washers, Rivets, Standoffs and spacers, Shaft collars, Bearings}` and `Library/Other`. The 24 older parts stay where they are, so assemblies keep working, and the API picks their category from the name.
+- Catalog `vault-seed/library.json`: 23 REV parts (18 new: NEO 2.0, NEO Vortex with SPARK Flex, SPARK MAX, Servo Hub, PDH, Pneumatic Hub, Radio Power Module, Blinkin, Through Bore Encoder, Color Sensor V3, Magnetic Limit Switch, Touch Sensor, 2m Distance Sensor, MAXPlanetary 3:1 and 5:1, 4in EasySwerve, MAXSwerve 15T input kit, MAXSwerve wheel) and 82 hardware fit models (63 new: #8-32, #10-32 and 1/4-20 socket and button head screws, nylock nuts, #8 nut and washer, more rivets, 1/2 and 3/8 hex flanged bearings, FR8, 1/2 and 3/8 hex shaft, 1/2 hex spacers, #10-32 standoffs, hex shaft collars). Only REV allows script downloads. The other vendor stores block scripts (403), so those parts come in through Add a part.
+- New script `scripts/Add-LibraryEntry.ps1` adds a vendor part to the catalog with a pinned SHA256. The CAD code moved from `scripts/LibraryCad.cs` into the add-in (`addin/Pdm.AddIn/Cad/LibraryCad.cs`), so the script and Add a part use the same code. New hardware shapes: `hex`, `hexbore`, `flange`, `hexflange`.
+- Fix: parts checked in by `Update-Library.ps1` had no website picture or 3D view (`pdm.exe` cannot make them). The script now makes them in its SOLIDWORKS session and uploads them, also for older parts. The maintenance scripts now open a fresh connection for each portal call, because reused connections were closed by Cloudflare.
+- Fix: the Field and KoP subsystem code is now FK everywhere, as DESIGN.md says (it was FD in `config/vultr.env` and the live vault). `vault-seed/organize-vault.sh` renamed it in the live vault settings. No file used FD.
+- New config keys passed to the add-in: `LIBRARY_MAX_PART_MB`, `LIBRARY_MAX_MODULE_MB`, `LIBRARY_MAX_DOWNLOAD_MB` (already in config, now also in `pdm.settings.json`).
+- Checked: portal unit 110 and full suite 140 passed (new library list, ETag and request flow tests), web unit tests passed, Playwright 27 passed and 1 skipped (the G12 test, as before; new library search test), add-in unit tests 70 passed. Live: `/api/library` answers with ETag and 304, `/api/library/requests` and `/api/library/categories` answer. 0.9.28 is on the update feed.
+- The admin clone under `%LOCALAPPDATA%\6147 PDM\library-work` still pointed at the old hera server. It was moved to `vault-old-hera` and a fresh clone was made. Delete the old folder when you like.
+
 ## Public repo, GitHub builds, add-in 0.9.26
 
 - The repo is public at https://github.com/LukeGus/6147-GIT-PDM under the MIT license (`LICENSE`). Before that, Gitleaks 8.30.1 found no secrets in all 101 commits, and history was rewritten to remove a screenshot with a teammate's full name. The screenshot test now masks names.
@@ -239,7 +263,7 @@ G14 is done. All server, add-in, portal and SOLIDWORKS checks passed, including 
 
 ## Parts library (G11)
 
-- The vault has `01 Library/COTS`, `01 Library/Hardware` and `02 Field and KoP`. New shared parts use LB numbers. Season field and Kit of Parts models use FK numbers.
+- Old notes from G11. The vault now has `Library` with category folders and `2027/Field` and `2027/KoP` (see the section above). New shared parts use LB numbers. Season field and Kit of Parts models use FK numbers.
 - The starter list covers REV NEO V1.1, NEO 550, 3-inch MAXSwerve and MAXPlanetary parts. These are catalog choices based on Luke's inventory description. Check the exact parts and ratio on the shelf. The catalog pins the source bytes, and each converted card credits REV. See [CAD sources](notes/library-sources.md).
 - The hardware models cover #10-32 and 1/4-20 screws, nuts and washers, plus rivets, bearings and shaft collars. The models are for fit checks. They are made in SOLIDWORKS without Toolbox.
 - Vault head `df59a88` has 19 hardware and five vendor parts, all at revision A. Total CAD is 53.91 MiB. MAXSwerve is 43.96 MiB and uses the 50 MiB module limit. Other parts use a 25 MiB limit. A repeat import skipped all 24 released parts.

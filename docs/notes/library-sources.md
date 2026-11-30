@@ -1,6 +1,10 @@
 # Parts library CAD sources
 
-Checked November 24, 2026. Each catalog entry points to the model page, a pinned download hash and the terms for team use.
+Checked November 24, 2026, updated November 29, 2026. Each catalog entry points to the model page, a pinned download hash and the terms for team use.
+
+The vault is private to the team. Luke decided on November 29, 2026 that vendor CAD may go in the shared library for team use only, as long as each card names the source and the vendor. Never publish vendor CAD outside the team.
+
+As of November 29, 2026 only REV has direct STEP links that a script can download (`https://www.revrobotics.com/content/cad/<part>.STEP`). The CTRE, WCP, AndyMark, Thrifty Bot and SDS stores answer scripts with 403 (bot protection), so those parts come in through **Add a part** on the website: a student downloads the STEP in a browser and uploads it. The catalog has 23 REV parts.
 
 | Vendor | Where to get CAD | Team vault use |
 |---|---|---|
