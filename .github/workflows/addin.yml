@@ -128,7 +128,7 @@ jobs:
           if ($env:SIGN -eq 'true') {
             $notes = "Free code signing provided by SignPath.io, certificate by SignPath Foundation. See docs/CODE_SIGNING.md."
           } else {
-            $notes = "Not signed yet. Windows Smart App Control may block it. See docs/CODE_SIGNING.md."
+            $notes = "Not signed yet. We applied for free code signing from SignPath.io, certificate by SignPath Foundation. Until then, Windows Smart App Control may block it. See docs/CODE_SIGNING.md."
           }
           gh release create '${{ github.ref_name }}' $files --title "6147 PDM $env:VERSION" --notes $notes --verify-tag
     permissions:

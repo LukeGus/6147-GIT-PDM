@@ -254,7 +254,8 @@ namespace Frc6147.Pdm.Tests
         {
             var s = new PdmSettings { VaultPath = @"Z:\no\such\drive\6147 Vault", VaultFallback = @"%TEMP%\6147 Vault" };
             var (path, note) = VaultSetup.ChoosePath(s);
-            Assert.Equal(Path.Combine(Path.GetTempPath().TrimEnd('\\'), "6147 Vault"), path.TrimEnd('\\'));
+            // From %TEMP% itself, which can be a short 8.3 path (GitHub runners).
+            Assert.Equal(Path.Combine(System.Environment.ExpandEnvironmentVariables("%TEMP%").TrimEnd('\\'), "6147 Vault"), path.TrimEnd('\\'));
             Assert.Contains("does not let you", note);
         }
 
