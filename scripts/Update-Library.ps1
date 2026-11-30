@@ -37,6 +37,25 @@ function Write-LibraryLog([string]$message) {
     Write-Host $line
 }
 
+# Parts checked in by pdm.exe get no website picture or 3D view, so make them here.
+function Add-LibraryPreview([string]$path, $detail) {
+    if (@($detail.previews) -contains 'preview.png' -and @($detail.previews) -contains 'preview.glb') { return }
+    $oid = $detail.latest.lfsOid
+    if ($oid -notmatch '^[0-9a-f]{64}$') { throw "No file content for $path." }
+    $full = Join-Path $vault $path
+    if ((Get-Item -LiteralPath $full).Length -lt 1024) { Invoke-Pdm get | Out-Null }
+    if (!$script:cad) { $script:cad = New-LibraryCad }
+    $out = Join-Path $stage ([guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($out) | Out-Null
+    $made = $script:cad.Previews($full, $out)
+    foreach ($pair in @(@('preview.png', $made[0], 'image/png'), @('preview.glb', $made[1], 'model/gltf-binary'))) {
+        if (!$pair[1]) { throw "SOLIDWORKS did not make $($pair[0]) for $path." }
+        Invoke-WebRequest -UseBasicParsing -Method Put -Uri "$portal/blobs/$oid/$($pair[0])" -Headers $portalHeaders `
+            -ContentType $pair[2] -InFile $pair[1] | Out-Null
+    }
+    Write-LibraryLog "Saved previews for $path."
+}
+
 function Sync-LibraryIndex {
     $index = Invoke-Portal "index/run?repo=$repo" Post
     if ($index.error) { throw 'The portal could not index the vault.' }
@@ -126,8 +145,8 @@ try {
                     Notes = $notes
                 }
                 if ($isVendor) { $card.Source = $entry.source }
-                if (!$cad) { $cad = New-LibraryCad }
-                $configs = $cad.Make($step, $destination, $template, [string]$entry.shape, [double[]]@($entry.mm | Where-Object { $_ }),
+                if (!$script:cad) { $script:cad = New-LibraryCad }
+                $configs = $script:cad.Make($step, $destination, $template, [string]$entry.shape, [double[]]@($entry.mm | Where-Object { $_ }),
                     [string[]]@($card.Keys), [string[]]@($card.Values))
                 $limit = $partLimit
                 if ($Content -eq 'Library' -and $isVendor -and $entry.sizeClass -eq 'module') {
@@ -153,6 +172,7 @@ try {
                 Sync-LibraryIndex
             }
             $detail = Invoke-Portal ("files/by-path?repo=$repo&path=" + [uri]::EscapeDataString($path))
+            Add-LibraryPreview $path $detail
             if ($detail.file.state -eq 'Released') {
                 Write-LibraryLog "Skipped $path (already released)."
                 continue
@@ -167,5 +187,5 @@ try {
             if (Invoke-VaultGit status --porcelain) { throw 'Review the interrupted check-in before restarting.' }
         }
     }
-} finally { if ($cad) { $cad.Dispose() } }
+} finally { if ($script:cad) { $script:cad.Dispose() } }
 if ($failed) { throw "$failed catalog entries could not be imported. See $log." }

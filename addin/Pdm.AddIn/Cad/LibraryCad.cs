@@ -187,6 +187,20 @@ namespace Frc6147.Pdm.AddIn
             return model;
         }
 
+        // The website picture and 3D view for a saved part: { png, glb }, either may be null.
+        public string[] Previews(string part, string outDir)
+        {
+            if (!own) throw new InvalidOperationException("Previews are made by check in inside SOLIDWORKS.");
+            sw.Visible = true;
+            var host = new SwHost(sw, System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            try
+            {
+                var made = host.MakePreviews(part, outDir, false);
+                return new[] { made?.Png, made?.Glb };
+            }
+            finally { sw.CloseAllDocuments(true); }
+        }
+
         public void MakeAssembly(string path, string template, string[] components)
         {
             try
