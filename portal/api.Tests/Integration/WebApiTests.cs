@@ -73,6 +73,38 @@ public class WebApiTests(PortalFixture f)
     }
 
     [Fact]
+    public async Task Library_lists_library_parts_with_category_vendor_and_etag()
+    {
+        Need();
+        using var a = await Clone.Make(f.UserA, PassA);
+        var p = "Library/Electronics/Motors/6147-27-LB-0901 CTRE WCP-0940 Kraken X60.SLDPRT";
+        a.Cad(p, "6147-27-LB-0901", new Dictionary<string, string>
+        {
+            ["Number"] = "6147-27-LB-0901", ["Name"] = "Kraken X60", ["Designer"] = f.UserA, ["Subsystem"] = "Library",
+            ["Revision"] = "A", ["Vendor"] = "CTRE", ["Vendor PN"] = "WCP-0940",
+            ["Source"] = "https://store.ctr-electronics.com/products/kraken-x60",
+        });
+        a.Cad(Folder + "/LibraryTest/6147-27-IN-0901 Plate.SLDPRT", "6147-27-IN-0901");
+        await a.CommitPush("Add library test part");
+        await f.Index();
+
+        var res = await f.A.GetAsync("/api/library");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var items = (await Json.Read(res)).EnumerateArray().ToList();
+        var item = Assert.Single(items, x => x.GetProperty("file").GetProperty("path").GetString() == p);
+        Assert.Equal("Electronics", item.GetProperty("group").GetString());
+        Assert.Equal("Motors", item.GetProperty("category").GetString());
+        Assert.Equal("CTRE", item.GetProperty("vendor").GetString());
+        Assert.Equal("WCP-0940", item.GetProperty("vendorPn").GetString());
+        Assert.StartsWith("https://store.ctr-electronics.com/", item.GetProperty("source").GetString());
+        Assert.DoesNotContain(items, x => x.GetProperty("file").GetProperty("path").GetString()!.StartsWith(Folder));
+
+        using var again = new HttpRequestMessage(HttpMethod.Get, "/api/library");
+        again.Headers.IfNoneMatch.Add(res.Headers.ETag!);
+        Assert.Equal(HttpStatusCode.NotModified, (await f.A.SendAsync(again)).StatusCode);
+    }
+
+    [Fact]
     public async Task Download_gives_the_real_bytes_of_old_and_new_versions()
     {
         Need();

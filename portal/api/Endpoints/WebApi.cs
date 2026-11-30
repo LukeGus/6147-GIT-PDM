@@ -26,6 +26,17 @@ public static class WebApi
         api.MapGet("/materials", (string? repo, AdminService service, CancellationToken ct) => service.Materials(repo, ct));
         api.MapGet("/tree", (string? repo, string? path, QueryService qs, Indexer indexer, CancellationToken ct) =>
             qs.Tree(repo, path, indexer, ct)).WithTags("Files").WithSummary("Folders and files in one vault folder");
+        api.MapGet("/library", async (string? repo, HttpContext http, QueryService qs, CancellationToken ct) =>
+        {
+            var items = await qs.Library(repo, ct);
+            var body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(items, http.RequestServices
+                .GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions);
+            var tag = "W/\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body))[..16] + "\"";
+            http.Response.Headers.ETag = tag;
+            http.Response.Headers.CacheControl = "private, no-cache";
+            if (http.Request.Headers.IfNoneMatch.Contains(tag)) return Results.StatusCode(304);
+            return Results.Bytes(body, "application/json");
+        }).WithTags("Files").WithSummary("Every library, Field and KoP part with its category and vendor");
 
         api.MapPost("/folders/delete", (DeleteFolderRequest req, ClaimsPrincipal user, AdminService service, CancellationToken ct) =>
             service.DeleteEmptyFolder(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", req, ct)).WithTags("Files");

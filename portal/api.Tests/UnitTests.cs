@@ -5,6 +5,8 @@ using Pdm.Portal.Endpoints;
 using Pdm.Portal.Indexing;
 using Pdm.Portal.Numbers;
 using Pdm.Portal.Storage;
+using Pdm.Portal.Data;
+using Pdm.Portal.Queries;
 
 namespace Pdm.Portal.Tests;
 
@@ -294,5 +296,70 @@ public class TempPasswordTests
             Assert.True(p.Length >= 12, p);
             Assert.True(Pdm.Portal.Admin.TempPassword.LooksRight(p), p);
         }
+    }
+}
+
+public class LibraryIndexTests
+{
+    [Theory]
+    [InlineData("Library/Electronics/Motors/6147-27-LB-0101 CTRE WCP-0940 Kraken X60.SLDPRT", "Electronics", "Motors")]
+    [InlineData("Library/Electronics/6147-27-LB-0020 REV Robotics REV-21-1650 NEO V1.1 Motor.SLDPRT", "Electronics", "Motors")]
+    [InlineData("Library/Electronics/6147-27-LB-0025 REV Robotics REV-21-3005 3in MAXSwerve Module.SLDPRT", "Electronics", "Swerve")]
+    [InlineData("Library/Hardware/6147-27-LB-0006 10-32 Hex Nut.SLDPRT", "Hardware", "Nuts and washers")]
+    [InlineData("Library/Hardware/6147-27-LB-0014 1-8in Blind Rivet x 1-4in.SLDPRT", "Hardware", "Rivets")]
+    [InlineData("Library/Motion/Bearings/Deep/6147-27-LB-0200 Bearing.SLDPRT", "Motion", "Bearings")]
+    [InlineData("Library/Other/6147-27-LB-0300 Andymark Motor Mount.SLDPRT", "Other", "Other")]
+    [InlineData("2027/Field/6147-27-FK-0001 Hub.SLDASM", LibraryIndex.FieldGroup, "2027 Field")]
+    [InlineData("2027/kop/6147-27-FK-0002 Bumper.SLDPRT", LibraryIndex.FieldGroup, "2027 KoP")]
+    public void PlacesLibraryFiles(string path, string group, string category)
+    {
+        Assert.Equal((group, category), LibraryIndex.Place(path, "Library", null));
+    }
+
+    [Theory]
+    [InlineData("2027/Robot/Intake/6147-27-IN-0001 Plate.SLDPRT")]
+    [InlineData("Library Old/Hardware/x.SLDPRT")]
+    [InlineData("2027/Robot/Field/x.SLDPRT")]
+    public void LeavesOtherFilesOut(string path) => Assert.Null(LibraryIndex.Place(path, "Library", null));
+
+    [Fact]
+    public void ReadsSourceFromCardOrNotes()
+    {
+        var notes = JsonDocument.Parse("""{"Notes":"Source: https://www.revrobotics.com/rev-21-1650/. License: CC BY-NC-SA 4.0."}""").RootElement;
+        Assert.Equal("https://www.revrobotics.com/rev-21-1650/", LibraryIndex.Source(notes));
+        var card = JsonDocument.Parse("""{"Source":"https://wcproducts.com/products/x","Notes":"Source: https://a.example/."}""").RootElement;
+        Assert.Equal("https://wcproducts.com/products/x", LibraryIndex.Source(card));
+        Assert.Null(LibraryIndex.Source(JsonDocument.Parse("""{"Source":"http://plain.example/"}""").RootElement));
+    }
+
+    [Fact]
+    public void BuildsSortedItemsWithVendorFields()
+    {
+        PdmFile F(long id, string path, string kind, string props, bool deleted = false) => new()
+        {
+            Id = id, Repo = "vault", Path = path, Name = System.IO.Path.GetFileName(path), Kind = kind, Deleted = deleted,
+            Properties = JsonDocument.Parse(props), LatestVersionId = id, State = FileState.Released,
+        };
+        var files = new[]
+        {
+            F(1, "Library/Hardware/Screws/b.SLDPRT", "part", "{}"),
+            F(2, "Library/Electronics/Motors/a.SLDPRT", "part", """{"Vendor":"CTRE","Vendor PN":"WCP-0940"}"""),
+            F(3, "Library/Electronics/Motors/a.SLDDRW", "drawing", "{}"),
+            F(4, "Library/Hardware/Screws/c.SLDPRT", "part", "{}", deleted: true),
+            F(5, "2027/Robot/x.SLDPRT", "part", "{}"),
+        };
+        var items = LibraryIndex.Build(files, "Library", new Dictionary<long, string?> { [2] = "oid2" });
+        Assert.Equal(new long[] { 2, 1 }, items.Select(i => i.File.Id));
+        Assert.Equal("CTRE", items[0].Vendor);
+        Assert.Equal("WCP-0940", items[0].VendorPn);
+        Assert.Equal("oid2", items[0].PreviewOid);
+    }
+
+    [Fact]
+    public void LibraryRootComesFromSettings()
+    {
+        var s = JsonDocument.Parse("""{"subsystems":[{"code":"LB","name":"Library","folder":"Parts/Library/"}]}""").RootElement;
+        Assert.Equal("Parts/Library", LibraryIndex.LibraryRoot(s));
+        Assert.Equal("Library", LibraryIndex.LibraryRoot(null));
     }
 }

@@ -313,6 +313,23 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, M
             here);
     }
 
+    public async Task<List<LibraryItem>> Library(string? repo, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var settings = await db.Settings.AsNoTracking().Where(s => s.Repo == repo).OrderByDescending(s => s.Seq)
+            .Select(s => s.Json).FirstOrDefaultAsync(ct);
+        var root = LibraryIndex.LibraryRoot(settings?.RootElement);
+        var prefix = root + "/";
+        var files = await db.Files.AsNoTracking()
+            .Where(f => f.Repo == repo && !f.Deleted && (f.Kind == "part" || f.Kind == "assembly") &&
+                (f.Path.StartsWith(prefix) || f.Path.Contains("/Field/") || f.Path.Contains("/KoP/")))
+            .ToListAsync(ct);
+        var ids = files.Select(f => f.LatestVersionId).ToList();
+        var previews = await db.Versions.AsNoTracking().Where(v => ids.Contains(v.Id))
+            .ToDictionaryAsync(v => v.Id, v => v.LfsOid, ct);
+        return LibraryIndex.Build(files, root, previews);
+    }
+
     public async Task<List<RecentRelease>> RecentReleases(string? repo, int limit, CancellationToken ct)
     {
         repo = _o.CanonicalRepo(repo);
