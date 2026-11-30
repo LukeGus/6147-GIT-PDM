@@ -18,6 +18,9 @@ namespace Frc6147.Pdm.Core
         public string TemplatesDir { get; set; } = "";
         public string TemplatesRelease { get; set; } = "";
         public string LibraryDir { get; set; } = "Library";
+        public int LibraryMaxPartMb { get; set; } = 25;
+        public int LibraryMaxModuleMb { get; set; } = 50;
+        public int LibraryMaxDownloadMb { get; set; } = 125;
         public int SolidWorksYear { get; set; }
 
         [JsonIgnore]

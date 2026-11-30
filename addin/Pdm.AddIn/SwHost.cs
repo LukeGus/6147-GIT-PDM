@@ -382,6 +382,13 @@ namespace Frc6147.Pdm.AddIn
 
         public string ActivePath => (_app.ActiveDoc as ModelDoc2)?.GetPathName();
 
+        // Converts a STEP file into a standalone library part with these card values.
+        public void MakeLibraryPart(string step, string output, string template, IDictionary<string, string> card) => On(() =>
+        {
+            using (var cad = new LibraryCad(_app, false))
+                cad.Make(step, output, template, "", new double[0], card.Keys.ToArray(), card.Values.ToArray());
+        });
+
         public void NewDocument(string template, string destination, string model, IDictionary<string, string> properties = null)
         {
             if (File.Exists(destination)) throw new PdmException("A file with this name already exists.");

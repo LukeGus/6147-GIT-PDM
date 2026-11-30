@@ -11,6 +11,15 @@ namespace Frc6147.Pdm.Core.Vault
         public string VaultPath { get; set; }
         public List<string> Folders { get; set; } = new List<string>();
         public DateTimeOffset? LastPrune { get; set; }
+        // Library parts this person inserted last, newest first.
+        public List<string> RecentLibrary { get; set; } = new List<string>();
+
+        public void AddRecentLibrary(string path, int keep = 8)
+        {
+            RecentLibrary.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+            RecentLibrary.Insert(0, path);
+            if (RecentLibrary.Count > keep) RecentLibrary.RemoveRange(keep, RecentLibrary.Count - keep);
+        }
 
         public static string FileIn(string dataDir) => Path.Combine(dataDir, "profile.json");
 

@@ -61,6 +61,36 @@ namespace Frc6147.Pdm.Tests
         }
 
         [Fact]
+        public async Task LibraryListIsReusedWhenTheServerSaysNotModified()
+        {
+            var calls = 0;
+            using (var http = new HttpClient(new Reply { Respond = req =>
+            {
+                calls++;
+                Assert.Equal("/api/library", req.RequestUri.AbsolutePath);
+                if (calls == 2)
+                {
+                    Assert.Equal("W/\"abc\"", string.Join(",", req.Headers.IfNoneMatch));
+                    return new HttpResponseMessage(HttpStatusCode.NotModified);
+                }
+                var res = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                    "[{\"file\":{\"id\":3,\"path\":\"Library/Electronics/Motors/x.SLDPRT\",\"kind\":\"part\"},\"group\":\"Electronics\"," +
+                    "\"category\":\"Motors\",\"vendor\":\"CTRE\",\"vendorPn\":\"WCP-0940\",\"source\":\"https://example.com/p\"}]") };
+                res.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"abc\"", true);
+                return res;
+            }}))
+            {
+                var client = Client(http);
+                var first = Assert.Single(await client.LibraryAsync(default));
+                Assert.Equal("Motors", first.Category);
+                Assert.Equal("WCP-0940", first.VendorPn);
+                var again = await client.LibraryAsync(default);
+                Assert.Same(first, Assert.Single(again));
+                Assert.Equal(2, calls);
+            }
+        }
+
+        [Fact]
         public async Task UploadingAPreviewKeepsPreviewsFromANewCheckIn()
         {
             var work = Path.Combine(Path.GetTempPath(), "pdm-preview-" + Guid.NewGuid().ToString("n"));

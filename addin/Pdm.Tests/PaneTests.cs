@@ -34,7 +34,7 @@ namespace Frc6147.Pdm.Tests
                 Assert.True(theme.Contains(key), "Theme.xaml has no " + key);
             var pane = (FrameworkElement)XamlReader.Parse(File.ReadAllText(AddIn("Ui", "Pane.xaml")));
             pane.Resources.MergedDictionaries.Add(theme);
-            var code = File.ReadAllText(AddIn("Ui", "PdmPane.cs"));
+            var code = string.Join(Environment.NewLine, Directory.GetFiles(AddIn("Ui"), "*.cs").Select(File.ReadAllText));
             var names = Regex.Matches(code, @"Find<[^>]+>\(""([A-Za-z]+)""\)").Cast<Match>().Select(m => m.Groups[1].Value).ToList();
             Assert.True(names.Count > 30);
             foreach (var n in names) Assert.True(pane.FindName(n) != null, "Pane.xaml has no element named " + n);

@@ -119,6 +119,14 @@
 
         <DockPanel x:Name="ReferencesPanel" Background="{DynamicResource Surface}" Visibility="Collapsed" Margin="0">
           <Button x:Name="ReferencesBack" Style="{DynamicResource BtnSecondary}" Content="Back to files" DockPanel.Dock="Top" Margin="12,8,12,0" HorizontalAlignment="Left" Visibility="Collapsed"/>
+          <StackPanel x:Name="LibraryHeader" DockPanel.Dock="Top" Margin="12,8,12,0" Visibility="Collapsed">
+            <Label Padding="0" Margin="0,0,0,2" Content="Search the library" Target="{Binding ElementName=LibrarySearch}"
+                   Foreground="{DynamicResource Muted}" />
+            <TextBox x:Name="LibrarySearch" AutomationProperties.Name="Search the library"
+                     ToolTip="Name, part number or vendor, like neo or 10-32" />
+            <Button x:Name="LibraryAdd" Content="Add a part" Style="{DynamicResource BtnSecondary}" HorizontalAlignment="Left"
+                    Margin="0,8,0,0" ToolTip="Add a STEP file from a vendor site to the library" />
+          </StackPanel>
           <TextBlock x:Name="ReferencesTitle" Style="{DynamicResource TextTitle}" DockPanel.Dock="Top" Margin="12"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ReferenceRows" Margin="12,0"/></ScrollViewer>
         </DockPanel>

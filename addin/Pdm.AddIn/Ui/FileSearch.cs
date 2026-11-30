@@ -172,6 +172,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             _libraryRequest++;
             var rows = Find<StackPanel>("ReferenceRows");
             rows.Children.Clear();
+            HideLibraryHeader();
             Find<TextBlock>("ReferencesTitle").Text = "Materials";
             try
             {
@@ -209,6 +210,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             var rows = Find<StackPanel>("ReferenceRows");
             rows.Children.Clear();
             Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Visible;
+            HideLibraryHeader();
             Find<TextBlock>("ReferencesTitle").Text = "Done";
             var loading = new TextBlock { Text = "Loading released parts..." };
             rows.Children.Add(loading);

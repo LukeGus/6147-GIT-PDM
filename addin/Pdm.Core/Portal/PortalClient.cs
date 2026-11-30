@@ -53,6 +53,18 @@ namespace Frc6147.Pdm.Core.Portal
         public List<TreeFile> Files { get; set; } = new List<TreeFile>();
     }
 
+    public sealed class LibraryItem
+    {
+        public FileSummary File { get; set; }
+        public string Group { get; set; } = "";
+        public string Category { get; set; } = "";
+        public string Vendor { get; set; }
+        public string VendorPn { get; set; }
+        public string Material { get; set; }
+        public string Source { get; set; }
+        public string PreviewOid { get; set; }
+    }
+
     public sealed class ShopGroup
     {
         public string Process { get; set; }
@@ -291,6 +303,30 @@ namespace Frc6147.Pdm.Core.Portal
 
         public Task<JsonElement> DeleteEmptyFolderAsync(string path, CancellationToken ct) =>
             PostAsync<JsonElement>("/folders/delete", new { repo = _s.Repo, path }, ct);
+
+        private string _libraryTag;
+        private List<LibraryItem> _library;
+
+        // Every library part. Asks with the last ETag, so an unchanged list costs one small request.
+        public async Task<List<LibraryItem>> LibraryAsync(CancellationToken ct)
+        {
+            using (var req = await Request(HttpMethod.Get, "/library" + RepoArg("?"), ct).ConfigureAwait(false))
+            {
+                var tag = _libraryTag;
+                var cached = _library;
+                if (tag != null && cached != null) req.Headers.TryAddWithoutValidation("If-None-Match", tag);
+                using (var r = await Send(req, ct).ConfigureAwait(false))
+                {
+                    if (r.StatusCode == HttpStatusCode.NotModified && cached != null) return cached;
+                    await Ensure(r).ConfigureAwait(false);
+                    var list = JsonSerializer.Deserialize<List<LibraryItem>>(await r.Content.ReadAsStringAsync().ConfigureAwait(false),
+                        PdmSettings.Json) ?? new List<LibraryItem>();
+                    _library = list;
+                    _libraryTag = r.Headers.ETag?.ToString();
+                    return list;
+                }
+            }
+        }
 
         public Task<TreeDto> TreeAsync(string folder, CancellationToken ct) =>
             GetAsync<TreeDto>("/tree?path=" + Uri.EscapeDataString(folder ?? "") + RepoArg("&"), ct);

@@ -36,6 +36,47 @@ namespace Frc6147.Pdm.AddIn.Ui
             return box;
         }
 
+        public ComboBox Editable(string name, IEnumerable<string> choices, string value = "")
+        {
+            var box = new ComboBox { ItemsSource = choices, IsEditable = true, Text = value };
+            Field(name, box);
+            return box;
+        }
+
+        public void Note(string text)
+        {
+            var note = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _fields.Children.Add(note);
+        }
+
+        // A path box with a Browse button. Files dropped on the window land here too.
+        public TextBox FilePick(string name, string filter)
+        {
+            var box = new TextBox();
+            var browse = new Button { Content = "Browse", Margin = new Thickness(8, 0, 0, 0) };
+            browse.SetResourceReference(FrameworkElement.StyleProperty, "BtnSecondary");
+            browse.Click += (s, e) =>
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog { Filter = filter, CheckFileExists = true };
+                if (picker.ShowDialog(_window) == true) box.Text = picker.FileName;
+            };
+            var row = new DockPanel();
+            DockPanel.SetDock(browse, Dock.Right);
+            row.Children.Add(browse);
+            row.Children.Add(box);
+            var label = new Label { Content = name, Target = box };
+            label.SetResourceReference(Control.ForegroundProperty, "Text");
+            _fields.Children.Add(label);
+            _fields.Children.Add(row);
+            _window.AllowDrop = true;
+            _window.Drop += (s, e) =>
+            {
+                if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0) box.Text = files[0];
+            };
+            return box;
+        }
+
         public TextBox Text(string name, string value = "")
         {
             var box = new TextBox { Text = value };

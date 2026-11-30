@@ -144,6 +144,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private void ShowFiles()
         {
             _libraryRequest++;
+            HideLibraryHeader();
             Find<DockPanel>("ReferencesPanel").Visibility = Visibility.Collapsed;
             RenderToolbar();
             if (!string.IsNullOrWhiteSpace(Find<TextBox>("FileSearch").Text)) _ = SearchFiles();
@@ -183,135 +184,6 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         private static string LibraryRoot(Vault vault) =>
             vault.Settings.LibraryDir;
-
-        internal async System.Threading.Tasks.Task Library(string folder)
-        {
-            var vault = _app.Vault;
-            if (_app.Busy || vault == null) return;
-            var request = ++_libraryRequest;
-            var rows = Find<StackPanel>("ReferenceRows");
-            rows.Children.Clear();
-            var panel = Find<DockPanel>("ReferencesPanel");
-            panel.Visibility = Visibility.Visible;
-            Find<TextBlock>("ReferencesTitle").Text = VaultPaths.FileName(folder);
-            var loading = new TextBlock { Text = "Loading components..." };
-            rows.Children.Add(loading);
-            try
-            {
-                var tree = await vault.Portal.TreeAsync(folder, System.Threading.CancellationToken.None);
-                if (request != _libraryRequest || vault != _app.Vault) return;
-                rows.Children.Clear();
-                void FolderButton(string name, string path)
-                {
-                    var button = new Button { Content = name };
-                    button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
-                    button.HorizontalContentAlignment = HorizontalAlignment.Left;
-                    button.Click += (s, e) => _ = Library(path);
-                    rows.Children.Add(button);
-                }
-                if (CanUpload(folder)) rows.Children.Add(FolderUploadButton(folder));
-                if (!string.Equals(folder, LibraryRoot(vault), StringComparison.OrdinalIgnoreCase)) FolderButton("Up one folder", VaultPaths.Folder(folder));
-                foreach (var child in tree.Folders) FolderButton(child.Name, child.Path);
-                if (folder == LibraryRoot(vault))
-                {
-                    var materials = new Button { Content = "Materials" };
-                    materials.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
-                    materials.HorizontalContentAlignment = HorizontalAlignment.Left;
-                    materials.Click += (sender, args) => ShowMaterials(vault.Root);
-                    rows.Children.Add(materials);
-                }
-                var files = tree.Files.Where(f => f.File.Kind == "part" || f.File.Kind == "assembly").ToList();
-                if (files.Count == 0 && tree.Folders.Count == 0) rows.Children.Add(new TextBlock { Text = "No components in this folder." });
-                string HardwareGroup(string name)
-                {
-                    if (name.IndexOf("screw", StringComparison.OrdinalIgnoreCase) >= 0) return "Screws";
-                    if (name.IndexOf("nut", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        name.IndexOf("washer", StringComparison.OrdinalIgnoreCase) >= 0) return "Nuts and washers";
-                    return "Other hardware";
-                }
-                var groups = files.GroupBy(item => VaultPaths.FileName(folder) == "Hardware" ?
-                    HardwareGroup(item.File.Description ?? item.File.Name) : "");
-                foreach (var group in groups)
-                {
-                    if (group.Key.Length > 0) rows.Children.Add(new TextBlock { Text = group.Key, Style = (Style)_styles["TextTitle"] });
-                    foreach (var item in group)
-                    {
-                        var path = item.File.Path;
-                        var full = vault.Full(path);
-                        if (vault.ToVault(full) != path || !string.Equals(VaultPaths.Folder(path), folder, StringComparison.OrdinalIgnoreCase))
-                            throw new PdmException("Invalid library path.");
-                        var content = new DockPanel();
-                        var icon = Theme.Icon("file", "Muted");
-                        icon.Margin = new Thickness(0, 0, 6, 0);
-                        content.Children.Add(icon);
-                        var picture = new Image { Width = 40, Height = 32, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
-                        DockPanel.SetDock(picture, Dock.Right);
-                        content.Children.Add(picture);
-                        content.Children.Add(new TextBlock { Text = TreeBuilder.FileLabel(path, item.File.Description, _app.Rules),
-                            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-                        var button = new Button { Content = content, ToolTip = "Click to insert or drag into an assembly" };
-                        button.SetResourceReference(FrameworkElement.StyleProperty, "BtnLink");
-                        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                        var menu = new ContextMenu();
-                        var card = new MenuItem { Header = "Data card" };
-                        card.Click += (s, e) => _ = RunPaneAction(() => OpenCard(path));
-                        menu.Items.Add(card);
-                        button.ContextMenu = menu;
-                        async System.Threading.Tasks.Task<bool> Ready()
-                        {
-                            if (vault != _app.Vault || _app.Busy) return false;
-                            await PrepareFile(path);
-                            return vault == _app.Vault && System.IO.File.Exists(full) && !VaultPaths.IsLfsPointer(full);
-                        }
-                        button.Click += async (s, e) =>
-                        {
-                            try { if (await Ready()) _app.Host.InsertComponent(full); }
-                            catch (Exception ex) { _app.Show(MessageKind.Error, ex.Message); }
-                        };
-                        WireComponentDrag(button, _ => path);
-                        rows.Children.Add(button);
-                        _ = LoadPreview(item.PreviewOid, picture);
-                    }
-                }
-
-                async System.Threading.Tasks.Task LoadPreview(string oid, Image target)
-                {
-                    if (string.IsNullOrEmpty(oid)) return;
-                    await _previewSlots.WaitAsync();
-                    try
-                    {
-                        if (request != _libraryRequest || vault != _app.Vault) return;
-                        if (!_libraryPreviews.TryGetValue(oid, out var cached))
-                        {
-                            var png = await vault.Portal.PreviewAsync(oid, default);
-                            if (png == null || request != _libraryRequest || vault != _app.Vault) return;
-                            using (var stream = new System.IO.MemoryStream(png))
-                            {
-                                var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-                                bitmap.BeginInit();
-                                bitmap.DecodePixelWidth = 96;
-                                bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                                bitmap.StreamSource = stream;
-                                bitmap.EndInit();
-                                bitmap.Freeze();
-                                if (_libraryPreviews.Count >= 256) _libraryPreviews.Remove(_libraryPreviews.Keys.First());
-                                _libraryPreviews[oid] = cached = bitmap;
-                            }
-                        }
-                        target.Source = cached;
-                        target.Visibility = Visibility.Visible;
-                    }
-                    catch (Exception ex) { Log.Warn("Library preview: " + ex.Message); }
-                    finally { _previewSlots.Release(); }
-                }
-            }
-            catch (Exception ex)
-            {
-                if (request != _libraryRequest || vault != _app.Vault) return;
-                loading.Text = "Could not load this folder.";
-                _app.Show(MessageKind.Error, ex.Message);
-            }
-        }
 
         private async System.Threading.Tasks.Task CreateFolder(string parent)
         {
@@ -720,6 +592,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             var rows = Find<StackPanel>("ReferenceRows");
             rows.Children.Clear();
             _referencesBack.Visibility = Visibility.Visible;
+            HideLibraryHeader();
             Find<TextBlock>("ReferencesTitle").Text = (bom ? "Bill of materials" : "Where used") + "\n" + VaultPaths.FileName(node.Path);
             panel.Visibility = Visibility.Visible;
             RenderToolbar();

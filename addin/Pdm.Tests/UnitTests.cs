@@ -664,3 +664,94 @@ namespace Frc6147.Pdm.Tests
         }
     }
 }
+
+namespace Frc6147.Pdm.Tests
+{
+    public class LibraryImportTests
+    {
+        private static LibraryImportRequest Good() => new LibraryImportRequest
+        {
+            Vendor = "CTRE", VendorPn = "WCP-0940", Name = "Kraken X60", Category = "Electronics/Motors",
+            File = @"C:\Downloads\kraken.step", SourcePage = "https://store.ctr-electronics.com/products/kraken-x60",
+        };
+
+        [Fact]
+        public void GoodRequestHasNoProblems() => Assert.Empty(LibraryImport.Problems(Good()));
+
+        [Theory]
+        [InlineData("vendor", "")]
+        [InlineData("pn", "WCP 0940")]
+        [InlineData("name", "Kraken/X60")]
+        [InlineData("category", "Motors")]
+        [InlineData("page", "http://store.example/p")]
+        [InlineData("file", @"C:\Downloads\kraken.sldprt")]
+        [InlineData("url", "http://store.example/k.step")]
+        [InlineData("both", "https://store.example/k.step")]
+        public void BadFieldsAreExplained(string field, string value)
+        {
+            var r = Good();
+            switch (field)
+            {
+                case "vendor": r.Vendor = value; break;
+                case "pn": r.VendorPn = value; break;
+                case "name": r.Name = value; break;
+                case "category": r.Category = value; break;
+                case "page": r.SourcePage = value; break;
+                case "file": r.File = value; break;
+                case "url": r.File = ""; r.Url = value; break;
+                case "both": r.Url = value; break;
+            }
+            Assert.Single(LibraryImport.Problems(r));
+        }
+
+        [Fact]
+        public void CardNamesAndNotesMatchTheLibraryRules()
+        {
+            var r = Good();
+            Assert.Equal("6147-27-LB-0101 CTRE WCP-0940 Kraken X60.SLDPRT", LibraryImport.FileName("6147-27-LB-0101", r));
+            Assert.Equal("Library/Electronics/Motors", LibraryImport.TargetFolder("Library/", r.Category));
+            var card = LibraryImport.Card("6147-27-LB-0101", r, "AB12");
+            Assert.Equal("COTS", card["Process"]);
+            Assert.Equal("Mixed", card["Material"]);
+            Assert.Equal("WCP-0940", card["Vendor PN"]);
+            Assert.Equal(r.SourcePage, card["Source"]);
+            Assert.StartsWith("Source: " + r.SourcePage + ". ", card["Notes"]);
+            Assert.Contains("STEP SHA256: AB12.", card["Notes"]);
+            Assert.DoesNotContain("\u2014", card["Notes"]);
+        }
+
+        [Fact]
+        public void ZipStepFilesAreListedAndExtracted()
+        {
+            var work = Path.Combine(Path.GetTempPath(), "pdm-lib-" + Guid.NewGuid().ToString("n"));
+            Directory.CreateDirectory(work);
+            try
+            {
+                var zip = Path.Combine(work, "cad.zip");
+                using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    foreach (var name in new[] { "b/Motor.STEP", "a/Mount.stp", "readme.txt" })
+                        using (var w = new StreamWriter(archive.CreateEntry(name).Open())) w.Write("ISO-10303-21;\nHEADER;\n");
+                }
+                Assert.True(LibraryImport.IsZip(zip));
+                Assert.Equal(new[] { "a/Mount.stp", "b/Motor.STEP" }, LibraryImport.StepEntries(zip));
+                var step = Path.Combine(work, "out.step");
+                LibraryImport.ExtractEntry(zip, "b/Motor.STEP", step, 1024);
+                Assert.True(LibraryImport.IsStepFile(step));
+                Assert.False(LibraryImport.IsZip(step));
+                Assert.Throws<PdmException>(() => LibraryImport.ExtractEntry(zip, "b/Motor.STEP", step, 4));
+                Assert.Throws<PdmException>(() => LibraryImport.ExtractEntry(zip, "missing.step", step, 1024));
+                Assert.Equal(64, LibraryImport.Sha256(step).Length);
+            }
+            finally { Directory.Delete(work, true); }
+        }
+
+        [Fact]
+        public void RecentLibraryKeepsNewestFirstWithoutRepeats()
+        {
+            var state = new ProfileState();
+            foreach (var p in new[] { "a", "b", "c", "A" }) state.AddRecentLibrary(p, 3);
+            Assert.Equal(new[] { "A", "c", "b" }, state.RecentLibrary);
+        }
+    }
+}
