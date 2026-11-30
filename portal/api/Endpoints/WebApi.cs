@@ -26,6 +26,8 @@ public static class WebApi
         api.MapGet("/materials", (string? repo, AdminService service, CancellationToken ct) => service.Materials(repo, ct));
         api.MapGet("/tree", (string? repo, string? path, QueryService qs, Indexer indexer, CancellationToken ct) =>
             qs.Tree(repo, path, indexer, ct)).WithTags("Files").WithSummary("Folders and files in one vault folder");
+        api.MapGet("/tree/overview", (string? repo, QueryService qs, Indexer indexer, CancellationToken ct) =>
+            qs.Overview(repo, indexer, ct)).WithTags("Files").WithSummary("Every vault folder with totals, and the season's subsystems");
         api.MapGet("/library", async (string? repo, HttpContext http, QueryService qs, CancellationToken ct) =>
         {
             var items = await qs.Library(repo, ct);

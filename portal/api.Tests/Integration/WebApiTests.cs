@@ -70,6 +70,20 @@ public class WebApiTests(PortalFixture f)
         var file = Assert.Single(here.GetProperty("files").EnumerateArray());
         Assert.Equal("6147-27-IN-0801", file.GetProperty("file").GetProperty("number").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await f.A.GetAsync("/api/tree?path=No/Such/Folder")).StatusCode);
+
+        var all = await Json.Read(await f.A.GetAsync("/api/tree/overview"));
+        Assert.Equal(2027, all.GetProperty("season").GetInt32());
+        Assert.Contains(all.GetProperty("subsystems").EnumerateArray(), x => x.GetProperty("code").GetString() == "IN" &&
+            x.GetProperty("path").GetString() == "2027/Robot/Intake");
+        Assert.DoesNotContain(all.GetProperty("subsystems").EnumerateArray(), x => x.GetProperty("path").GetString() == "Library");
+        var folders = all.GetProperty("folders").EnumerateArray().ToList();
+        var tree = folders.First(x => x.GetProperty("path").GetString() == Folder + "/TreeTest");
+        Assert.Equal(1, tree.GetProperty("files").GetInt32());
+        Assert.False(string.IsNullOrEmpty(tree.GetProperty("lastBy").GetString()));
+        var season = folders.First(x => x.GetProperty("path").GetString() == "2027");
+        Assert.True(season.GetProperty("files").GetInt32() >= 1);
+        Assert.Contains(folders, x => x.GetProperty("path").GetString() == "2027/Robot/Drivetrain");
+        Assert.DoesNotContain(folders, x => x.GetProperty("path").GetString()!.StartsWith(".pdm"));
     }
 
     [Fact]

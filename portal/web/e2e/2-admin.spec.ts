@@ -85,7 +85,7 @@ test("admins change subsystems, which checks in the settings", async ({ page }) 
   await expect(page.getByText("Season settings and folders are up to date.")).toBeVisible();
 
   await page.goto(`/browse/${env.season}/Robot`);
-  await expect(page.getByRole("link", { name: "ZZ Test Bay" })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("link", { name: "ZZ Test Bay" })).toBeVisible();
 
   await page.goto("/admin");
   await page.getByRole("tab", { name: "Season and subsystems" }).click();

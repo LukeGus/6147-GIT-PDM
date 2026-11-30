@@ -13,6 +13,10 @@ namespace Frc6147.Pdm.Core.Vault
         public DateTimeOffset? LastPrune { get; set; }
         // Library parts this person inserted last, newest first.
         public List<string> RecentLibrary { get; set; } = new List<string>();
+        // Folders left open in the pane tree. Null until the pane saves them once.
+        public List<string> OpenFolders { get; set; }
+        // The season whose folders the pane opened by itself, so a new season opens again.
+        public int? OpenFoldersSeason { get; set; }
 
         public void AddRecentLibrary(string path, int keep = 8)
         {

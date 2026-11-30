@@ -22,6 +22,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private readonly HashSet<string> _expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private string _selected;
         private int? _shownSeason;
+        private string _openLoadedFor;
         private VaultStatus _shownStatus;
         private VaultRules _shownRules;
         private List<Node> _nodes = new List<Node>();
@@ -192,6 +193,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             if (!form.Show("Create folder", () => FolderRules.ValidName(input.Text.Trim()) ? null : "Enter a valid Windows folder name.")) return;
             var result = await _app.Vault.Portal.CreateFolderAsync(parent, input.Text.Trim(), default);
             _expanded.Add(parent);
+            SaveOpenFolders();
             _selected = result.GetProperty("path").GetString();
             await _app.GetLatestAsync();
         }
@@ -959,12 +961,28 @@ namespace Frc6147.Pdm.AddIn.Ui
                 _treeEmpty.Visibility = Visibility.Visible;
                 return;
             }
+            var vault = _app.Vault;
+            if (vault != null && !string.Equals(_openLoadedFor, vault.DataDir, StringComparison.OrdinalIgnoreCase))
+            {
+                _openLoadedFor = vault.DataDir;
+                try
+                {
+                    var saved = ProfileState.Load(vault.DataDir);
+                    if (saved.OpenFolders != null)
+                    {
+                        _expanded.UnionWith(saved.OpenFolders);
+                        _shownSeason = saved.OpenFoldersSeason;
+                    }
+                }
+                catch (Exception ex) { Log.Warn("Open folders: " + ex.Message); }
+            }
             var rules = _app.Rules;
             if (rules != null && _shownSeason != rules.Season)
             {
                 _shownSeason = rules.Season;
                 _expanded.Add(rules.Season.ToString());
                 _expanded.Add(rules.Season + "/Robot");
+                SaveOpenFolders();
             }
             _nodes = TreeBuilder.Build(st, st.Folders, _expanded, rules);
             if (ViewingFiles && Find<DockPanel>("ReferencesPanel").Visibility != Visibility.Visible &&
@@ -975,6 +993,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     if (e.PropertyName != nameof(Node.IsExpanded)) return;
                     var node = (Node)s;
                     if (node.IsExpanded) _expanded.Add(node.Path); else _expanded.Remove(node.Path);
+                    SaveOpenFolders();
                 };
             if (_selected != null)
             {
@@ -992,6 +1011,21 @@ namespace Frc6147.Pdm.AddIn.Ui
             _treeEmptyText.Text = "Save a part into a folder under " + _app.Vault?.Root + ", then check it in.";
             _treeEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
             RenderDetails();
+        }
+
+        // Kept per profile so the tree opens the same way after SOLIDWORKS restarts.
+        private void SaveOpenFolders()
+        {
+            var vault = _app.Vault;
+            if (vault == null || !string.Equals(_openLoadedFor, vault.DataDir, StringComparison.OrdinalIgnoreCase)) return;
+            try
+            {
+                var state = ProfileState.Load(vault.DataDir);
+                state.OpenFolders = _expanded.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+                state.OpenFoldersSeason = _shownSeason;
+                state.Save(vault.DataDir);
+            }
+            catch (Exception ex) { Log.Warn("Open folders: " + ex.Message); }
         }
 
         private bool ShowingPaneDialog => _checkInView.Visibility == Visibility.Visible || _confirmView.Visibility == Visibility.Visible;

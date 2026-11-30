@@ -40,6 +40,9 @@ public sealed record SearchHit(FileSummary File, float Rank);
 public sealed record TreeFolder(string Name, string Path, int Files);
 public sealed record TreeFile(FileSummary File, string? CheckedOutBy, DateTimeOffset? CheckedOutAt, string? PreviewOid, string? CheckedOutByName = null);
 public sealed record TreeDto(string Path, List<TreeFolder> Folders, List<TreeFile> Files);
+public sealed record OverviewFolder(string Path, int Files, int CheckedOut, DateTimeOffset? LastAt, string? LastBy);
+public sealed record OverviewSubsystem(string Code, string Name, string Path);
+public sealed record TreeOverview(int? Season, List<OverviewSubsystem> Subsystems, List<OverviewFolder> Folders);
 
 public sealed record RecentRelease(ReleaseDto Release, long? FileId, string Name, string? Description, string Kind, bool Current);
 
@@ -311,6 +314,54 @@ public sealed class QueryService(PortalDb db, IOptions<PortalOptions> options, M
             folders.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(k => new TreeFolder(VaultPaths.FileName(k.Key), k.Key, k.Value)).ToList(),
             here);
+    }
+
+    // Every folder with totals for everything under it, plus the season's subsystems. Feeds the Browse home and folder tree.
+    public async Task<TreeOverview> Overview(string? repo, Indexer indexer, CancellationToken ct)
+    {
+        repo = _o.CanonicalRepo(repo);
+        var files = await db.Files.AsNoTracking().Where(f => f.Repo == repo && !f.Deleted).ToListAsync(ct);
+        var locks = await db.Locks.AsNoTracking().Where(l => l.Repo == repo).Select(l => l.Path).ToListAsync(ct);
+        var stats = new Dictionary<string, (int Files, int Locks, PdmFile? Last)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in await indexer.Folders(repo, ct)) stats[f] = (0, 0, null);
+        static IEnumerable<string> Parents(string path)
+        {
+            for (var i = path.LastIndexOf('/'); i > 0; i = path.LastIndexOf('/', i - 1)) yield return path[..i];
+        }
+        foreach (var f in files)
+            foreach (var dir in Parents(f.Path))
+            {
+                var s = stats.GetValueOrDefault(dir);
+                stats[dir] = (s.Files + 1, s.Locks, s.Last == null || f.UpdatedAt > s.Last.UpdatedAt ? f : s.Last);
+            }
+        foreach (var l in locks)
+            foreach (var dir in Parents(l))
+                if (stats.TryGetValue(dir, out var s)) stats[dir] = (s.Files, s.Locks + 1, s.Last);
+        var ids = stats.Values.Where(s => s.Last?.LatestVersionId != null).Select(s => s.Last!.LatestVersionId!.Value).Distinct().ToList();
+        var authors = await db.Versions.AsNoTracking().Where(v => ids.Contains(v.Id))
+            .Select(v => new { v.Id, v.Commit.Author }).ToDictionaryAsync(v => v.Id, v => v.Author, ct);
+        var names = await membership.DisplayNames(ct);
+
+        var json = await db.Settings.AsNoTracking().Where(s => s.Repo == repo).OrderByDescending(s => s.Seq)
+            .Select(s => s.Json).FirstOrDefaultAsync(ct);
+        int? season = null;
+        var subs = new List<OverviewSubsystem>();
+        if (json?.RootElement is { ValueKind: JsonValueKind.Object } root)
+        {
+            if (root.TryGetProperty("season", out var y) && y.TryGetInt32(out var year)) season = year;
+            if (season != null && root.TryGetProperty("subsystems", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var s in list.EnumerateArray())
+                {
+                    var folder = s.TryGetProperty("folder", out var fo) ? fo.GetString()?.Trim('/') : null;
+                    if (folder == null || !folder.StartsWith($"{season}/Robot/", StringComparison.OrdinalIgnoreCase)) continue;
+                    subs.Add(new(s.GetProperty("code").GetString() ?? "", s.GetProperty("name").GetString() ?? "", folder));
+                }
+        }
+        return new TreeOverview(season, subs, stats.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k =>
+        {
+            var by = k.Value.Last?.LatestVersionId is long id && authors.TryGetValue(id, out var a) ? Display(names, a) : null;
+            return new OverviewFolder(k.Key, k.Value.Files, k.Value.Locks, k.Value.Last?.UpdatedAt, by);
+        }).ToList());
     }
 
     public async Task<List<LibraryItem>> Library(string? repo, CancellationToken ct)

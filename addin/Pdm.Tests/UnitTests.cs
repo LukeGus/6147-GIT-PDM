@@ -753,5 +753,25 @@ namespace Frc6147.Pdm.Tests
             foreach (var p in new[] { "a", "b", "c", "A" }) state.AddRecentLibrary(p, 3);
             Assert.Equal(new[] { "A", "c", "b" }, state.RecentLibrary);
         }
+
+        [Fact]
+        public void OpenFoldersSurviveASaveAndStayNullUntilSet()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "pdm-open-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Assert.Null(ProfileState.Load(dir).OpenFolders);
+                var state = new ProfileState { OpenFolders = new List<string> { "2027", "2027/Robot/Intake" }, OpenFoldersSeason = 2027 };
+                state.Save(dir);
+                var back = ProfileState.Load(dir);
+                Assert.Equal(new[] { "2027", "2027/Robot/Intake" }, back.OpenFolders);
+                Assert.Equal(2027, back.OpenFoldersSeason);
+                back.OpenFolders.Clear();
+                back.Save(dir);
+                Assert.Empty(ProfileState.Load(dir).OpenFolders);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }

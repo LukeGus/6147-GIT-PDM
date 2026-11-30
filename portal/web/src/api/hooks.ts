@@ -16,6 +16,8 @@ export const keys = {
   releases: () => ["releases", r()] as const,
   tree: (path: string) => ["tree", r(), path] as const,
   library: () => ["tree", r(), "library"] as const,
+  // A colon cannot be in a vault folder name, so this never clashes with a folder key.
+  overview: () => ["tree", r(), ":overview"] as const,
   shop: () => ["shop", r()] as const,
   deleted: () => ["deleted", r()] as const,
   users: ["users"] as const,
@@ -57,6 +59,8 @@ export const useTree = (path: string) =>
     queryFn: () => api<T.Tree>(withRepo(`/tree?path=${encodeURIComponent(path)}`)),
     placeholderData: (prev) => prev,
   });
+export const useTreeOverview = () =>
+  useQuery({ queryKey: keys.overview(), queryFn: () => api<T.TreeOverview>(withRepo("/tree/overview")), staleTime: 30_000 });
 export const useLibrary = () =>
   useQuery({ queryKey: keys.library(), queryFn: () => api<T.LibraryItem[]>(withRepo("/library")), staleTime: 60_000 });
 export const useLibraryRequests = () =>

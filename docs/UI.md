@@ -106,6 +106,7 @@ Built once in `portal/web/src/ui/` and reused. Do not make a new kind of button 
 ## 6b. Layout
 - Top bar: logo, search, messages (bell with a count), a small Downloads button for the add-in, the theme switch, who you are and Sign out.
 - Left sidebar on wide screens, grouped: **My work** (Home, Check in with your check out count, New file), **Vault** (Browse, Search, Done, Materials), **Team** (Who has what, Activity, Deleted, Admin for admins). On phones the sidebar is the menu under the top bar.
+- Browse opens on the season's Robot subsystems as tiles, then the other folders. Folder pages have the whole vault as a tree on the left and a List or Grid switch. List is the default.
 - A file page has one main action for the state the file is in: **Check out** when it is free, **Check in** when you have it, **Ask to check in** when someone else has it. The rest is under **More**.
 
 ## 7. Behaviour

@@ -113,13 +113,14 @@ test("assembly BOM is indented and exports CSV", async ({ page }) => {
 
 test("browse walks the vault folders", async ({ page }) => {
   await page.goto("/browse");
-  await page.getByRole("link", { name: env.season, exact: true }).click();
-  await page.getByRole("link", { name: "Robot", exact: true }).click();
-  await expect(page.getByRole("row", { name: /Intake/ })).toContainText("6 files");
-  await page.getByRole("link", { name: "Drivetrain" }).click();
+  const robot = page.getByRole("region", { name: `${env.season} Robot` });
+  await expect(robot.getByRole("link", { name: /Intake/ })).toContainText("6 files");
+  await robot.getByRole("link", { name: /Drivetrain/ }).click();
   await expect(page.getByText("This folder is empty")).toBeVisible();
-  await page.getByRole("navigation", { name: "Folder" }).getByRole("link", { name: "Robot" }).click();
-  await page.getByRole("link", { name: "Intake" }).click();
+  await expect(page.getByRole("navigation", { name: "All folders" }).getByRole("link", { name: "Drivetrain" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("navigation", { name: "Folder", exact: true }).getByRole("link", { name: "Robot" }).click();
+  await expect(page.getByRole("row", { name: /Intake/ })).toContainText("6 files");
+  await page.getByRole("table").getByRole("link", { name: "Intake" }).click();
   await expect(page.getByRole("row", { name: /Hex Shaft/ })).toContainText("Checked out by pdm-test-a");
   await expect(page.getByRole("row", { name: /Motor Bracket/ })).toContainText("Released, rev A");
 });

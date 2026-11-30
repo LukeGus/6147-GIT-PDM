@@ -2,6 +2,18 @@
 
 Last updated: 2026-11-30.
 
+## Browse home and folder tree, add-in 0.9.30
+
+- Website **Browse** (`/browse`) now opens on a home page instead of a plain folder list:
+  - **<season> Robot**: one tile per subsystem folder, in the order from the vault settings, with its code, file count, how many files are checked out, and who changed a file last and when. One click opens the subsystem.
+  - **<season> season**: Field, KoP, Offseason and other season folders. **Other folders**: Library (opens the Library page) and the rest of the top folders, like 00 Templates.
+  - The last 4 folders you opened show as links at the top. Kept in the browser only.
+- A folder page has the whole vault as a folder tree on the left (open folders with the arrows, the current folder is marked). On screens under 1000 px it folds into an **All folders** button.
+- **List** or **Grid** on each folder page. Grid shows previews like the Library. The choice is kept in the browser.
+- Portal API: `GET /api/tree/overview` lists every vault folder with the total files, check outs and last change under it, plus the season and its Robot subsystems.
+- Add-in 0.9.30: the vault tree remembers which folders were open after SOLIDWORKS restarts (`OpenFolders` in `profile.json`, per profile). A new season still opens its season and Robot folders once.
+- Checked: portal full suite 140 passed (10 failed once on a test repo clone while the add-in built at the same time, then passed alone), web unit 34 passed (3 new Browse tests), add-in unit 71 passed, Playwright 27 passed and 1 skipped (the G12 test) against the live portal. Live: `/api/health` 200, `/api/tree/overview` answers (401 without sign in), 0.9.30 is on the update feed. New screenshots `docs/screenshots/g6/browse-home-dark.png` and `browse-dark.png`.
+
 ## Failure emails
 
 - Healthchecks.io (free Hobbyist plan, 20 checks) emails Luke only when something breaks. The address is on the Healthchecks.io account, not in the repo.

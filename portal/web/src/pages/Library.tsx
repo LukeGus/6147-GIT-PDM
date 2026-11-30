@@ -44,7 +44,7 @@ export function matches(item: LibraryItem, q: string) {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w));
 }
 
-function Thumb({ oid, name }: { oid: string | null; name: string }) {
+export function Thumb({ oid, name }: { oid: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
   if (!oid || failed) {
     return (

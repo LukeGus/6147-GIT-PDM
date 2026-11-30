@@ -48,9 +48,8 @@ test.describe("admin screens", () => {
     await page.getByRole("tab", { name: "History" }).click();
     await shoot(page, "file-history-dark", () => expect(page.locator("tbody tr").first()).toBeVisible());
     await page.goto("/browse");
-    await page.getByRole("link", { name: /^\d{4}$/ }).first().click();
-    await page.getByRole("link", { name: "Robot", exact: true }).click();
-    await page.getByRole("link", { name: "Intake" }).click();
+    await shoot(page, "browse-home-dark", () => expect(page.getByRole("region", { name: /Robot$/ }).getByRole("link", { name: /Intake/ })).toBeVisible());
+    await page.getByRole("region", { name: /Robot$/ }).getByRole("link", { name: /Intake/ }).click();
     await shoot(page, "browse-dark", () => expect(page.getByRole("row", { name: /Hex Shaft/ })).toBeVisible());
     await page.goto("/downloads");
     await shoot(page, "downloads-dark", () => expect(page.getByRole("link", { name: "Get 6147 PDM for Windows" })).toBeVisible());

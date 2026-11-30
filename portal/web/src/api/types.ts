@@ -182,6 +182,21 @@ export interface TreeFile {
   checkedOutBy: string | null;
   checkedOutByName?: string | null;
   checkedOutAt: string | null;
+  previewOid?: string | null;
+}
+
+export interface OverviewFolder {
+  path: string;
+  files: number;
+  checkedOut: number;
+  lastAt: string | null;
+  lastBy: string | null;
+}
+
+export interface TreeOverview {
+  season: number | null;
+  subsystems: { code: string; name: string; path: string }[];
+  folders: OverviewFolder[];
 }
 
 export interface Tree {
