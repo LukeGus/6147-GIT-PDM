@@ -66,6 +66,24 @@ namespace Frc6147.Pdm.Core.Portal
         public string PreviewOid { get; set; }
     }
 
+    // A part someone asked to add to the library, from the website or the add-in.
+    public sealed class LibraryRequest
+    {
+        public long Id { get; set; }
+        public string Status { get; set; } = "";
+        public string Vendor { get; set; } = "";
+        public string VendorPn { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Category { get; set; } = "";
+        public string Material { get; set; }
+        public string SourcePage { get; set; }
+        public string Url { get; set; }
+        public string FileName { get; set; }
+        public string RequestedBy { get; set; } = "";
+        public string ClaimedBy { get; set; }
+        public string Error { get; set; }
+    }
+
     public sealed class ShopGroup
     {
         public string Process { get; set; }
@@ -251,6 +269,51 @@ namespace Frc6147.Pdm.Core.Portal
                 req.Content = new StreamContent(stream);
                 using (var response = await SendUpload(req, ct).ConfigureAwait(false)) await Ensure(response).ConfigureAwait(false);
             }
+        }
+
+        public Task<List<LibraryRequest>> LibraryRequestsAsync(CancellationToken ct) =>
+            GetAsync<List<LibraryRequest>>("/library/requests" + RepoArg("?"), ct);
+
+        public Task<LibraryRequest> CreateLibraryRequestAsync(Vault.LibraryImportRequest r, CancellationToken ct) =>
+            PostAsync<LibraryRequest>("/library/requests", new
+            {
+                repo = _s.Repo, vendor = r.Vendor, vendorPn = r.VendorPn, name = r.Name, category = r.Category,
+                material = r.Material, sourcePage = r.SourcePage, url = string.IsNullOrWhiteSpace(r.File) ? r.Url : null,
+            }, ct);
+
+        public async Task UploadLibraryRequestFileAsync(long id, string file, CancellationToken ct)
+        {
+            var path = "/library/requests/" + id + "/file?name=" + Uri.EscapeDataString(Path.GetFileName(file));
+            using (var req = await Request(HttpMethod.Put, path, ct).ConfigureAwait(false))
+            using (var stream = File.OpenRead(file))
+            {
+                req.Content = new StreamContent(stream);
+                using (var response = await SendUpload(req, ct).ConfigureAwait(false)) await Ensure(response).ConfigureAwait(false);
+            }
+        }
+
+        public async Task DownloadLibraryRequestFileAsync(long id, string destination, CancellationToken ct)
+        {
+            using (var req = await Request(HttpMethod.Get, "/library/requests/" + id + "/file", ct).ConfigureAwait(false))
+            using (var response = await SendUpload(req, ct).ConfigureAwait(false))
+            {
+                await Ensure(response).ConfigureAwait(false);
+                using (var output = File.Create(destination))
+                    await response.Content.CopyToAsync(output).ConfigureAwait(false);
+            }
+        }
+
+        public Task<LibraryRequest> ClaimLibraryRequestAsync(long id, CancellationToken ct) =>
+            PostAsync<LibraryRequest>("/library/requests/" + id + "/claim", new { }, ct);
+
+        public Task<LibraryRequest> FinishLibraryRequestAsync(long id, string path, string error, CancellationToken ct) =>
+            PostAsync<LibraryRequest>("/library/requests/" + id + "/finish", new { path, error }, ct);
+
+        public async Task DeleteLibraryRequestAsync(long id, CancellationToken ct)
+        {
+            using (var req = await Request(HttpMethod.Delete, "/library/requests/" + id, ct).ConfigureAwait(false))
+            using (var response = await Send(req, ct).ConfigureAwait(false))
+                await Ensure(response).ConfigureAwait(false);
         }
 
         public Task<List<VersionDto>> HistoryAsync(long id, CancellationToken ct) =>

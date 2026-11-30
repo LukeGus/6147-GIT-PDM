@@ -21,6 +21,7 @@ namespace Frc6147.Pdm.AddIn.Ui
         private string _libraryFolder;
         private string _libraryCategory;
         private bool _libraryWired;
+        private int _libraryWaiting;
 
         private StackPanel LibraryHeaderPanel => Find<StackPanel>("LibraryHeader");
         private TextBox LibrarySearchBox => Find<TextBox>("LibrarySearch");
@@ -53,6 +54,9 @@ namespace Frc6147.Pdm.AddIn.Ui
                 var items = await vault.Portal.LibraryAsync(CancellationToken.None);
                 if (request != _libraryRequest || vault != _app.Vault) return;
                 _libraryItems = items;
+                try { _libraryWaiting = (await vault.Portal.LibraryRequestsAsync(CancellationToken.None)).Count(r => r.Status == "waiting"); }
+                catch (Exception ex) { _libraryWaiting = 0; Log.Warn("Library requests: " + ex.Message); }
+                if (request != _libraryRequest || vault != _app.Vault) return;
                 _libraryFolder = string.Equals(folder, LibraryRoot(vault), StringComparison.OrdinalIgnoreCase) ? null : folder;
                 _libraryCategory = null;
                 RenderLibrary(request);
@@ -134,6 +138,16 @@ namespace Frc6147.Pdm.AddIn.Ui
             }
 
             title.Text = "Library";
+            if (_libraryWaiting > 0)
+            {
+                Heading("Waiting to be added");
+                Empty(_libraryWaiting == 1 ? "1 part from the website is waiting to be made into a SOLIDWORKS part."
+                    : _libraryWaiting + " parts from the website are waiting to be made into SOLIDWORKS parts.");
+                var make = new Button { Content = "Make them now", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
+                make.SetResourceReference(FrameworkElement.StyleProperty, "BtnSecondary");
+                make.Click += (s, e) => _ = RunPaneAction(MakeWaitingParts);
+                rows.Children.Add(make);
+            }
             var byPath = items.ToDictionary(i => i.File.Path, StringComparer.OrdinalIgnoreCase);
             var recent = ProfileState.Load(vault.DataDir).RecentLibrary.Select(p => byPath.TryGetValue(p, out var i) ? i : null)
                 .Where(i => i != null).ToList();
@@ -301,10 +315,72 @@ namespace Frc6147.Pdm.AddIn.Ui
                 return same == null ? null : "This part is already in the library: " + (same.Name ?? same.File.Description ?? same.File.Name) + ".";
             });
             if (!ok) return;
-            await ImportLibraryPart(vault, req);
+            // Same queue as the website, so a part asked for in either place is made the same way.
+            var request = await vault.Portal.CreateLibraryRequestAsync(req, CancellationToken.None);
+            if (req.File.Length > 0)
+            {
+                try { await vault.Portal.UploadLibraryRequestFileAsync(request.Id, req.File, CancellationToken.None); }
+                catch
+                {
+                    try { await vault.Portal.DeleteLibraryRequestAsync(request.Id, CancellationToken.None); }
+                    catch (Exception ex) { Log.Warn("Library request: " + ex.Message); }
+                    throw;
+                }
+            }
+            var path = await MakeLibraryRequest(vault, request);
+            if (path == null) return;
+            await Library(LibraryRoot(vault));
+            ShowLibraryCategory(LibraryGroupKey(req.Category));
         }
 
-        private async Task ImportLibraryPart(Vault vault, LibraryImportRequest req)
+        // Parts asked for on the website wait here until someone with SOLIDWORKS makes them.
+        private async Task MakeWaitingParts()
+        {
+            var vault = _app.Vault;
+            if (vault == null) return;
+            if (!_app.Online) throw new PdmException("Connect to the server to make library parts.");
+            var waiting = (await vault.Portal.LibraryRequestsAsync(CancellationToken.None)).Where(r => r.Status == "waiting").ToList();
+            if (waiting.Count == 0) { _app.Show(MessageKind.Info, "No parts are waiting."); return; }
+            var made = 0;
+            var failed = new List<string>();
+            foreach (var r in waiting)
+            {
+                try { if (await MakeLibraryRequest(vault, r) != null) made++; }
+                catch (Exception ex) { failed.Add(r.Name + ": " + ex.Message); }
+            }
+            await Library(LibraryRoot(vault));
+            if (failed.Count > 0)
+                _app.Show(MessageKind.Warning, "Made " + made + " of " + waiting.Count + " parts. " + string.Join(" ", failed));
+            else _app.Show(MessageKind.Success, "Made " + made + (made == 1 ? " part." : " parts.") +
+                " Open them to check them, then release them from the Files tab.");
+        }
+
+        // Takes the request, makes the part, checks it in and tells the portal. Returns the new path, or null if skipped.
+        private async Task<string> MakeLibraryRequest(Vault vault, LibraryRequest request)
+        {
+            try { request = await vault.Portal.ClaimLibraryRequestAsync(request.Id, CancellationToken.None); }
+            catch (PdmException ex) when (!(ex is Frc6147.Pdm.Core.Auth.SignInNeededException) && !(ex is Frc6147.Pdm.Core.Auth.OfflineException)) { Log.Warn("Library claim: " + ex.Message); return null; }
+            var req = new LibraryImportRequest
+            {
+                Vendor = request.Vendor, VendorPn = request.VendorPn, Name = request.Name, Category = request.Category,
+                Material = request.Material ?? "", SourcePage = request.SourcePage ?? "", Url = request.Url ?? "",
+            };
+            try
+            {
+                var path = await ImportLibraryPart(vault, req, request);
+                await vault.Portal.FinishLibraryRequestAsync(request.Id, path, null, CancellationToken.None);
+                _app.Show(MessageKind.Success, "Added " + req.Name + " to the library. Open it to check it, then release it from the Files tab.");
+                return path;
+            }
+            catch (Exception ex)
+            {
+                try { await vault.Portal.FinishLibraryRequestAsync(request.Id, null, ex.Message, CancellationToken.None); }
+                catch (Exception finish) { Log.Warn("Library finish: " + finish.Message); }
+                throw;
+            }
+        }
+
+        private async Task<string> ImportLibraryPart(Vault vault, LibraryImportRequest req, LibraryRequest request)
         {
             var settings = vault.Settings;
             var root = LibraryRoot(vault);
@@ -316,17 +392,16 @@ namespace Frc6147.Pdm.AddIn.Ui
             try
             {
                 long downloadLimit = settings.LibraryMaxDownloadMb * 1024L * 1024L;
-                var source = req.File;
-                if (source.Length == 0)
-                {
-                    _app.Show(MessageKind.Info, "Downloading the CAD file...");
-                    source = Path.Combine(work, "download");
+                var source = Path.Combine(work, "download");
+                _app.Show(MessageKind.Info, "Getting the CAD file for " + req.Name + "...");
+                if (!string.IsNullOrEmpty(request.FileName))
+                    await vault.Portal.DownloadLibraryRequestFileAsync(request.Id, source, CancellationToken.None);
+                else
                     using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
                     {
                         http.DefaultRequestHeaders.UserAgent.ParseAdd("6147-PDM/1.0");
                         await LibraryImport.DownloadAsync(http, req.Url, source, downloadLimit, CancellationToken.None);
                     }
-                }
                 if (new FileInfo(source).Length > downloadLimit) throw new PdmException("This file is too big for the library.");
                 var step = Path.Combine(work, "source.step");
                 if (LibraryImport.IsZip(source))
@@ -336,15 +411,16 @@ namespace Frc6147.Pdm.AddIn.Ui
                     var entry = entries[0];
                     if (entries.Count > 1)
                     {
-                        var pick = new InputForm("Pick the STEP file");
+                        var pick = new InputForm("Pick the STEP file for " + req.Name);
                         var choice = pick.Choice("This ZIP has more than one STEP file. Which one is the part?", entries);
-                        if (!pick.Show("Use this file")) return;
+                        if (!pick.Show("Use this file")) throw new PdmException("No STEP file was picked from the ZIP.");
                         entry = (string)choice.SelectedItem;
                     }
                     LibraryImport.ExtractEntry(source, entry, step, downloadLimit);
                 }
                 else File.Copy(source, step, true);
-                if (!LibraryImport.IsStepFile(step)) throw new PdmException("This is not a STEP file. Pick the .step or .stp download from the vendor.");
+                if (!LibraryImport.IsStepFile(step))
+                    throw new PdmException("This is not a STEP file. The vendor site may have sent a web page. Download the STEP in a browser and add it again.");
                 var sha = LibraryImport.Sha256(step);
 
                 var number = await vault.Portal.ReserveNumberAsync(sub.Code, "part", req.Name, CancellationToken.None);
@@ -356,7 +432,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 var template = await vault.ApprovedTemplateAsync("prtdot", CancellationToken.None)
                     ?? throw new PdmException("The team part template is missing. Run Get latest, then try again.");
-                _app.Show(MessageKind.Info, "Converting the STEP file in SOLIDWORKS. Big parts can take a few minutes.");
+                _app.Show(MessageKind.Info, "Converting " + req.Name + " in SOLIDWORKS. Big parts can take a few minutes.");
                 _app.Host.MakeLibraryPart(step, target, template, LibraryImport.Card(number, req, sha));
                 var limit = (req.Category == "Motion/Swerve" ? settings.LibraryMaxModuleMb : settings.LibraryMaxPartMb) * 1024L * 1024L;
                 if (new FileInfo(target).Length > limit)
@@ -369,10 +445,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                     Comment = "Add " + req.Vendor + " " + req.VendorPn + " to the library",
                 });
                 if (error != null) throw new PdmException(error);
-                _app.Show(MessageKind.Success, "Added " + req.Name + " to the library as " + number +
-                    ". Open it to check it, then release it from the Files tab.");
-                await Library(root);
-                ShowLibraryCategory(LibraryGroupKey(req.Category));
+                return path;
             }
             finally
             {

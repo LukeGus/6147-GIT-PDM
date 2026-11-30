@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -88,6 +89,45 @@ namespace Frc6147.Pdm.Tests
                 Assert.Same(first, Assert.Single(again));
                 Assert.Equal(2, calls);
             }
+        }
+
+        [Fact]
+        public async Task LibraryRequestCallsUseTheQueueRoutes()
+        {
+            var seen = new List<string>();
+            using (var http = new HttpClient(new Reply { RespondAsync = async req =>
+            {
+                var body = req.Content == null ? "" : await req.Content.ReadAsStringAsync();
+                seen.Add(req.Method + " " + req.RequestUri.PathAndQuery + " " + body);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                    "{\"id\":5,\"status\":\"working\",\"vendor\":\"CTRE\",\"vendorPn\":\"WCP-0940\",\"name\":\"Kraken X60\",\"category\":\"Electronics/Motors\",\"fileName\":\"k.step\"}") };
+            }}))
+            {
+                var client = Client(http);
+                var file = Path.Combine(Path.GetTempPath(), "pdm-req-" + Guid.NewGuid().ToString("n") + ".step");
+                File.WriteAllText(file, "ISO-10303-21;");
+                try
+                {
+                    var made = await client.CreateLibraryRequestAsync(new LibraryImportRequest
+                    {
+                        Vendor = "CTRE", VendorPn = "WCP-0940", Name = "Kraken X60", Category = "Electronics/Motors", File = file, Url = "https://x.example/k.step",
+                    }, default);
+                    Assert.Equal(5, made.Id);
+                    await client.UploadLibraryRequestFileAsync(5, file, default);
+                    Assert.Equal("working", (await client.ClaimLibraryRequestAsync(5, default)).Status);
+                    await client.FinishLibraryRequestAsync(5, "Library/Electronics/Motors/x.SLDPRT", null, default);
+                }
+                finally { File.Delete(file); }
+            }
+            Assert.StartsWith("POST /api/library/requests ", seen[0]);
+            Assert.Contains("\"vendorPn\": \"WCP-0940\"", seen[0]);
+            Assert.DoesNotContain("x.example", seen[0]);
+            Assert.StartsWith("PUT /api/library/requests/5/file?name=pdm-req-", seen[1]);
+            Assert.Contains("ISO-10303-21;", seen[1]);
+            Assert.StartsWith("POST /api/library/requests/5/claim ", seen[2]);
+            Assert.StartsWith("POST /api/library/requests/5/finish ", seen[3]);
+            Assert.Contains("\"path\": \"Library/Electronics/Motors/x.SLDPRT\"", seen[3]);
+            Assert.DoesNotContain("error", seen[3]);
         }
 
         [Fact]
