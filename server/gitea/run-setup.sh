@@ -18,15 +18,20 @@ pdm_require ADDIN_UPDATE_DIR CADDY_ADMIN_PORT
 # Host names Caddy gets certificates for, taken from the URLs.
 GITEA_HOST="${GITEA_URL#https://}"; GITEA_HOST="${GITEA_HOST%%/*}"
 PORTAL_HOST="${PORTAL_URL#https://}"; PORTAL_HOST="${PORTAL_HOST%%/*}"
-KEYS+=(GITEA_HOST PORTAL_HOST CADDY_PROXY_LINES)
+KEYS+=(GITEA_HOST PORTAL_HOST CADDY_PROXY_LINES CADDY_TLS)
 # Behind Cloudflare, Caddy takes the client IP from CF-Connecting-IP, but only from Cloudflare's own ranges.
 # shellcheck disable=SC2034 # sent to the server by name
 CADDY_PROXY_LINES="# No Cloudflare proxy"
+CADDY_TLS="# Let's Encrypt certificate, automatic"
 CLOUDFLARE_ZONE_ID="" CLOUDFLARE_F2B_TOKEN=""
 if [[ "${CLOUDFLARE_PROXY:-false}" == true ]]; then
     pdm_require CLOUDFLARE_ZONE
     # shellcheck disable=SC2034
     CADDY_PROXY_LINES="trusted_proxies static $(pdm_cloudflare_ips)"$'\n\t\t'"client_ip_headers CF-Connecting-IP"
+    pdm_require CADDY_ORIGIN_DIR
+    bash "$here/../cloudflare/origin-cert.sh"
+    # shellcheck disable=SC2034
+    CADDY_TLS="tls $CADDY_ORIGIN_DIR/cert.pem $CADDY_ORIGIN_DIR/key.pem"
     CLOUDFLARE_ZONE_ID="$(pdm_cf_zone_id)"
     [[ -n "$CLOUDFLARE_ZONE_ID" ]] || pdm_die "Cloudflare zone $CLOUDFLARE_ZONE not found"
     # shellcheck disable=SC2034

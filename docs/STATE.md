@@ -8,13 +8,14 @@ Last updated: 2026-11-29.
 - Firewall: TCP 80 and 443 only from Cloudflare's 22 IP ranges. UDP 443 is closed. Tailscale is unchanged.
 - Caddy: `trusted_proxies` Cloudflare ranges, `client_ip_headers CF-Connecting-IP`, and `header_up X-Forwarded-For {client_ip}` to Gitea and the portal, so both see the real client.
 - fail2ban: the `pdm-gitea` jail bans with the new `pdm-cloudflare` action (Cloudflare IP Access Rules). Its token is in a root-only header file, never on a command line.
-- The server keeps its Let's Encrypt certificates. Renewal goes over plain http through Cloudflare. `server/cloudflare/check.sh` fails if one has less than 20 days left.
+- Caddy uses a Cloudflare Origin certificate for both names (ECC, 15 years, valid until 2041-11-26), so there is nothing to renew or check. `server/cloudflare/origin-cert.sh` makes the key on the server (it never leaves) and gets the certificate from the Cloudflare API. `server/gitea/run-setup.sh` runs it while `CLOUDFLARE_PROXY=true`. With the proxy off, Caddy goes back to Let's Encrypt by itself.
+- The first switch took both sites down for about 2 minutes (error 521): openssl made the key owner-only, so Caddy could not read it. Fixed on the server at once, then in the script (`chmod 640`, group caddy). `setup.sh` now stops before touching Caddy if the caddy user cannot read the certificate or key.
 - 95 MB limit per file, because Cloudflare stops uploads over 100 MB: new `LFS_MAX_FILE_MB=95` (add-in refuses bigger files before uploading, new integration test), `PORTAL_MAX_CHECKIN_MB` 300 to 95, `PORTAL_MAX_SHOP_FILE_MB` 200 to 95, `LIBRARY_MAX_FIELD_MB` 250 to 95. The biggest vault file is 44 MB.
-- New config keys: `CLOUDFLARE_ZONE`, `CLOUDFLARE_PROXY`, `LFS_MAX_FILE_MB`. New secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_F2B_TOKEN`.
-- Checked: `server/cloudflare/check.sh` all 12 pass (both sites through Cloudflare, ports 80 and 443 closed to direct connections, Gitea logs the real client IP, a fail2ban ban appears in Cloudflare and the unban removes it, certificates 89 days left). `scripts/test-server.sh` 124 pass through Cloudflare, including the 50 MB LFS upload at 2.6 MB/s. `infra/container/check.sh` passes.
+- New config keys: `CLOUDFLARE_ZONE`, `CLOUDFLARE_PROXY`, `CADDY_ORIGIN_DIR`, `LFS_MAX_FILE_MB`. New secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_F2B_TOKEN`.
+- Checked: `server/cloudflare/check.sh` all 12 pass (both sites through Cloudflare, ports 80 and 443 closed to direct connections, Gitea logs the real client IP, a fail2ban ban appears in Cloudflare and the unban removes it, origin certificate 5474 days left). `scripts/test-server.sh` 124 pass through Cloudflare, including the 50 MB LFS upload at 2.6 MB/s. `infra/container/check.sh` passes.
 - Add-in 0.9.25 is published (feed serves it). It refuses files over 95 MB before uploading. Older add-ins still work; they would only get an unclear error for a file over 100 MB.
 - Also passed after the switch: add-in suite 72 (with the new size test), portal suite 120, Playwright 26 passed and 1 skipped (the admin test now expects three word temporary passwords), backup check.
-- Not tested: a real upload over 100 MB through Cloudflare (it is documented to fail with 413), and a real certificate renewal behind Cloudflare (first one is due in about 60 days; the check above watches for it).
+- Not tested: a real upload over 100 MB through Cloudflare (it is documented to fail with 413).
 - Windows Defender on Luke's PC flagged Git Bash when a quick manual test fetched the PC's public IP and probed the login page. The check now does that probe from the server instead.
 
 ## Passwords at least 12 characters

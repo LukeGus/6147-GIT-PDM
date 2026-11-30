@@ -15,7 +15,7 @@ KEYS=(GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION C
     WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
     PG_MAX_CONNECTIONS GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET
     GITEA_OAUTH2_JWT_SECRET PORTAL_INTERNAL_PORT PORTAL_MAX_CHECKIN_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER PORTAL_WEB_DIR
-    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_DIR CADDY_ADMIN_PORT GITEA_HOST PORTAL_HOST GITEA_MIN_PASSWORD_LENGTH CADDY_PROXY_LINES)
+    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_DIR CADDY_ADMIN_PORT GITEA_HOST PORTAL_HOST GITEA_MIN_PASSWORD_LENGTH CADDY_PROXY_LINES CADDY_TLS)
 for k in "${KEYS[@]}"; do [[ -n "${!k:-}" ]] || die "$k is not set"; done
 for k in GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD; do
     [[ "${!k}" =~ ^[A-Za-z0-9]+$ ]] || die "$k must be letters and digits only"
@@ -179,6 +179,11 @@ then
     systemctl daemon-reload
 fi
 
+if [[ "$CADDY_TLS" == tls* ]]; then
+    read -r _ tls_cert tls_key <<< "$CADDY_TLS"
+    runuser -u caddy -- test -r "$tls_cert" && runuser -u caddy -- test -r "$tls_key" ||
+        die "Caddy cannot read $tls_cert or $tls_key. Run server/cloudflare/origin-cert.sh"
+fi
 conf="$(render Caddyfile.template)"
 if put_file /etc/caddy/Caddyfile 644 root:root <<< "$conf"; then
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Caddyfile is not valid"
@@ -189,10 +194,13 @@ systemctl enable --now caddy
 # The certificate only comes once DNS points here, so a missing one is a warning, not a stop.
 ok=0
 for _ in $(seq 1 30); do
-    curl -fsS --resolve "$GITEA_HOST:443:127.0.0.1" "https://$GITEA_HOST/api/healthz" >/dev/null 2>&1 && { ok=1; break; }
+    # The Cloudflare Origin certificate is only trusted by Cloudflare, so skip the trust check for it here.
+    insecure=()
+    [[ "$CADDY_TLS" != tls* ]] || insecure=(-k)
+    curl -fsS "${insecure[@]}" --resolve "$GITEA_HOST:443:127.0.0.1" "https://$GITEA_HOST/api/healthz" >/dev/null 2>&1 && { ok=1; break; }
     sleep 2
 done
-if ((ok)); then log "Caddy serves https://$GITEA_HOST with a valid certificate"
+if ((ok)); then log "Caddy serves https://$GITEA_HOST ($([[ "$CADDY_TLS" == tls* ]] && echo "Cloudflare Origin certificate" || echo "Let's Encrypt certificate"))"
 else log "WARNING: no valid certificate for $GITEA_HOST yet. Check DNS, then: journalctl -u caddy"; fi
 
 # fail2ban for Gitea sign in. Generous limits, because a whole school shares one public IP.

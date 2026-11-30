@@ -1,5 +1,6 @@
 # Caddy for the 6147 PDM. Made from server/gitea/Caddyfile.template by setup.sh. Do not edit on the server.
-# Caddy gets and renews the Let's Encrypt certificates itself and sends http to https.
+# Behind Cloudflare, Caddy uses the 15 year Cloudflare Origin certificate. Without it, Caddy gets Let's Encrypt
+# certificates itself. Caddy sends http to https.
 {
 	admin localhost:{{CADDY_ADMIN_PORT}}
 	servers {
@@ -24,6 +25,7 @@
 # Gitea. No request body limit.
 {{GITEA_HOST}} {
 	import common_headers
+	{{CADDY_TLS}}
 	reverse_proxy 127.0.0.1:{{GITEA_INTERNAL_PORT}} {
 		flush_interval -1
 		# One clean client IP for Gitea, the portal and fail2ban.
@@ -34,6 +36,7 @@
 # Portal. /api goes to the portal API, /updates is the add-in feed, everything else is the web app, a single page app.
 {{PORTAL_HOST}} {
 	import common_headers
+	{{CADDY_TLS}}
 	@hooks path /api/hooks /api/hooks/*
 	@api path /api /api/*
 	handle @hooks {
