@@ -25,6 +25,7 @@ foreach ($key in @('PDM_SETTINGS', 'PDM_DATA_DIR', 'PDM_TOOLS_DIR', 'PDM_EXE',
 }
 $peerToken = $null
 $peerFiles = $null
+Set-PdmTestAccounts on
 try {
 $env:PDM_SETTINGS = Join-Path $work 'settings.json'
 $settings | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $env:PDM_SETTINGS
@@ -63,6 +64,7 @@ else {
 }
 if ($LASTEXITCODE) { throw "CAD workflow test failed. The test clone and logs are in $work." }
 } finally {
+    Set-PdmTestAccounts off
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
     if ($peerToken) {
         Invoke-RestMethod -Method Delete -Uri "$peerTokens/$($peerToken.id)" -Headers $peerHeaders -TimeoutSec 15 | Out-Null

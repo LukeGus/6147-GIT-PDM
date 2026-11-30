@@ -56,3 +56,10 @@ gitea_git() {
     PDM_GIT_USER="$who" PDM_GIT_PASS="$pw" GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c core.autocrlf=false \
         -c "credential.helper=$helper" -c "user.name=$who" -c "user.email=$who@pdm.invalid" "$@"
 }
+
+# Test scripts call this right after loading the helpers: pdm_with_test_accounts "$@"
+# Reruns the script with the test accounts allowed to sign in, and blocks them again when it ends.
+pdm_with_test_accounts() {
+    [[ -z "${PDM_TEST_ACCOUNTS_ON:-}" ]] || return 0
+    exec bash "$PDM_ROOT/scripts/test-accounts.sh" run bash "$0" "$@"
+}

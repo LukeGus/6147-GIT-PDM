@@ -193,4 +193,7 @@ while IFS=$'\t' read -r id name tail; do
     pdm_log "Deleted old token $name"
 done < <(jq -r '.[] | [.id, .name, .token_last_eight] | @tsv' <<< "$API_BODY" | tr -d '\r')
 
+# Test accounts stay blocked except while a test runs.
+[[ -n "${PDM_TEST_ACCOUNTS_ON:-}" ]] || bash "$PDM_ROOT/scripts/test-accounts.sh" off
+
 pdm_log "Done. Gitea: $GITEA_URL  Admin user: $GITEA_ADMIN_USER (password: GITEA_ADMIN_PASSWORD in the secrets file)"

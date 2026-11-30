@@ -3,6 +3,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../scripts/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
+pdm_with_test_accounts "$@"
 pdm_load_config
 pdm_require GITEA_URL GITEA_ORG GITEA_TEST_USER_A GITEA_BOT_USER PORTAL_URL PORTAL_TEST_REPO VAULT_REPO VAULT_BRANCH ADDIN_MIN_VERSION
 [[ "$PORTAL_TEST_REPO" != "$VAULT_REPO" && "$ADDIN_MIN_VERSION" != 0.0.0 ]] || pdm_die "Use a test repo with version enforcement on."

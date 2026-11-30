@@ -4,6 +4,7 @@
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 source "$PDM_ROOT/scripts/gitea-api.sh"
+pdm_with_test_accounts "$@"
 pdm_load_config
 pdm_require CT_IP CT_ADMIN_USER GITEA_URL GITEA_VERSION CADDY_VERSION GITEA_INTERNAL_PORT POSTGRES_PORT \
     PUBLIC_IP DATA_MOUNT GITEA_ORG GITEA_TEAM_ALL GITEA_TEAM_ADMINS VAULT_REPO VAULT_BRANCH GITEA_DATA_DIR \

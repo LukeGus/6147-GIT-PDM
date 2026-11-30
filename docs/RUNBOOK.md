@@ -163,6 +163,14 @@ Never edit `/etc/gitea/app.ini`, the Caddyfile or `pdm.conf` on the server. Chan
 - Changes in `Archive/` are refused for everyone. To change Archive on purpose, push as `pdm-admin` with `git push -o pdm-archive`.
 - Break someone's lock: use the portal (see Portal API below). By hand: in Gitea open the repo, Settings, LFS, Locks, and remove it, or as an admin `git lfs unlock --force --id <lock id>`. Ask the person first if you can.
 
+### Test accounts
+`pdm-test-a`, `pdm-test-b` and `pdm-e2e` are blocked except while a test runs. Every test script turns them on at the start and blocks them again at the end, also when the test fails or you press Ctrl+C. `pdm-e2e` is in Team, so it can read the real vault when it is on.
+- `bash scripts/test-accounts.sh status` shows each one.
+- `bash scripts/test-accounts.sh on` and `off` do it by hand, for example around `addin/login-second-user.sh` and the G12 steps below. Always run `off` when you are done.
+- `off` deletes their tokens and website or add-in sign ins first, because Gitea still takes an old token for git even when the account is blocked. Then it blocks sign in.
+- Do not run two test scripts at the same time. The first one to finish blocks the accounts for the other.
+- `admin-setup.sh` blocks them when it ends.
+
 ### Passwords and tokens
 - New admin password: put the new value on the `GITEA_ADMIN_PASSWORD` line in the secrets file, then run `admin-setup.sh`.
 - New admin token: run `bash server/gitea/admin-setup.sh --rotate-admin-token`. It proves the replacement during setup before deleting the old setup tokens. The new token can manage accounts, teams, and repos and read the signed-in user. Copy the new `GITEA_ADMIN_TOKEN` to your password manager.
@@ -366,7 +374,7 @@ Gitea OAuth2, public client "6147 PDM add-in", loopback redirect on a free port,
 ### pdm.exe
 Same features from a terminal: `pdm help`. Commands: login, logout, whoami, setup, folders, status, get, checkout, checkin, undo, send, number, locks, prune, credential. `--profile <name>` and `--vault <path>` let a second person work on the same PC.
 
-Second test person (G12): `bash addin/login-second-user.sh` signs pdm.exe in as `ADDIN_SECOND_USER` (password secret `PORTAL_E2E_PASSWORD`, token never shown), then:
+Second test person (G12): run `bash scripts/test-accounts.sh on` first and `off` when you are done. `bash addin/login-second-user.sh` signs pdm.exe in as `ADDIN_SECOND_USER` (password secret `PORTAL_E2E_PASSWORD`, token never shown), then:
 ```
 addin\out\pdm.exe --profile second --vault "%USERPROFILE%\6147 Vault Second" setup
 addin\out\pdm.exe --profile second checkout "2027/Robot/Drivetrain/<file>"

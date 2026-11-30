@@ -20,11 +20,12 @@ $testProfile = 'library-reader'
 $fixtureProfile = 'library-fixture-admin'
 $oldSettings = $env:PDM_SETTINGS
 $bash = Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git.exe).Source)) 'bin/bash.exe'
+Set-PdmTestAccounts on
 Push-Location $repoRoot
 try {
     & $bash addin/login-second-user.sh addin/out/g11/pdm.exe $testProfile
     if ($LASTEXITCODE) { throw 'Could not sign in as the second user.' }
-} finally { Pop-Location }
+} catch { Set-PdmTestAccounts off; throw } finally { Pop-Location }
 function Invoke-TestPdm([string]$login, [string]$clone) {
     & $pdm --profile $login --vault $clone @args
     if ($LASTEXITCODE) { throw "pdm.exe $($args[0]) failed during the library check." }
@@ -80,6 +81,7 @@ try {
     if ($env:PDM_SETTINGS -ne $oldSettings) { & $pdm --profile $fixtureProfile logout | Out-Null }
     $env:PDM_SETTINGS = $oldSettings
     & $pdm --profile $testProfile logout | Out-Null
+    Set-PdmTestAccounts off
     if (Test-Path -LiteralPath $trial) {
         $resolved = (Resolve-Path -LiteralPath $trial).ProviderPath
         if ([IO.Path]::GetDirectoryName($resolved) -eq [IO.Path]::GetFullPath($work)) {

@@ -7,6 +7,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../scripts/lib.sh"
+source "$PDM_ROOT/scripts/gitea-api.sh"
+pdm_with_test_accounts "$@"
 pdm_load_config
 pdm_require PORTAL_URL GITEA_URL PORTAL_TEST_REPO PORTAL_E2E_USER GITEA_ADMIN_USER SEASON TEAM_NUMBER
 

@@ -177,6 +177,15 @@ function Add-PdmSecretNames {
     $missing.Count
 }
 
+# Lets the test accounts sign in (on) or blocks them again (off). See scripts/test-accounts.sh.
+function Set-PdmTestAccounts {
+    param([Parameter(Mandatory)][ValidateSet('on', 'off')][string]$State)
+    if ($env:PDM_TEST_ACCOUNTS_ON) { return }
+    $bash = Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git.exe).Source)) 'bin/bash.exe'
+    & $bash (Join-Path $script:PdmRoot 'scripts/test-accounts.sh') $State
+    if ($LASTEXITCODE) { throw "Could not turn the test accounts $State." }
+}
+
 Export-ModuleMember -Function Get-PdmRoot, Write-PdmLog, Read-PdmEnvFile, Import-PdmConfig, Get-PdmConfig,
     Test-PdmIpv4, Test-PdmIpInSubnet, Assert-PdmConfig, Expand-PdmPath, Get-PdmSecretNames, Get-PdmSecretsFile,
-    Test-PdmSecretDefined, Get-PdmSecret, Set-PdmSecret, Add-PdmSecretNames
+    Test-PdmSecretDefined, Get-PdmSecret, Set-PdmSecret, Add-PdmSecretNames, Set-PdmTestAccounts

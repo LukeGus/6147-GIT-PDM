@@ -17,6 +17,8 @@ who="$ADDIN_SECOND_USER"
 trap gitea_auth_clear EXIT
 
 gitea_auth_basic "$who" "$(pdm_secret PORTAL_E2E_PASSWORD)"
+gitea_api GET /user
+[[ "$API_CODE" != 401 ]] || pdm_die "$who is blocked. Run first: bash scripts/test-accounts.sh on (and off when you are done)"
 gitea_api_ok GET "/users/$who/tokens?limit=50"
 name="pdm-second-user"
 [[ "$profile" == second ]] || name="$name-$profile"
