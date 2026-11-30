@@ -13,7 +13,7 @@ if (-not ((Test-Path $iscc) -and ((& $iscc --version) -join ' ') -match [regex]:
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$version-x64.exe" -OutFile $file
     if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne (Get-PdmConfig ADDIN_INNO_SHA256)) { throw 'The Inno Setup download does not match ADDIN_INNO_SHA256.' }
-    $p = Start-Process -FilePath $file -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$dir") -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Inno Setup install failed ($($p.ExitCode))." }
+    $p = Start-Process -FilePath $file -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$dir`"") -Wait -PassThru
+    if ($p.ExitCode -ne 0 -or -not (Test-Path $iscc)) { throw "Inno Setup install failed ($($p.ExitCode))." }
 }
 $iscc
