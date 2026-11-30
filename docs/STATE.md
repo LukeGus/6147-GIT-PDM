@@ -15,7 +15,7 @@ Last updated: 2026-11-29.
 - Checked: 56 unit tests pass. `Test-CadHost.ps1` passed in SOLIDWORKS 2026 SP4.1 with the new build. 0.9.26 MSI installed on Luke's PC, and `Test-InstalledAddin.ps1 -ExpectedVersion 0.9.26` passed (add-in loaded and started). No `SolidWorks.Interop*` files in the install folder.
 - Fixed in 0.9.27: at SOLIDWORKS exit the add-in logged `Refresh: ObjectDisposedException` when a refresh was still running. Checked with `Test-InstalledAddin.ps1 -ExpectedVersion 0.9.27`: no error at exit.
 - GitHub release v0.9.26 (unsigned) was built by the workflow: https://github.com/LukeGus/6147-GIT-PDM/releases/tag/v0.9.26. The workflow passes on GitHub's `windows-2025` runner. Fixed on the way: a unit test that failed with short 8.3 TEMP paths, and the Inno Setup install folder quoting.
-- 0.9.26 is on the team update feed (the GitHub release files, published 2026-11-29). The SignPath application was sent on 2026-11-29. GitHub can still show the old commits by their exact ID until GitHub Support removes them.
+- 0.9.27 is on the team update feed (the GitHub release files, published 2026-11-29). The SignPath application was sent on 2026-11-29. GitHub can still show the old commits by their exact ID until GitHub Support removes them.
 - Pinned: actions/checkout v7.0.1, actions/upload-artifact v7.0.2, signpath/github-action-submit-signing-request v3.2 (by commit), Inno Setup 7.1.1 x64 (SHA256 in config, signed by Pyrsys B.V.).
 
 ## Behind the Cloudflare proxy
