@@ -2,6 +2,20 @@
 
 Last updated: 2026-11-29.
 
+## Nightly backups to Cloudflare R2
+
+- restic 0.20.0 backs up the server every night at 03:30 (server time, America/Chicago) to the R2 bucket `6147-pdm-backup`, folder `restic`. Encrypted on the server before upload with `RESTIC_PASSWORD`.
+- What goes in: `/var/lib/gitea` (repos, LFS, Gitea data), `/var/lib/pdm-portal` (files, keys, repos, without `staging`), `/srv/6147-pdm` (add-in feed), `/etc/gitea`, `/etc/pdm-portal`, and dumps of the `gitea` and `portal` databases plus the database roles (no passwords). `portal_test` is left out.
+- Kept: every backup for 31 days, then one per month for 12 months. Unused data is pruned on Sundays.
+- R2 bucket lock (`server/backup/run-bucket.sh`): `restic/data/`, `restic/snapshots/`, `restic/keys/` and `restic/config` cannot be deleted or changed for 30 days, even with the server's R2 key. restic's index and lock files stay unlocked so restic can run. The index can be rebuilt from the data (`restic repair index`).
+- The server's R2 key is an Account API token, Object Read & Write on this bucket only.
+- Monthly test (2nd of the month, 05:00): reads 10% of the backup data, restores the latest backup to `/mnt/pdm-data/restore-test`, loads both database dumps into scratch databases and compares their tables with the live ones, compares every LFS file with the live copy, runs `git fsck` on every repo, then deletes it all. Then a lock test writes a file and checks the server's key cannot delete it.
+- First run on 2026-11-29: 7748 files, 1.765 GiB, 1.271 GiB stored, 1 min 23 s, 661 MB memory peak. The second run sent 3 changed files (257 KiB) in 13 s.
+- `bash server/backup/check.sh --restore` passed: gitea 117 tables, portal 20 tables, 144 LFS files matched, 5 repos fsck clean, the lock refused the delete (HTTP 409).
+- Cost: R2 is free up to 10 GB a month, then $0.015 per GB. Downloads (restores) are free.
+- Not tested yet: a full rebuild of a new server from the backup. The steps are in the runbook.
+- New config keys: `BACKUP_*`, `RESTIC_VERSION`, `RESTIC_SHA256`, `RESTIC_GPG_FINGERPRINT`, `WRANGLER_VERSION`. New secrets: `RESTIC_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
+
 ## TLS fix for SOLIDWORKS (add-in 0.9.24)
 
 - Sign in failed inside SOLIDWORKS with "Could not reach the server". SOLIDWORKS has no .NET config file, so code in its process gets the old TLS 1.0 default, and the server only takes TLS 1.2 or newer. The tests passed because the test runner is its own .NET 4.8 program. `PdmSession` now turns on TLS 1.2 for the process.
@@ -17,7 +31,7 @@ Last updated: 2026-11-29.
   - Gitea: https://git.tonkabots.site/
   - Caddy gets Let's Encrypt certificates and sends http to https.
 - Only TCP 80 and 443 (and UDP 443, UDP 41641 for Tailscale) are open. Admin SSH is Tailscale SSH only (`ssh pdmadmin@100.126.255.55`). OpenSSH is off. See "Server (Vultr)" below.
-- All live data is on the 200 GB volume at `/mnt/pdm-data` (bind mounts). No backups yet.
+- All live data is on the 200 GB volume at `/mnt/pdm-data` (bind mounts). Backed up every night to Cloudflare R2 (see "Nightly backups" above).
 - `scripts/migrate-server.sh` moved everything: the `gitea`, `portal` and `portal_test` databases, repos, LFS, portal keys, previews, shop files and the feed. All 6527 files matched their SHA256. Users, repos, LFS objects (108), locks (1), OAuth apps, tokens, webhooks, portal rows and every repo's refs matched CT 104 exactly. Existing passwords and tokens work.
 - `admin-setup.sh` pointed the portal sign in at the new URL, so Gitea gave the portal a new `PORTAL_OAUTH_CLIENT_SECRET` (in the secrets file).
 - Everyone signs in once more, because sign ins on PCs are tied to the server address.
@@ -49,7 +63,6 @@ Last updated: 2026-11-29.
 - The server runs API `20261129-145034-b1c2246d72-dirty`, web `20261129-150613-b1c2246d72-dirty`, Gitea 28.4.0, Caddy 2.11.9 and PostgreSQL 17.12. The feed serves add-in 0.9.23.
 - Not done yet:
   - Cloudflare proxy and Access.
-  - Backups.
   - Nothing from the move itself. Luke signed in on 0.9.24, his clone moved by itself and a check in from SOLIDWORKS worked.
 
 ## Easier website work (add-in 0.9.22)
@@ -423,6 +436,7 @@ Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22
 ## Later
 - [ ] Add the team roster now that the server is public
 - [ ] Cloudflare proxy and maybe Access (see DESIGN section 13)
-- [ ] Revisit backups if Luke asks. Include a restore test if approved.
+- [ ] Rehearse a full rebuild of a new server from the backup
+- [ ] Alerts when a backup fails (now only `server/backup/check.sh`)
 - [ ] Add official 2027 Field and Kit of Parts CAD after kickoff
 - [ ] Season rollover script

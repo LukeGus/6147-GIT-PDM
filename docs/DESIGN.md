@@ -25,7 +25,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 |---|---|---|
 | Config | `config/vultr.env` holds every value: IPs, data disk, versions, ports, URLs. All scripts read it through `scripts/lib.sh` or `scripts/Lib.psm1`. | Moving to another server only needs a new config file and `scripts/migrate-server.sh`. |
 | Secrets | `C:\Users\Luke\.6147-pdm\secrets.env` on the admin PC, read by name. | Passwords never go in the repo. |
-| Server | Vultr VPS `6147-pdm`: Debian 13, 1 vCPU, 2 GB RAM, 55 GB root disk, plus a 200 GB volume that holds all live data (bind mounted onto the Gitea, PostgreSQL, portal and feed folders). Public IP 64.177.15.186. The firewall opens only TCP 80 and 443 (and UDP 443) to the internet. Admin SSH is Tailscale SSH only, OpenSSH is off. fail2ban watches Gitea sign ins. Unattended security updates. | Moved off hera on 2026-11-29 so the team can reach it from anywhere. One small box is easy to rebuild from scripts. Data on the volume can move to a new VPS. |
+| Server | Vultr VPS `6147-pdm`: Debian 13, 1 vCPU, 2 GB RAM, 55 GB root disk, plus a 200 GB volume that holds all live data (bind mounted onto the Gitea, PostgreSQL, portal and feed folders). Public IP 64.177.15.186. The firewall opens only TCP 80 and 443 (and UDP 443) to the internet. Admin SSH is Tailscale SSH only, OpenSSH is off. fail2ban watches Gitea sign ins. Unattended security updates. Nightly encrypted backups to Cloudflare R2. | Moved off hera on 2026-11-29 so the team can reach it from anywhere. One small box is easy to rebuild from scripts. Data on the volume can move to a new VPS. |
 | Gitea | Pinned version (`GITEA_VERSION`). Org `frc6147`, repo `vault`, teams Team and Admins. LFS and LFS locks on. No open registration, no anonymous access. `main` is protected: no force push, no deletion. | Free, light, has LFS locks, an OAuth2 provider and a good API. |
 | PostgreSQL | Debian package, local only. Databases `gitea` and `portal`, each with its own user. | One database server for both, already in Debian. |
 | Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else or anything in `Archive`. Reads locks with the read only `pdm-bot` account and asks the portal about files in the older revise state. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
@@ -165,9 +165,9 @@ Why: students can do all daily work alone; only actions that can lose someone's 
 | Someone deletes a folder | The CAD files and cards are removed in one check-in | In the 6147 tab, open History, then Deleted files. Pick a file and restore all CAD files from the same deletion. |
 | A file is left checked out | Admins can break locks | Ask them to check in, or break the lock in the portal. Their local edits stay on their PC. A waiting check-in needs recovery if it used the broken check out. |
 | A push is rejected | The hook says why in plain words | The add-in shows the message and how to fix it |
-| Container breaks | Everything is rebuilt by scripts | Rebuild from the repo. Data survives only if the disk does, until backups exist. |
+| Container breaks | Everything is rebuilt by scripts | Rebuild from the repo, then restore the nightly backup from R2 |
 
-No backups for now (Luke's choice). Clones on PCs only hold recent versions, so they are not a backup.
+Backups: restic sends an encrypted backup to Cloudflare R2 every night (repos, LFS, database dumps, portal files, feed). It keeps 31 days of nightly backups and 12 monthly ones. An R2 bucket lock keeps backup data for 30 days, so a break in on the server cannot delete it. A restore test runs every month. Clones on PCs only hold recent versions, so they are not a backup.
 
 ## 10. Other decisions
 
@@ -240,5 +240,5 @@ Why git plumbing and not the Gitea file API: the hook needs push options (`pdm-c
 ## 13. Later (not in G0 to G14)
 
 1. Cloudflare in front of the server. Turning on the proxy limits uploads to 100 MB per request on the free plan, so big LFS files and the website check in need a plan. Cloudflare Access cannot do a browser login for Git and the add-in, so those need a bypass rule or service tokens.
-2. Backups are deferred. A copy on the same server does not help after a break in, so keep one off the server. If approved later, choose where copies go, how often to make them, and how to test a restore.
+2. Backups: done (nightly to Cloudflare R2, see section 9).
 3. Season rollover: a script starts the next season folder (Field, Robot, Offseason) and its number counters. Old seasons stay where they are.

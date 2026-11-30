@@ -75,7 +75,7 @@ The download button at the top of the portal opens the Downloads page, which lin
 To replace a dev install, close SOLIDWORKS and run `powershell -File addin\Install-Dev.ps1 -Uninstall` once, then use the portal installer. The existing machine key can stay. After that, remove the add-in from Windows Installed apps.
 
 ## The server
-The server is a Vultr VPS running Debian 13 (`6147-pdm`). All live data (repos, LFS, databases, portal files, the add-in feed) is on the 200 GB volume at `/mnt/pdm-data`, bind mounted onto `/var/lib/gitea`, `/var/lib/postgresql`, `/var/lib/pdm-portal` and `/srv/6147-pdm`. There are no backups yet.
+The server is a Vultr VPS running Debian 13 (`6147-pdm`). All live data (repos, LFS, databases, portal files, the add-in feed) is on the 200 GB volume at `/mnt/pdm-data`, bind mounted onto `/var/lib/gitea`, `/var/lib/postgresql`, `/var/lib/pdm-portal` and `/srv/6147-pdm`. It is backed up every night to Cloudflare R2 (see [Backups](#backups)).
 
 All scripts run from your PC in Git Bash, read `config/vultr.env`, and are safe to run again. You need Tailscale on, because SSH only works over Tailscale (Tailscale SSH, no keys to manage).
 
@@ -393,9 +393,45 @@ Build with `addin\Build-Addin.ps1`, close SOLIDWORKS, then run `addin\Install-De
 
 If a shop upload stops after check in, reconnect and choose **Release** again on that file. The add-in reads the pending package from the account's local data folder and uses the saved commit. Keep that folder until the upload finishes. Confirm the revision and downloads on the portal.
 
+### Backups
+
+Every night at 03:30 the server backs up to the Cloudflare R2 bucket `6147-pdm-backup` with restic. On the 2nd of each month it tests a full restore. Backups are encrypted with `RESTIC_PASSWORD`. Keep that in your password manager. Without it nobody can open the backups.
+
+Set up (safe to run again):
+```bash
+npx wrangler@4.169.1 login          # once, opens the browser
+bash server/backup/run-bucket.sh    # bucket and lock rules
+bash server/backup/run-setup.sh     # restic, settings and timers on the server
+```
+`run-setup.sh` needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in the secrets file. Make the key in the Cloudflare dashboard: R2, Manage API tokens, Create Account API token, Object Read & Write, only the backup bucket. Save each value in a normal PowerShell window with `Set-PdmSecret R2_ACCESS_KEY_ID (Read-Host "value")`. `Read-Host` does not work through Claude's `!`.
+
+Check:
+```bash
+bash server/backup/check.sh            # timers on, last backup under 26 hours old
+bash server/backup/check.sh --restore  # also the full restore test and the lock test, now
+```
+
+On the server (`ssh pdmadmin@100.126.255.55`):
+- `sudo pdm-backup status` lists the last backups.
+- `sudo pdm-backup run` backs up now.
+- `sudo journalctl -u pdm-backup -n 50` shows the last run.
+- `sudo pdm-backup restic <command>` runs any restic command with the right settings. For example `sudo pdm-backup restic snapshots`, or `sudo pdm-backup restic restore latest --target /tmp/r --include /var/lib/gitea/lfs`.
+
+Backup files cannot be deleted for 30 days (R2 bucket lock), even with the server's key. To get one file back, restore it to a folder with `--target` and copy it over. For CAD files, use History in the add-in first.
+
+#### Restore everything onto a new server
+
+Not rehearsed yet. Read it through before you start.
+1. Build the server: `bash infra/container/run-base.sh`, `bash server/gitea/run-setup.sh`, `bash portal/run-deploy.sh`, `bash portal/web/run-deploy.sh`, then `bash server/backup/run-setup.sh`. It finds the existing backup and does not make a new one.
+2. On the server, stop everything that writes: `sudo systemctl stop pdm-backup.timer gitea pdm-portal`.
+3. Put the files back: `sudo pdm-backup restic restore latest --target /`.
+4. User ids can differ on a new server, so fix owners: `sudo chown -R git:git /var/lib/gitea` and `sudo chown -R pdm-portal:pdm-portal /var/lib/pdm-portal`.
+5. Put the databases back: `sudo -u postgres pg_restore --clean --if-exists -d gitea /mnt/pdm-data/backup/gitea.dump`, then the same for `portal`.
+6. Start again: `sudo systemctl start gitea pdm-portal pdm-backup.timer`. Then run `bash server/gitea/admin-setup.sh` and `bash scripts/test-server.sh`.
+
 If the add-in says the package does not match the file on the server, check History and the portal's Releases tab before changing anything. The pending record is in `%LOCALAPPDATA%\6147 PDM\data\default\shop\<file id>.json`. It records the commit and package folder. If the check-in was rejected and no release exists for that commit, rename the pending record to keep it for inspection. Correct the file, check in and choose Release again. If the portal has already tagged the version, keep its pending record and finish uploading that package.
 
 ## Later
 
 - Team access needs a separate rollout decision. Keep the server private and share connection steps when the team lead turns access on.
-- Backups and a restore test are deferred until the team lead asks.
+- Rehearse a full restore onto a new server.
