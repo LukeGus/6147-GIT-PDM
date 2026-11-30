@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "../api/types";
-import { LibraryPage, matches } from "./Library";
+import { LibraryPage, matches, recentIds, rememberPart } from "./Library";
 
 function item(id: number, name: string, group: string, category: string, vendor: string | null, vendorPn: string | null): LibraryItem {
   return {
@@ -21,8 +21,23 @@ const items = [
   item(3, "10-32 Hex Nut", "Hardware", "Nuts and washers", null, "LB-NUT-1032"),
 ];
 
-function show() {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(items), { status: 200, headers: { "content-type": "application/json" } })));
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
+
+function show(calls: { url: string; method: string; body: unknown }[] = []) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push({ url, method, body: init?.body });
+    if (url.startsWith("/api/library/categories")) return json(["Electronics/Motors", "Hardware/Screws"]);
+    if (url.startsWith("/api/library/requests") && method === "GET") return json([
+      { id: 7, status: "failed", vendor: "WCP", vendorPn: "WCP-0100", name: "Hex Hub", category: "Motion/Shafts and hubs", material: null,
+        sourcePage: null, url: null, fileName: "hub.step", fileSize: 10, requestedBy: "sam", requestedAt: "2026-11-29T00:00:00Z",
+        claimedBy: "luke", claimedAt: null, resultPath: null, error: "The part has no geometry.", finishedAt: null },
+    ]);
+    if (url.startsWith("/api/library/requests") && method === "POST") return json({ id: 9, status: "upload" });
+    if (url.startsWith("/api/library/requests/9/file")) return json({ id: 9, status: "waiting" });
+    if (url.startsWith("/api/me")) return json({ login: "sam", fullName: "Sam", team: true, admin: false, canWork: true });
+    return json(items);
+  }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={["/library"]}>
@@ -32,7 +47,11 @@ function show() {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe("library page", () => {
   it("matches every word against name, vendor and part number", () => {
@@ -56,5 +75,50 @@ describe("library page", () => {
     await userEvent.type(screen.getByRole("searchbox", { name: "Search the library" }), "vortex");
     expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Vendor page for NEO Vortex" })).toHaveAttribute("href", "https://vendor.example/p");
+  });
+
+  it("shows requests that are not in the library yet", async () => {
+    show();
+    const list = await screen.findByRole("list", { name: "Waiting to be added" });
+    expect(within(list).getByText("Hex Hub")).toBeInTheDocument();
+    expect(within(list).getByText(/Could not be made: The part has no geometry/)).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Try Hex Hub again" })).toBeInTheDocument();
+  });
+
+  it("sends a new part with its STEP file", async () => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    show(calls);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a part" }));
+    const dlg = within(document.querySelector("dialog") as HTMLElement);
+    const input = document.querySelector("dialog input[type=file]") as HTMLInputElement;
+    await userEvent.upload(input, new File(["ISO-10303-21;"], "kraken.step"));
+    await userEvent.type(dlg.getByLabelText("Vendor"), "CTRE");
+    await userEvent.type(dlg.getByLabelText(/Vendor part number/), "WCP-0940");
+    await userEvent.type(dlg.getByLabelText(/^Name/), "Kraken X60");
+    await dlg.findByRole("option", { name: "Electronics, Motors" });
+    await userEvent.selectOptions(dlg.getByLabelText("Category"), "Electronics/Motors");
+    await userEvent.click(dlg.getByRole("button", { name: "Add part" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(JSON.parse(String(post.body))).toMatchObject({ vendor: "CTRE", vendorPn: "WCP-0940", name: "Kraken X60", category: "Electronics/Motors", url: null });
+    expect(calls.find((c) => c.method === "PUT")!.url).toBe("/api/library/requests/9/file?name=kraken.step");
+  });
+
+  it("keeps recent parts in this browser", async () => {
+    rememberPart(1);
+    rememberPart(3);
+    rememberPart(1);
+    expect(recentIds()).toEqual([1, 3]);
+    show();
+    const side = await screen.findByRole("navigation", { name: "Categories" });
+    await userEvent.click(await within(side).findByRole("button", { name: /Recent/ }));
+    const grid = screen.getByRole("list", { name: "Parts" });
+    expect(within(grid).getAllByRole("listitem")).toHaveLength(2);
   });
 });

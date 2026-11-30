@@ -432,6 +432,29 @@ export interface NumberReservation {
   expiresAt: string;
 }
 
+export type LibraryRequestStatus = "upload" | "waiting" | "working" | "done" | "failed";
+
+export interface LibraryRequest {
+  id: number;
+  status: LibraryRequestStatus;
+  vendor: string;
+  vendorPn: string;
+  name: string;
+  category: string;
+  material: string | null;
+  sourcePage: string | null;
+  url: string | null;
+  fileName: string | null;
+  fileSize: number | null;
+  requestedBy: string;
+  requestedAt: string;
+  claimedBy: string | null;
+  claimedAt: string | null;
+  resultPath: string | null;
+  error: string | null;
+  finishedAt: string | null;
+}
+
 export interface LibraryItem {
   file: FileSummary;
   group: string;

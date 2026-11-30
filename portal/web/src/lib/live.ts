@@ -12,6 +12,7 @@ const RELOAD: Record<string, string[]> = {
   package: ["shop", "file", "releases"],
   number: ["myNumbers"],
   settings: ["subsystems", "settings", "tree", "activity"],
+  library: ["libraryRequests", "tree", "activity", "notifications"],
 };
 
 // Listens to /api/events and reloads what changed. Bursts of events are merged into one reload.

@@ -59,6 +59,10 @@ export const useTree = (path: string) =>
   });
 export const useLibrary = () =>
   useQuery({ queryKey: keys.library(), queryFn: () => api<T.LibraryItem[]>(withRepo("/library")), staleTime: 60_000 });
+export const useLibraryRequests = () =>
+  useQuery({ queryKey: ["libraryRequests", r()] as const, queryFn: () => api<T.LibraryRequest[]>(withRepo("/library/requests")) });
+export const useLibraryCategories = () =>
+  useQuery({ queryKey: ["libraryCategories"] as const, queryFn: () => api<string[]>("/library/categories"), staleTime: Infinity });
 export const useShop = (archived = false) => useQuery({
   queryKey: archived ? [...keys.shop(), "archived"] : keys.shop(),
   queryFn: () => api<T.ShopGroup[]>(withRepo(archived ? "/done?archived=true" : "/done")),

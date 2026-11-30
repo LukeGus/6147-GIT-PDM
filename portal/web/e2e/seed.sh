@@ -47,6 +47,7 @@ DELETE FROM commits WHERE repo = :'repo';
 DELETE FROM repo_settings WHERE repo = :'repo';
 DELETE FROM locks WHERE repo = :'repo';
 DELETE FROM activity WHERE repo = :'repo';
+DELETE FROM library_requests WHERE repo = :'repo';
 DELETE FROM index_state WHERE repo = :'repo';
 COMMIT;
 SQL
