@@ -15,6 +15,16 @@ GIT_LFS_SKIP_SMUDGE=1 gitea_git "$GITEA_ADMIN_USER" "$token" clone -q --branch "
     "${GITEA_URL}$GITEA_ORG/$repo.git" "$work/vault"
 settings=".pdm/settings.json"
 field="${FIELD_KOP_FOLDER//@SEASON@/$SEASON}"
+# The Field and KoP subsystem once used another code. Rename it while no file uses that code yet.
+if ! jq -e --arg code "$FIELD_KOP_SUBSYSTEM" '.subsystems[] | select(.code == $code)' "$work/vault/$settings" >/dev/null; then
+    was="$(jq -er --arg dir "$field" '[.subsystems[] | select(.folder == $dir)] | if length == 1 then .[0].code else error("none") end' \
+        "$work/vault/$settings")" || pdm_die "No single subsystem uses $field. Fix .pdm/settings.json by hand."
+    if [[ -n "$(g ls-files -- ".pdm/meta/" | grep -- "-$was-" || true)" ]]; then pdm_die "Files already use the $was code, so it cannot change."; fi
+    jq --arg old "$was" --arg code "$FIELD_KOP_SUBSYSTEM" '(.subsystems[] | select(.code == $old) | .code) = $code' \
+        "$work/vault/$settings" > "$work/settings"
+    cp "$work/settings" "$work/vault/$settings"
+    g add -- "$settings"
+fi
 old="$(jq -er --arg code "$FIELD_KOP_SUBSYSTEM" '.subsystems[] | select(.code == $code) | .folder' "$work/vault/$settings")"
 roots=("Library" "Templates" "02 Field and KoP")
 if [[ "$old" != "$field" && "$old" == "$SEASON/Robot/"* ]]; then roots+=("$old"); fi
