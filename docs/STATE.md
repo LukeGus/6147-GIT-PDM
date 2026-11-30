@@ -14,6 +14,9 @@ Last updated: 2026-11-29.
 - New config keys: `ADDIN_INNO_SHA256`. New script: `scripts/Install-InnoSetup.ps1`. `release-addin.ps1 -Stage <folder>` packages an existing (signed) build.
 - Checked: 56 unit tests pass. `Test-CadHost.ps1` passed in SOLIDWORKS 2026 SP4.1 with the new build. 0.9.26 MSI installed on Luke's PC, and `Test-InstalledAddin.ps1 -ExpectedVersion 0.9.26` passed (add-in loaded and started). No `SolidWorks.Interop*` files in the install folder.
 - Known, old: at SOLIDWORKS exit the add-in logs `Refresh: ObjectDisposedException`. Harmless, also in 0.9.25.
+- GitHub release v0.9.26 (unsigned) was built by the workflow: https://github.com/LukeGus/6147-GIT-PDM/releases/tag/v0.9.26. The workflow passes on GitHub's `windows-2025` runner. Fixed on the way: a unit test that failed with short 8.3 TEMP paths, and the Inno Setup install folder quoting.
+- Not done yet: 0.9.26 is not on the team update feed (still 0.9.25), and the SignPath application is not sent. GitHub can still show the old commits by their exact ID until GitHub Support removes them.
+- Pinned: actions/checkout v7.0.1, actions/upload-artifact v7.0.2, signpath/github-action-submit-signing-request v3.2 (by commit), Inno Setup 7.1.1 x64 (SHA256 in config, signed by Pyrsys B.V.).
 
 ## Behind the Cloudflare proxy
 
