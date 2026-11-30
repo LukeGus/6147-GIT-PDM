@@ -83,7 +83,7 @@ namespace Frc6147.Pdm.AddIn.Ui
 
         internal static bool LibraryMatches(LibraryItem item, string query)
         {
-            var text = string.Join(" ", item.File?.Description, item.File?.Name, item.File?.Number, item.Vendor, item.VendorPn,
+            var text = string.Join(" ", item.Name, item.File?.Description, item.File?.Name, item.File?.Number, item.Vendor, item.VendorPn,
                 item.Category, item.Group);
             return query.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
                 .All(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
@@ -177,7 +177,7 @@ namespace Frc6147.Pdm.AddIn.Ui
             DockPanel.SetDock(picture, Dock.Right);
             content.Children.Add(picture);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = TreeBuilder.FileLabel(path, item.File.Description, _app.Rules),
+            text.Children.Add(new TextBlock { Text = item.Name ?? TreeBuilder.FileLabel(path, item.File.Description, _app.Rules),
                 TextTrimming = TextTrimming.CharacterEllipsis });
             var detail = string.Join(" ", new[] { item.Vendor, item.VendorPn }.Where(s => !string.IsNullOrEmpty(s)));
             if (showCategory) detail = string.Join(", ", new[] { detail, item.Category }.Where(s => s.Length > 0));
@@ -298,7 +298,7 @@ namespace Frc6147.Pdm.AddIn.Ui
                 if (req.File.Length > 0 && !File.Exists(req.File)) return "That file is not on this PC.";
                 var same = _libraryItems?.FirstOrDefault(i => string.Equals(i.Vendor, req.Vendor, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(i.VendorPn, req.VendorPn, StringComparison.OrdinalIgnoreCase));
-                return same == null ? null : "This part is already in the library: " + (same.File.Description ?? same.File.Name) + ".";
+                return same == null ? null : "This part is already in the library: " + (same.Name ?? same.File.Description ?? same.File.Name) + ".";
             });
             if (!ok) return;
             await ImportLibraryPart(vault, req);

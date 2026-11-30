@@ -11,7 +11,7 @@ function item(id: number, name: string, group: string, category: string, vendor:
     file: { id, repo: "vault", path: `Library/${group}/${category}/${name}.SLDPRT`, name: `${name}.SLDPRT`, kind: "part",
       number: `6147-27-LB-${String(id).padStart(4, "0")}`, description: name, state: "Released", revision: "A", deleted: false,
       updatedAt: "2026-11-29T00:00:00Z" },
-    group, category, vendor, vendorPn, material: null, source: vendor ? "https://vendor.example/p" : null, previewOid: null,
+    group, category, name, vendor, vendorPn, material: null, source: vendor ? "https://vendor.example/p" : null, previewOid: null,
   };
 }
 

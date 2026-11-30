@@ -436,6 +436,7 @@ export interface LibraryItem {
   file: FileSummary;
   group: string;
   category: string;
+  name: string | null;
   vendor: string | null;
   vendorPn: string | null;
   material: string | null;

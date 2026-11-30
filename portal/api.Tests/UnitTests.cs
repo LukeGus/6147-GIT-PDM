@@ -304,7 +304,7 @@ public class LibraryIndexTests
     [Theory]
     [InlineData("Library/Electronics/Motors/6147-27-LB-0101 CTRE WCP-0940 Kraken X60.SLDPRT", "Electronics", "Motors")]
     [InlineData("Library/Electronics/6147-27-LB-0020 REV Robotics REV-21-1650 NEO V1.1 Motor.SLDPRT", "Electronics", "Motors")]
-    [InlineData("Library/Electronics/6147-27-LB-0025 REV Robotics REV-21-3005 3in MAXSwerve Module.SLDPRT", "Electronics", "Swerve")]
+    [InlineData("Library/Electronics/6147-27-LB-0025 REV Robotics REV-21-3005 3in MAXSwerve Module.SLDPRT", "Motion", "Swerve")]
     [InlineData("Library/Hardware/6147-27-LB-0006 10-32 Hex Nut.SLDPRT", "Hardware", "Nuts and washers")]
     [InlineData("Library/Hardware/6147-27-LB-0014 1-8in Blind Rivet x 1-4in.SLDPRT", "Hardware", "Rivets")]
     [InlineData("Library/Motion/Bearings/Deep/6147-27-LB-0200 Bearing.SLDPRT", "Motion", "Bearings")]
@@ -343,7 +343,7 @@ public class LibraryIndexTests
         var files = new[]
         {
             F(1, "Library/Hardware/Screws/b.SLDPRT", "part", "{}"),
-            F(2, "Library/Electronics/Motors/a.SLDPRT", "part", """{"Vendor":"CTRE","Vendor PN":"WCP-0940"}"""),
+            F(2, "Library/Electronics/Motors/a.SLDPRT", "part", """{"Name":"Kraken X60","Vendor":"CTRE","Vendor PN":"WCP-0940"}"""),
             F(3, "Library/Electronics/Motors/a.SLDDRW", "drawing", "{}"),
             F(4, "Library/Hardware/Screws/c.SLDPRT", "part", "{}", deleted: true),
             F(5, "2027/Robot/x.SLDPRT", "part", "{}"),
@@ -351,6 +351,7 @@ public class LibraryIndexTests
         var items = LibraryIndex.Build(files, "Library", new Dictionary<long, string?> { [2] = "oid2" });
         Assert.Equal(new long[] { 2, 1 }, items.Select(i => i.File.Id));
         Assert.Equal("CTRE", items[0].Vendor);
+        Assert.Equal("Kraken X60", items[0].Name);
         Assert.Equal("WCP-0940", items[0].VendorPn);
         Assert.Equal("oid2", items[0].PreviewOid);
     }

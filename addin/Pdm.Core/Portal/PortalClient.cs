@@ -58,6 +58,7 @@ namespace Frc6147.Pdm.Core.Portal
         public FileSummary File { get; set; }
         public string Group { get; set; } = "";
         public string Category { get; set; } = "";
+        public string Name { get; set; }
         public string Vendor { get; set; }
         public string VendorPn { get; set; }
         public string Material { get; set; }

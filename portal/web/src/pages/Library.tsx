@@ -15,7 +15,7 @@ function folderOf(path: string) {
 
 function words(item: LibraryItem) {
   const f = item.file;
-  return [f.description, f.name, f.number, item.vendor, item.vendorPn, item.category, item.group].join(" ").toLowerCase();
+  return [item.name, f.description, f.name, f.number, item.vendor, item.vendorPn, item.category, item.group].join(" ").toLowerCase();
 }
 
 export function matches(item: LibraryItem, q: string) {
@@ -118,7 +118,7 @@ export function LibraryPage() {
           ) : (
             <ul className="lib-grid" aria-label="Parts">
               {shown.map((i) => {
-                const name = i.file.description ?? i.file.name;
+                const name = i.name ?? i.file.description ?? i.file.name;
                 return (
                   <li key={i.file.id} className="lib-card">
                     <Link to={`/files/${i.file.id}`} className="lib-open">

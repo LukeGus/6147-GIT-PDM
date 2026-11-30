@@ -4,7 +4,7 @@ using Pdm.Portal.Data;
 
 namespace Pdm.Portal.Queries;
 
-public sealed record LibraryItem(FileSummary File, string Group, string Category, string? Vendor, string? VendorPn,
+public sealed record LibraryItem(FileSummary File, string Group, string Category, string? Name, string? Vendor, string? VendorPn,
     string? Material, string? Source, string? PreviewOid);
 
 // Builds the library list: every part and assembly under the library folder and the season Field and KoP folders.
@@ -29,7 +29,10 @@ public static partial class LibraryIndex
         if (parts.Length < 2) return ("Other", "Other");
         var group = parts[0];
         if (parts.Length > 2) return (group, parts[1]);
-        return (group, Guess(group, name ?? parts[^1]));
+        var category = Guess(group, name ?? parts[^1]);
+        // Old gearbox and swerve parts sit in Electronics. Show them with the other motion parts.
+        if (category is "Gearboxes" or "Swerve" or "Wheels") group = "Motion";
+        return (group, category);
     }
 
     // Older parts sit straight in a group folder, so pick a category from the name.
@@ -82,11 +85,11 @@ public static partial class LibraryIndex
             {
                 var p = x.f.Properties.RootElement;
                 return new LibraryItem(QueryService.Summary(x.f), x.place!.Value.Group, x.place.Value.Category,
-                    Text(p, "Vendor"), Text(p, "Vendor PN"), Text(p, "Material"), Source(p),
+                    Text(p, "Name"), Text(p, "Vendor"), Text(p, "Vendor PN"), Text(p, "Material"), Source(p),
                     x.f.LatestVersionId is long id ? previews.GetValueOrDefault(id) : null);
             })
             .OrderBy(i => i.Group, StringComparer.OrdinalIgnoreCase)
             .ThenBy(i => i.Category, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(i => i.File.Description ?? i.File.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(i => i.Name ?? i.File.Description ?? i.File.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 }
