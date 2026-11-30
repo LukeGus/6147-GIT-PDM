@@ -210,3 +210,15 @@ test("a typed weight is saved on the data card", async ({ page }) => {
   await expect(page.getByText("0.75 lbs").first()).toBeVisible();
   await expect(page.getByText("(typed in)").first()).toBeVisible();
 });
+
+test("library finds a part by vendor and opens it", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Library", exact: true }).first().click();
+  await page.getByRole("searchbox", { name: "Search the library" }).fill("ctre kraken");
+  const grid = page.getByRole("list", { name: "Parts" });
+  await expect(grid.getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("navigation", { name: "Categories" }).getByRole("button", { name: /Motors/ }).click();
+  await expect(grid.getByRole("link", { name: "Vendor page for Kraken X60" })).toHaveAttribute("href", /ctr-electronics\.com/);
+  await grid.getByRole("link", { name: /Kraken X60/ }).first().click();
+  await expect(page.getByRole("tab", { name: "Preview" })).toBeVisible();
+});

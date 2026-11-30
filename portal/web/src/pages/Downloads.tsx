@@ -22,7 +22,7 @@ export function DownloadsPage() {
         </div>
       </Card>
       <Card title="Whole folders">
-        <p className="card-body muted small">To get a lot of parts at once, for example the hardware library, open the folder in Browse and choose Download folder.</p>
+        <p className="card-body muted small">To get a lot of parts at once, open a category in the Library page and choose Download, or open any folder in Browse and choose Download folder.</p>
       </Card>
     </>
   );

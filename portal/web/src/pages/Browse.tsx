@@ -1,4 +1,4 @@
-import { ChevronRight, Download, FilePlus, Folder, FolderOpen, FolderPlus, Upload } from "lucide-react";
+import { ChevronRight, Download, FilePlus, Folder, FolderOpen, FolderPlus, Package, Upload } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, currentRepo } from "../api/client";
@@ -37,6 +37,7 @@ export function BrowsePage() {
     <>
       <PageHead
         actions={<>
+          {/^Library(\/|$)/i.test(path) && <ButtonLink to="/library" icon={Package}>Search the library</ButtonLink>}
           {path && (q.data?.files.length ?? 0) + (q.data?.folders.length ?? 0) > 0 && (
             <a className="btn" href={`/api/tree/download?path=${encodeURIComponent(path)}${currentRepo() ? `&repo=${encodeURIComponent(currentRepo()!)}` : ""}`} download>
               <Icon icon={Download} /> Download folder

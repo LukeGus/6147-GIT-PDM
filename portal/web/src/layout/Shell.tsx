@@ -18,6 +18,7 @@ import {
   Upload,
   X,
   type LucideIcon,
+  Package,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
@@ -64,6 +65,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Vault",
     items: [
       { to: "/browse", label: "Browse", icon: FolderTree },
+      { to: "/library", label: "Library", icon: Package },
       { to: "/done", label: "Done", icon: Factory },
       { to: "/materials", label: "Materials", icon: Layers },
     ],

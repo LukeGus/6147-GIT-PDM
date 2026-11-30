@@ -10,7 +10,7 @@ source "$PDM_ROOT/scripts/gitea-api.sh"
 pdm_with_test_accounts "$@"
 pdm_load_config
 pdm_require GITEA_URL GITEA_ORG PORTAL_URL PORTAL_TEST_REPO VAULT_BRANCH PORTAL_INTERNAL_PORT GITEA_TEST_USER_A GITEA_BOT_USER \
-    PORTAL_E2E_USER SEASON TEAM_NUMBER VAULT_REPO CT_IP CT_ADMIN_USER PORTAL_DB_NAME ADDIN_VERSION
+    PORTAL_E2E_USER SEASON TEAM_NUMBER VAULT_REPO CT_IP CT_ADMIN_USER PORTAL_DB_NAME ADDIN_VERSION LIBRARY_FOLDER LIBRARY_SUBSYSTEM
 
 TR="$PORTAL_TEST_REPO"
 YY="${SEASON: -2}"
@@ -99,6 +99,13 @@ cad "$ASM" "$(N 0100)" assembly "$(props "Intake")" '[{"name": "Default", "prope
         {path: "\($d)/\($s)", configuration: "Default", quantity: 3},
         {path: "\($d)/\($o)", configuration: "Default", quantity: 4}]')"
 cad "$DRAWING" "$(N 0101)" drawing "$(props "Side Plate")" '[]' "$(jq -n --arg p "$DIR/$PLATE" '[{path: $p}]')"
+LIB="$LIBRARY_FOLDER/Electronics/Motors"
+LIBPART="$TEAM_NUMBER-$YY-$LIBRARY_SUBSYSTEM-0901 CTRE WCP-0940 Kraken X60.SLDPRT"
+(
+    DIR="$LIB"
+    cad "$LIBPART" "$TEAM_NUMBER-$YY-$LIBRARY_SUBSYSTEM-0901" part         "$(jq -n '{Name: "Kraken X60", Designer: "pdm-test-a", Subsystem: "Library", Vendor: "CTRE", "Vendor PN": "WCP-0940",
+            Source: "https://store.ctr-electronics.com/products/kraken-x60"}')" "$(cfg "COTS" "Mixed")" '[]'
+)
 
 push() {
     (cd "$work/repo" && git add -A 2>/dev/null && gitea_git "$GITEA_TEST_USER_A" "$apw" commit -qm "$1" &&

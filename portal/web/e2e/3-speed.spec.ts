@@ -14,7 +14,8 @@ test("every page is ready in under 1 second", async ({ page }) => {
 
   const pages: [string, () => Promise<void>][] = [
     ["/", () => page.locator("section", { has: page.getByRole("heading", { name: "Recent activity" }) }).getByRole("listitem").first().waitFor()],
-    ["/browse", () => page.getByRole("link", { name: "Library", exact: true }).waitFor()],
+    ["/browse", () => page.getByRole("main").getByRole("link", { name: "Library", exact: true }).waitFor()],
+    ["/library", () => page.getByRole("link", { name: /Kraken X60/ }).first().waitFor()],
     ["/done", () => page.getByRole("heading", { name: "CNC router" }).waitFor()],
     ["/checkouts", () => page.locator("tbody tr").first().waitFor()],
     ["/downloads", () => page.getByRole("link", { name: "Get 6147 PDM for Windows" }).waitFor()],

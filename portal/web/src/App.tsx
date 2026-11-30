@@ -8,6 +8,7 @@ import { PageHead, Shell } from "./layout/Shell";
 import { ActivityPage } from "./pages/ActivityPage";
 import { AdminPage } from "./pages/Admin";
 import { BrowsePage } from "./pages/Browse";
+import { LibraryPage } from "./pages/Library";
 import { CheckInPage } from "./pages/CheckIn";
 import { CheckoutsPage } from "./pages/Checkouts";
 import { DeletedPage } from "./pages/Deleted";
@@ -150,6 +151,7 @@ export default function App() {
               <Route path="search" element={<Page><SearchPage /></Page>} />
               <Route path="files/:id" element={<Page><FilePage /></Page>} />
               <Route path="browse/*" element={<Page><BrowsePage /></Page>} />
+              <Route path="library" element={<Page><LibraryPage /></Page>} />
               <Route path="done" element={<Page><ShopPage /></Page>} />
               <Route path="checkouts" element={<Page><CheckoutsPage /></Page>} />
               <Route path="check-in" element={<Page><CheckInPage /></Page>} />

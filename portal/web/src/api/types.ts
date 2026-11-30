@@ -431,3 +431,14 @@ export interface NumberReservation {
   usedAt: string | null;
   expiresAt: string;
 }
+
+export interface LibraryItem {
+  file: FileSummary;
+  group: string;
+  category: string;
+  vendor: string | null;
+  vendorPn: string | null;
+  material: string | null;
+  source: string | null;
+  previewOid: string | null;
+}
