@@ -12,6 +12,17 @@ public static partial class LibraryIndex
 {
     public const string FieldGroup = "Field and KoP";
 
+    // Folders under the library folder. Keep in step with LibraryImport.Categories in the add-in.
+    public static readonly string[] Categories =
+    [
+        "Electronics/Motors", "Electronics/Motor controllers", "Electronics/Sensors", "Electronics/Power and control",
+        "Motion/Gearboxes", "Motion/Swerve", "Motion/Wheels", "Motion/Sprockets and chain", "Motion/Pulleys and belts",
+        "Motion/Gears", "Motion/Bearings", "Motion/Shafts and hubs",
+        "Structure/Tube and channel", "Structure/Brackets and gussets",
+        "Hardware/Screws", "Hardware/Nuts and washers", "Hardware/Rivets", "Hardware/Standoffs and spacers",
+        "Hardware/Shaft collars", "Hardware/Bearings", "Other",
+    ];
+
     [GeneratedRegex(@"^(?<year>\d{4})/(?<kind>Field|KoP)/", RegexOptions.IgnoreCase)]
     private static partial Regex FieldPath();
 

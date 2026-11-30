@@ -247,6 +247,31 @@ public sealed class CheckoutNote
 }
 
 // Something one person should see: a request to check in, a broken check out, a finished release.
+// A part someone asked to add to the library. An add-in in SOLIDWORKS turns the STEP file into a part.
+public sealed class LibraryRequest
+{
+    public long Id { get; set; }
+    public string Repo { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string Vendor { get; set; } = "";
+    public string VendorPn { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string? Material { get; set; }
+    public string? SourcePage { get; set; }
+    public string? Url { get; set; }
+    public string? FileName { get; set; }
+    public long? FileSize { get; set; }
+    public string? FileSha256 { get; set; }
+    public string RequestedBy { get; set; } = "";
+    public DateTimeOffset RequestedAt { get; set; }
+    public string? ClaimedBy { get; set; }
+    public DateTimeOffset? ClaimedAt { get; set; }
+    public string? ResultPath { get; set; }
+    public string? Error { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+}
+
 public sealed class Notification
 {
     public long Id { get; set; }

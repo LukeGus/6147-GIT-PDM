@@ -355,6 +355,107 @@ namespace Pdm.Portal.Data.Migrations
                     b.ToTable("commits", (string)null);
                 });
 
+            modelBuilder.Entity("Pdm.Portal.Data.LibraryRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<string>("ClaimedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("claimed_by");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("FileSha256")
+                        .HasColumnType("text")
+                        .HasColumnName("file_sha256");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Material")
+                        .HasColumnType("text")
+                        .HasColumnName("material");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Repo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("repo");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("ResultPath")
+                        .HasColumnType("text")
+                        .HasColumnName("result_path");
+
+                    b.Property<string>("SourcePage")
+                        .HasColumnType("text")
+                        .HasColumnName("source_page");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Url")
+                        .HasColumnType("text")
+                        .HasColumnName("url");
+
+                    b.Property<string>("Vendor")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("vendor");
+
+                    b.Property<string>("VendorPn")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("vendor_pn");
+
+                    b.HasKey("Id")
+                        .HasName("pk_library_requests");
+
+                    b.HasIndex("Repo", "Status")
+                        .HasDatabaseName("ix_library_requests_repo_status");
+
+                    b.ToTable("library_requests", (string)null);
+                });
+
             modelBuilder.Entity("Pdm.Portal.Data.LockMirror", b =>
                 {
                     b.Property<string>("Repo")

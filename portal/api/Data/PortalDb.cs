@@ -24,6 +24,7 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
     public DbSet<UserToken> UserTokens => Set<UserToken>();
     public DbSet<CheckoutNote> CheckoutNotes => Set<CheckoutNote>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<LibraryRequest> LibraryRequests => Set<LibraryRequest>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -115,6 +116,11 @@ public sealed class PortalDb(DbContextOptions<PortalDb> options) : DbContext(opt
         {
             e.ToTable("notifications");
             e.HasIndex(x => new { x.User, x.Id });
+        });
+        b.Entity<LibraryRequest>(e =>
+        {
+            e.ToTable("library_requests");
+            e.HasIndex(x => new { x.Repo, x.Status });
         });
     }
 }

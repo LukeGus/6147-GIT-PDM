@@ -105,6 +105,44 @@ public class WebApiTests(PortalFixture f)
     }
 
     [Fact]
+    public async Task Library_request_goes_from_upload_to_waiting_to_done_and_tells_the_asker()
+    {
+        Need();
+        var pn = "TEST-" + Random.Shared.Next(100000, 999999);
+        var made = await Json.Read(await f.A.PostAsync("/api/library/requests", Json.Body(new
+        {
+            vendor = "CTRE", vendorPn = pn, name = "Test Motor", category = "Electronics/Motors",
+            sourcePage = "https://store.ctr-electronics.com/products/kraken-x60",
+        })));
+        var id = made.GetProperty("id").GetInt64();
+        Assert.Equal("upload", made.GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await f.B.PostAsync("/api/library/requests", Json.Body(new
+        {
+            vendor = "ctre", vendorPn = pn.ToLowerInvariant(), name = "Again", category = "Electronics/Motors",
+        }))).StatusCode);
+
+        var html = new ByteArrayContent("<html>blocked</html>"u8.ToArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.A.PutAsync($"/api/library/requests/{id}/file?name=motor.step", html)).StatusCode);
+        var stepBytes = "ISO-10303-21;\nHEADER;\nENDSEC;\n"u8.ToArray();
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.B.PutAsync($"/api/library/requests/{id}/file?name=motor.step", new ByteArrayContent(stepBytes))).StatusCode);
+        var waiting = await Json.Read(await f.A.PutAsync($"/api/library/requests/{id}/file?name=motor.step", new ByteArrayContent(stepBytes)));
+        Assert.Equal("waiting", waiting.GetProperty("status").GetString());
+        Assert.Equal(stepBytes, await f.B.GetByteArrayAsync($"/api/library/requests/{id}/file"));
+
+        var list = await Json.Read(await f.B.GetAsync("/api/library/requests"));
+        Assert.Contains(list.EnumerateArray(), r => r.GetProperty("id").GetInt64() == id);
+        Assert.Equal("working", (await Json.Read(await f.B.PostAsync($"/api/library/requests/{id}/claim", null))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await f.A.PostAsync($"/api/library/requests/{id}/claim", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.A.DeleteAsync($"/api/library/requests/{id}")).StatusCode);
+        var path = "Library/Electronics/Motors/6147-27-LB-0999 CTRE " + pn + " Test Motor.SLDPRT";
+        var done = await Json.Read(await f.B.PostAsync($"/api/library/requests/{id}/finish", Json.Body(new { path })));
+        Assert.Equal("done", done.GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await f.B.GetAsync($"/api/library/requests/{id}/file")).StatusCode);
+        var notes = await Json.Read(await f.A.GetAsync("/api/notifications"));
+        Assert.Contains("Test Motor is in the library now.", notes.ToString());
+    }
+
+    [Fact]
     public async Task Download_gives_the_real_bytes_of_old_and_new_versions()
     {
         Need();

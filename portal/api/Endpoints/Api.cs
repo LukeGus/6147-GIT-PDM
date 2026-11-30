@@ -139,6 +139,7 @@ public static class Api
 
         MapStorage(api);
         WebApi.Map(api);
+        LibraryApi.Map(api);
         Pdm.Portal.Web.WorkApi.Map(api);
 
         api.MapGet("/activity", (string? repo, long? before, int? limit, string? user, string? type, QueryService qs, CancellationToken ct) =>

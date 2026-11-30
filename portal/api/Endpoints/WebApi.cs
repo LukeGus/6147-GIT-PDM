@@ -37,6 +37,7 @@ public static class WebApi
             if (http.Request.Headers.IfNoneMatch.Contains(tag)) return Results.StatusCode(304);
             return Results.Bytes(body, "application/json");
         }).WithTags("Files").WithSummary("Every library, Field and KoP part with its category and vendor");
+        api.MapGet("/library/categories", () => LibraryIndex.Categories).WithTags("Library").WithSummary("Folders a new library part can go in");
 
         api.MapPost("/folders/delete", (DeleteFolderRequest req, ClaimsPrincipal user, AdminService service, CancellationToken ct) =>
             service.DeleteEmptyFolder(user.User(), user.FindFirstValue(PdmAuth.FullNameClaim) ?? "", req, ct)).WithTags("Files");

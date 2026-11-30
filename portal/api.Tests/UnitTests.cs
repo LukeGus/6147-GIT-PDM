@@ -364,3 +364,33 @@ public class LibraryIndexTests
         Assert.Equal("Library", LibraryIndex.LibraryRoot(null));
     }
 }
+
+public class LibraryRequestTests
+{
+    private static LibraryRequestBody Good() => new(null, "CTRE", "WCP-0940", "Kraken X60", "Electronics/Motors", null,
+        "https://store.ctr-electronics.com/products/kraken-x60", null);
+
+    [Fact]
+    public void GoodRequestPasses() => Assert.Null(LibraryApi.Problem(Good()));
+
+    [Fact]
+    public void BadFieldsAreExplained()
+    {
+        Assert.NotNull(LibraryApi.Problem(Good() with { Vendor = "" }));
+        Assert.NotNull(LibraryApi.Problem(Good() with { VendorPn = "WCP 0940" }));
+        Assert.NotNull(LibraryApi.Problem(Good() with { Name = "Kraken/X60" }));
+        Assert.NotNull(LibraryApi.Problem(Good() with { Category = "Motors" }));
+        Assert.NotNull(LibraryApi.Problem(Good() with { SourcePage = "http://a.example/" }));
+        Assert.NotNull(LibraryApi.Problem(Good() with { Url = "ftp://a.example/k.step" }));
+        Assert.All(LibraryIndex.Categories, c => Assert.Null(LibraryApi.Problem(Good() with { Category = c })));
+    }
+
+    [Fact]
+    public void OnlyStepAndZipFilesAreTaken()
+    {
+        Assert.True(LibraryApi.StepOrZip(Encoding.ASCII.GetBytes("ISO-10303-21;\nHEADER;")));
+        Assert.True(LibraryApi.StepOrZip([(byte)'P', (byte)'K', 3, 4]));
+        Assert.False(LibraryApi.StepOrZip(Encoding.ASCII.GetBytes("<html>Access denied</html>")));
+        Assert.False(LibraryApi.StepOrZip([]));
+    }
+}
