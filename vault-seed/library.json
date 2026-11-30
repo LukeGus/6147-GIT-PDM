@@ -4,6 +4,7 @@
       "name": "NEO V1.1 Motor",
       "vendor": "REV Robotics",
       "pn": "REV-21-1650",
+      "category": "Electronics/Motors",
       "material": "Mixed",
       "source": "https://www.revrobotics.com/rev-21-1650/",
       "license": "CC BY-NC-SA 4.0",
@@ -15,6 +16,7 @@
       "name": "NEO 550 Motor",
       "vendor": "REV Robotics",
       "pn": "REV-21-1651",
+      "category": "Electronics/Motors",
       "material": "Mixed",
       "source": "https://www.revrobotics.com/rev-21-1651/",
       "license": "CC BY-NC-SA 4.0",
@@ -27,6 +29,7 @@
       "sizeClass": "module",
       "vendor": "REV Robotics",
       "pn": "REV-21-3005",
+      "category": "Motion/Swerve",
       "material": "Mixed",
       "source": "https://www.revrobotics.com/rev-21-3005/",
       "license": "CC BY-NC-SA 4.0",
@@ -38,6 +41,7 @@
       "name": "MAXPlanetary 4 to 1 Cartridge",
       "vendor": "REV Robotics",
       "pn": "REV-21-2102",
+      "category": "Motion/Gearboxes",
       "material": "Mixed",
       "source": "https://www.revrobotics.com/maxplanetary-system-kit/",
       "license": "CC BY-NC-SA 4.0",
@@ -49,18 +53,238 @@
       "name": "MAXPlanetary Hex Output",
       "vendor": "REV Robotics",
       "pn": "REV-21-2104",
+      "category": "Motion/Gearboxes",
       "material": "Mixed",
       "source": "https://www.revrobotics.com/maxplanetary-system-kit/",
       "license": "CC BY-NC-SA 4.0",
       "licenseUrl": "https://www.revrobotics.com/ip-policy/",
       "url": "https://www.revrobotics.com/content/cad/REV-21-2104.STEP",
       "sha256": "76A03D917157758F6C736AADC233BB01749795F2F45B632236159DE0654A84F6"
+    },
+    {
+      "name": "NEO 2.0 Motor",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-1653",
+      "category": "Electronics/Motors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-1653/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-1653.STEP",
+      "sha256": "4A2906FC269F8F032AADD30441857133603A985BC9F591E898BA0C0A5329CADF"
+    },
+    {
+      "name": "NEO Vortex with SPARK Flex",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-1652",
+      "category": "Electronics/Motors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-1652/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://revrobotics.com/content/cad/NEO-Vortex-Moter-and-SPARK-Flex-Motor-Controller-with-8mm-Shaft.STEP",
+      "sha256": "F8A9C317AB5ECB0E807AF9B0E4F5066063BAF8B05FF7381E07260F9429AA180B"
+    },
+    {
+      "name": "SPARK MAX Motor Controller",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-2158",
+      "category": "Electronics/Motor controllers",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-2158/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-2158.STEP",
+      "sha256": "B8B374FC3DBB3BFA07ED10C9BDBC2EE407591A35BBE42035DDDA87A0DCFA7E4D"
+    },
+    {
+      "name": "Servo Hub",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-1855",
+      "category": "Electronics/Motor controllers",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-1855/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-1855.STEP",
+      "sha256": "CAF4DED04806D5B46727E2AED87E11306C439618E8A1DA23C1DC3B9646785BD2"
+    },
+    {
+      "name": "Power Distribution Hub",
+      "sizeClass": "module",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-1850",
+      "category": "Electronics/Power and control",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-1850/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-1850.STEP",
+      "sha256": "BB14D12B33E8B21BB49F85166F9FB55E358D3044F85580321A291E3A7B9A1FA9"
+    },
+    {
+      "name": "Pneumatic Hub",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-1852",
+      "category": "Electronics/Power and control",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-1852/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-1852.STEP",
+      "sha256": "4E1EEEEDB7DD1384A7050B0C2D5E90467A4D1B6768D399A99AE02CE4BD262D19"
+    },
+    {
+      "name": "Radio Power Module",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-1856",
+      "category": "Electronics/Power and control",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-1856/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-1856.STEP",
+      "sha256": "5D8B07CEA09E5A83B5250F22BA40D414BD9571CDD738F01A022E419A2AF01E73"
+    },
+    {
+      "name": "Blinkin LED Driver",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-1105",
+      "category": "Electronics/Power and control",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-1105/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-1105.STEP",
+      "sha256": "DE6A8B99A8C1976F90738129C607EC0F47E5A755B77412347A7797B57B3E52E0"
+    },
+    {
+      "name": "Through Bore Encoder",
+      "vendor": "REV Robotics",
+      "pn": "REV-11-1271",
+      "category": "Electronics/Sensors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-11-1271/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-11-1271.STEP",
+      "sha256": "ACC7A6237C6583E84AAB159A47EADB784E03969E6E8CD095ED5C99A4565159DD"
+    },
+    {
+      "name": "Color Sensor V3",
+      "vendor": "REV Robotics",
+      "pn": "REV-31-1557",
+      "category": "Electronics/Sensors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-31-1557/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-31-1557.STEP",
+      "sha256": "D618EFEB64ECDDCB4CB09AC8E00946DEAD395F359A339DAEAB5A12EC73E4F80A"
+    },
+    {
+      "name": "Magnetic Limit Switch",
+      "vendor": "REV Robotics",
+      "pn": "REV-31-1462",
+      "category": "Electronics/Sensors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-31-1462/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-31-1462.STEP",
+      "sha256": "614834DC196F9C8D32B9206AF936BF8EA7328C12CA1D224E8CCCA47B0135A966"
+    },
+    {
+      "name": "Touch Sensor",
+      "vendor": "REV Robotics",
+      "pn": "REV-31-1425",
+      "category": "Electronics/Sensors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-31-1425/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-31-1425.STEP",
+      "sha256": "7791ADF5807288E7274D4F3633ADB187838FC00ED15459D9A430AFA4EB69D4B2"
+    },
+    {
+      "name": "2m Distance Sensor",
+      "vendor": "REV Robotics",
+      "pn": "REV-31-1505",
+      "category": "Electronics/Sensors",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-31-1505/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-31-1505.STEP",
+      "sha256": "68B178ECBF56E75BBE72190878E78F5B34B0171B80D20C15D698FDB425254053"
+    },
+    {
+      "name": "MAXPlanetary 3 to 1 Cartridge",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-2101",
+      "category": "Motion/Gearboxes",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-2101/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-2101.STEP",
+      "sha256": "4220D99FD12D9E55483B1AA2AC255232220AEE8894BD56E527DD9C3C08FCC62D"
+    },
+    {
+      "name": "MAXPlanetary 5 to 1 Cartridge",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-2103",
+      "category": "Motion/Gearboxes",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-2103/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-2103.STEP",
+      "sha256": "A03CF6C9A82F6F806C7D04F5E15A0D5D0B36844443CA6985670AAC7C50C18D9B"
+    },
+    {
+      "name": "4in EasySwerve Module",
+      "sizeClass": "module",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-3006",
+      "category": "Motion/Swerve",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-3006/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-3006.STEP",
+      "sha256": "C0D2493D060A9EBD690CB81468D9BF22694EB4D135DFFD81368138BB1E6FC610"
+    },
+    {
+      "name": "MAXSwerve 15T Spline Input Kit",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-3009",
+      "category": "Motion/Swerve",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-3009/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-3009.STEP",
+      "sha256": "41F052F92EFBA0BF4FE333C9F7BD3D4195BB9B50E81B6CE3F3BF2EA6BD4C7851"
+    },
+    {
+      "name": "3in MAXSwerve Wheel V2 Plastic",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-3004",
+      "category": "Motion/Wheels",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-3004/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-3004.STEP",
+      "sha256": "B71404B05BC1E95CBE4E96FBA728226FA644DF65F121B15DEC88A5B22E24B52C"
     }
   ],
   "hardware": [
     {
       "name": "10-32 Socket Head Screw 0.375in",
       "pn": "HW-SHCS-10-32-0.375",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         4.83,
@@ -72,6 +296,7 @@
     {
       "name": "10-32 Socket Head Screw 0.5in",
       "pn": "HW-SHCS-10-32-0.5",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         4.83,
@@ -83,6 +308,7 @@
     {
       "name": "10-32 Socket Head Screw 0.75in",
       "pn": "HW-SHCS-10-32-0.75",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         4.83,
@@ -94,6 +320,7 @@
     {
       "name": "10-32 Socket Head Screw 1in",
       "pn": "HW-SHCS-10-32-1",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         4.83,
@@ -105,6 +332,7 @@
     {
       "name": "10-32 Socket Head Screw 1.5in",
       "pn": "HW-SHCS-10-32-1.5",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         4.83,
@@ -116,6 +344,7 @@
     {
       "name": "10-32 Hex Nut",
       "pn": "HW-NUT-10-32",
+      "category": "Hardware/Nuts and washers",
       "shape": "nut",
       "mm": [
         9.53,
@@ -126,6 +355,7 @@
     {
       "name": "10-32 Flat Washer",
       "pn": "HW-WASHER-10-32",
+      "category": "Hardware/Nuts and washers",
       "shape": "ring",
       "mm": [
         12.7,
@@ -136,6 +366,7 @@
     {
       "name": "1-4-20 Socket Head Screw 0.5in",
       "pn": "HW-SHCS-1-4-20-0.5",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         6.35,
@@ -147,6 +378,7 @@
     {
       "name": "1-4-20 Socket Head Screw 0.75in",
       "pn": "HW-SHCS-1-4-20-0.75",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         6.35,
@@ -158,6 +390,7 @@
     {
       "name": "1-4-20 Socket Head Screw 1in",
       "pn": "HW-SHCS-1-4-20-1",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         6.35,
@@ -169,6 +402,7 @@
     {
       "name": "1-4-20 Socket Head Screw 1.5in",
       "pn": "HW-SHCS-1-4-20-1.5",
+      "category": "Hardware/Screws",
       "shape": "screw",
       "mm": [
         6.35,
@@ -180,6 +414,7 @@
     {
       "name": "1-4-20 Hex Nut",
       "pn": "HW-NUT-1-4-20",
+      "category": "Hardware/Nuts and washers",
       "shape": "nut",
       "mm": [
         11.11,
@@ -190,6 +425,7 @@
     {
       "name": "1-4-20 Flat Washer",
       "pn": "HW-WASHER-1-4-20",
+      "category": "Hardware/Nuts and washers",
       "shape": "ring",
       "mm": [
         15.88,
@@ -200,6 +436,7 @@
     {
       "name": "1-8in Blind Rivet x 1-4in",
       "pn": "HW-RIVET-125-250",
+      "category": "Hardware/Rivets",
       "shape": "rivet",
       "mm": [
         3.175,
@@ -212,6 +449,7 @@
     {
       "name": "3-16in Blind Rivet x 3-8in",
       "pn": "HW-RIVET-187-375",
+      "category": "Hardware/Rivets",
       "shape": "rivet",
       "mm": [
         4.7625,
@@ -224,6 +462,7 @@
     {
       "name": "608 Bearing 8x22x7mm",
       "pn": "608",
+      "category": "Hardware/Bearings",
       "shape": "ring",
       "mm": [
         22,
@@ -234,6 +473,7 @@
     {
       "name": "R8 Bearing 0.5in Bore",
       "pn": "R8",
+      "category": "Hardware/Bearings",
       "shape": "ring",
       "mm": [
         28.575,
@@ -244,6 +484,7 @@
     {
       "name": "1-4in Round Shaft Collar",
       "pn": "HW-COLLAR-250",
+      "category": "Hardware/Shaft collars",
       "shape": "ring",
       "mm": [
         15.875,
@@ -254,11 +495,749 @@
     {
       "name": "1-2in Round Shaft Collar",
       "pn": "HW-COLLAR-500",
+      "category": "Hardware/Shaft collars",
       "shape": "ring",
       "mm": [
         25.4,
         12.7,
         11.113
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 0.25in",
+      "pn": "HW-SHCS-8-32-0.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        6.35,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 0.375in",
+      "pn": "HW-SHCS-8-32-0.375",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        9.525,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 0.5in",
+      "pn": "HW-SHCS-8-32-0.5",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        12.7,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 0.75in",
+      "pn": "HW-SHCS-8-32-0.75",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        19.05,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 1in",
+      "pn": "HW-SHCS-8-32-1",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        25.4,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 1.25in",
+      "pn": "HW-SHCS-8-32-1.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        31.75,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 1.5in",
+      "pn": "HW-SHCS-8-32-1.5",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        38.1,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "8-32 Socket Head Screw 2in",
+      "pn": "HW-SHCS-8-32-2",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        50.8,
+        6.858,
+        4.166
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 0.25in",
+      "pn": "HW-SHCS-10-32-0.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        6.35,
+        7.925,
+        4.826
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 0.625in",
+      "pn": "HW-SHCS-10-32-0.625",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        15.875,
+        7.925,
+        4.826
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 1.25in",
+      "pn": "HW-SHCS-10-32-1.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        31.75,
+        7.925,
+        4.826
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 1.75in",
+      "pn": "HW-SHCS-10-32-1.75",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        44.45,
+        7.925,
+        4.826
+      ]
+    },
+    {
+      "name": "10-32 Socket Head Screw 2in",
+      "pn": "HW-SHCS-10-32-2",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        50.8,
+        7.925,
+        4.826
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 0.375in",
+      "pn": "HW-SHCS-1-4-20-0.375",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        9.525,
+        9.525,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 0.625in",
+      "pn": "HW-SHCS-1-4-20-0.625",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        15.875,
+        9.525,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 1.25in",
+      "pn": "HW-SHCS-1-4-20-1.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        31.75,
+        9.525,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 1.75in",
+      "pn": "HW-SHCS-1-4-20-1.75",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        44.45,
+        9.525,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 2in",
+      "pn": "HW-SHCS-1-4-20-2",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        50.8,
+        9.525,
+        6.35
+      ]
+    },
+    {
+      "name": "1-4-20 Socket Head Screw 2.5in",
+      "pn": "HW-SHCS-1-4-20-2.5",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        63.5,
+        9.525,
+        6.35
+      ]
+    },
+    {
+      "name": "8-32 Button Head Screw 0.25in",
+      "pn": "HW-BHCS-8-32-0.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        6.35,
+        7.925,
+        2.21
+      ]
+    },
+    {
+      "name": "8-32 Button Head Screw 0.375in",
+      "pn": "HW-BHCS-8-32-0.375",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        9.525,
+        7.925,
+        2.21
+      ]
+    },
+    {
+      "name": "8-32 Button Head Screw 0.5in",
+      "pn": "HW-BHCS-8-32-0.5",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        12.7,
+        7.925,
+        2.21
+      ]
+    },
+    {
+      "name": "8-32 Button Head Screw 0.75in",
+      "pn": "HW-BHCS-8-32-0.75",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.166,
+        19.05,
+        7.925,
+        2.21
+      ]
+    },
+    {
+      "name": "10-32 Button Head Screw 0.25in",
+      "pn": "HW-BHCS-10-32-0.25",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        6.35,
+        9.525,
+        2.667
+      ]
+    },
+    {
+      "name": "10-32 Button Head Screw 0.375in",
+      "pn": "HW-BHCS-10-32-0.375",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        9.525,
+        9.525,
+        2.667
+      ]
+    },
+    {
+      "name": "10-32 Button Head Screw 0.5in",
+      "pn": "HW-BHCS-10-32-0.5",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        12.7,
+        9.525,
+        2.667
+      ]
+    },
+    {
+      "name": "10-32 Button Head Screw 0.75in",
+      "pn": "HW-BHCS-10-32-0.75",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        19.05,
+        9.525,
+        2.667
+      ]
+    },
+    {
+      "name": "10-32 Button Head Screw 1in",
+      "pn": "HW-BHCS-10-32-1",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        4.826,
+        25.4,
+        9.525,
+        2.667
+      ]
+    },
+    {
+      "name": "1-4-20 Button Head Screw 0.5in",
+      "pn": "HW-BHCS-1-4-20-0.5",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        12.7,
+        11.1,
+        3.353
+      ]
+    },
+    {
+      "name": "1-4-20 Button Head Screw 0.75in",
+      "pn": "HW-BHCS-1-4-20-0.75",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        19.05,
+        11.1,
+        3.353
+      ]
+    },
+    {
+      "name": "1-4-20 Button Head Screw 1in",
+      "pn": "HW-BHCS-1-4-20-1",
+      "category": "Hardware/Screws",
+      "shape": "screw",
+      "mm": [
+        6.35,
+        25.4,
+        11.1,
+        3.353
+      ]
+    },
+    {
+      "name": "8-32 Hex Nut",
+      "pn": "HW-NUT-8-32",
+      "category": "Hardware/Nuts and washers",
+      "shape": "nut",
+      "mm": [
+        8.738,
+        4.166,
+        3.175
+      ]
+    },
+    {
+      "name": "8-32 Flat Washer",
+      "pn": "HW-WASHER-8-32",
+      "category": "Hardware/Nuts and washers",
+      "shape": "ring",
+      "mm": [
+        9.525,
+        4.775,
+        1.245
+      ]
+    },
+    {
+      "name": "8-32 Nylock Nut",
+      "pn": "HW-NYLOCK-8-32",
+      "category": "Hardware/Nuts and washers",
+      "shape": "nut",
+      "mm": [
+        8.738,
+        4.166,
+        5.182
+      ]
+    },
+    {
+      "name": "10-32 Nylock Nut",
+      "pn": "HW-NYLOCK-10-32",
+      "category": "Hardware/Nuts and washers",
+      "shape": "nut",
+      "mm": [
+        9.525,
+        4.826,
+        6.02
+      ]
+    },
+    {
+      "name": "1-4-20 Nylock Nut",
+      "pn": "HW-NYLOCK-1-4-20",
+      "category": "Hardware/Nuts and washers",
+      "shape": "nut",
+      "mm": [
+        11.112,
+        6.35,
+        8.331
+      ]
+    },
+    {
+      "name": "1-8in Blind Rivet x 1-8in",
+      "pn": "HW-RIVET-125-125",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        3.175,
+        3.175,
+        6.35,
+        1.016
+      ]
+    },
+    {
+      "name": "1-8in Blind Rivet x 3-8in",
+      "pn": "HW-RIVET-125-375",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        3.175,
+        9.525,
+        6.35,
+        1.016
+      ]
+    },
+    {
+      "name": "5-32in Blind Rivet x 1-4in",
+      "pn": "HW-RIVET-156-250",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        3.969,
+        6.35,
+        7.938,
+        1.27
+      ]
+    },
+    {
+      "name": "5-32in Blind Rivet x 3-8in",
+      "pn": "HW-RIVET-156-375",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        3.969,
+        9.525,
+        7.938,
+        1.27
+      ]
+    },
+    {
+      "name": "5-32in Blind Rivet x 1-2in",
+      "pn": "HW-RIVET-156-500",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        3.969,
+        12.7,
+        7.938,
+        1.27
+      ]
+    },
+    {
+      "name": "3-16in Blind Rivet x 1-4in",
+      "pn": "HW-RIVET-187-250",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        4.762,
+        6.35,
+        9.525,
+        1.524
+      ]
+    },
+    {
+      "name": "3-16in Blind Rivet x 1-2in",
+      "pn": "HW-RIVET-187-500",
+      "category": "Hardware/Rivets",
+      "shape": "rivet",
+      "mm": [
+        4.762,
+        12.7,
+        9.525,
+        1.524
+      ]
+    },
+    {
+      "name": "1-2in Hex Flanged Bearing 1.125in OD",
+      "pn": "HW-BRG-HEX-500-FL",
+      "category": "Hardware/Bearings",
+      "shape": "hexflange",
+      "mm": [
+        31.75,
+        12.7,
+        1.587,
+        28.575,
+        6.35
+      ]
+    },
+    {
+      "name": "3-8in Hex Flanged Bearing 0.875in OD",
+      "pn": "HW-BRG-HEX-375-FL",
+      "category": "Hardware/Bearings",
+      "shape": "hexflange",
+      "mm": [
+        24.613,
+        9.525,
+        1.27,
+        22.225,
+        5.867
+      ]
+    },
+    {
+      "name": "FR8 Flanged Bearing 0.5in Bore",
+      "pn": "HW-BRG-FR8",
+      "category": "Hardware/Bearings",
+      "shape": "flange",
+      "mm": [
+        31.75,
+        12.7,
+        1.587,
+        28.575,
+        6.35
+      ]
+    },
+    {
+      "name": "1-2in Hex Shaft 2in",
+      "pn": "HW-HEXSHAFT-500-2",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        12.7,
+        0,
+        50.8
+      ]
+    },
+    {
+      "name": "1-2in Hex Shaft 3in",
+      "pn": "HW-HEXSHAFT-500-3",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        12.7,
+        0,
+        76.2
+      ]
+    },
+    {
+      "name": "1-2in Hex Shaft 4in",
+      "pn": "HW-HEXSHAFT-500-4",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        12.7,
+        0,
+        101.6
+      ]
+    },
+    {
+      "name": "1-2in Hex Shaft 6in",
+      "pn": "HW-HEXSHAFT-500-6",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        12.7,
+        0,
+        152.4
+      ]
+    },
+    {
+      "name": "3-8in Hex Shaft 2in",
+      "pn": "HW-HEXSHAFT-375-2",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        0,
+        50.8
+      ]
+    },
+    {
+      "name": "3-8in Hex Shaft 3in",
+      "pn": "HW-HEXSHAFT-375-3",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        0,
+        76.2
+      ]
+    },
+    {
+      "name": "3-8in Hex Shaft 4in",
+      "pn": "HW-HEXSHAFT-375-4",
+      "category": "Motion/Shafts and hubs",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        0,
+        101.6
+      ]
+    },
+    {
+      "name": "1-2in Hex Bore Spacer 0.125in",
+      "pn": "HW-SPACER-HEX500-0.125",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hexbore",
+      "mm": [
+        19.05,
+        12.7,
+        3.175
+      ]
+    },
+    {
+      "name": "1-2in Hex Bore Spacer 0.25in",
+      "pn": "HW-SPACER-HEX500-0.25",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hexbore",
+      "mm": [
+        19.05,
+        12.7,
+        6.35
+      ]
+    },
+    {
+      "name": "1-2in Hex Bore Spacer 0.5in",
+      "pn": "HW-SPACER-HEX500-0.5",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hexbore",
+      "mm": [
+        19.05,
+        12.7,
+        12.7
+      ]
+    },
+    {
+      "name": "1-2in Hex Bore Spacer 1in",
+      "pn": "HW-SPACER-HEX500-1",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hexbore",
+      "mm": [
+        19.05,
+        12.7,
+        25.4
+      ]
+    },
+    {
+      "name": "10-32 Hex Standoff 0.5in",
+      "pn": "HW-STANDOFF-10-32-0.5",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        4.039,
+        12.7
+      ]
+    },
+    {
+      "name": "10-32 Hex Standoff 1in",
+      "pn": "HW-STANDOFF-10-32-1",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        4.039,
+        25.4
+      ]
+    },
+    {
+      "name": "10-32 Hex Standoff 1.5in",
+      "pn": "HW-STANDOFF-10-32-1.5",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        4.039,
+        38.1
+      ]
+    },
+    {
+      "name": "10-32 Hex Standoff 2in",
+      "pn": "HW-STANDOFF-10-32-2",
+      "category": "Hardware/Standoffs and spacers",
+      "shape": "hex",
+      "mm": [
+        9.525,
+        4.039,
+        50.8
+      ]
+    },
+    {
+      "name": "1-2in Hex Shaft Collar",
+      "pn": "HW-COLLAR-HEX-500",
+      "category": "Hardware/Shaft collars",
+      "shape": "hexbore",
+      "mm": [
+        28.575,
+        12.7,
+        9.525
+      ]
+    },
+    {
+      "name": "3-8in Hex Shaft Collar",
+      "pn": "HW-COLLAR-HEX-375",
+      "category": "Hardware/Shaft collars",
+      "shape": "hexbore",
+      "mm": [
+        22.225,
+        9.525,
+        7.938
       ]
     }
   ],

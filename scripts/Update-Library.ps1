@@ -90,15 +90,16 @@ try {
     foreach ($entry in $entries) {
         $isVendor = [bool]$entry.url
         $vendor = if ($entry.vendor) { $entry.vendor } else { 'Other' }
-        $area = if ($Content -ne 'Library') { "$season/$Content" } elseif ($isVendor) { "$base/Electronics" } else { "$base/Hardware" }
+        $area = if ($Content -ne 'Library') { "$season/$Content" } elseif ($entry.category) { "$base/$($entry.category)" }
+            elseif ($isVendor) { "$base/Electronics" } else { "$base/Hardware" }
         try {
             if ($entry.pn -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$' -or $entry.name -notmatch '^[A-Za-z0-9][A-Za-z0-9 .#-]*$' -or
-                $vendor -notin $settings.lists.Vendor) { throw 'Check the catalog name, vendor and part number.' }
+                $vendor -notmatch '^[A-Za-z0-9][A-Za-z0-9 .#-]*$') { throw 'Check the catalog name, vendor and part number.' }
             $notes = if ($isVendor) {
                 "Source: $($entry.source). License: $($entry.license) ($($entry.licenseUrl)). Converted to a standalone SOLIDWORKS part. STEP SHA256: $($entry.sha256)."
             } else { 'Team 6147 fit model. Check sizes against the actual hardware.' }
             $known = @($existing | Where-Object {
-                $_.path.StartsWith("$area/") -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
+                $_.path.StartsWith("$base/") -and $_.properties.Vendor -eq $vendor -and $_.properties.'Vendor PN' -eq $entry.pn
             })
             if ($known.Count -gt 1) { throw 'More than one saved part has this vendor number.' }
             if ($known.Count -eq 1) {
@@ -124,6 +125,7 @@ try {
                     Revision = $revision
                     Notes = $notes
                 }
+                if ($isVendor) { $card.Source = $entry.source }
                 if (!$cad) { $cad = New-LibraryCad }
                 $configs = $cad.Make($step, $destination, $template, [string]$entry.shape, [double[]]@($entry.mm | Where-Object { $_ }),
                     [string[]]@($card.Keys), [string[]]@($card.Values))
