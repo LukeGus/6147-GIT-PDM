@@ -266,6 +266,19 @@
       "licenseUrl": "https://www.revrobotics.com/ip-policy/",
       "url": "https://www.revrobotics.com/content/cad/REV-21-3004.STEP",
       "sha256": "B71404B05BC1E95CBE4E96FBA728226FA644DF65F121B15DEC88A5B22E24B52C"
+    },
+    {
+      "name": "4in EasySwerve Module",
+      "sizeClass": "module",
+      "vendor": "REV Robotics",
+      "pn": "REV-21-3006",
+      "category": "Motion/Swerve",
+      "material": "Mixed",
+      "source": "https://www.revrobotics.com/rev-21-3006/",
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://www.revrobotics.com/ip-policy/",
+      "url": "https://www.revrobotics.com/content/cad/REV-21-3006.STEP",
+      "sha256": "C0D2493D060A9EBD690CB81468D9BF22694EB4D135DFFD81368138BB1E6FC610"
     }
   ],
   "hardware": [

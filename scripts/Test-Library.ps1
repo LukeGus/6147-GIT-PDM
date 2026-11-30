@@ -19,7 +19,7 @@ $liveReader = Join-Path $trial 'live'
 $testProfile = 'library-reader'
 $fixtureProfile = 'library-fixture-admin'
 $oldSettings = $env:PDM_SETTINGS
-$bash = Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git.exe).Source)) 'bin/bash.exe'
+$bash = Get-PdmBash
 Set-PdmTestAccounts on
 Push-Location $repoRoot
 try {
