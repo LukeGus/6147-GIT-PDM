@@ -50,7 +50,7 @@ function Add-LibraryPreview([string]$path, $detail) {
     $made = $script:cad.Previews($full, $out)
     foreach ($pair in @(@('preview.png', $made[0], 'image/png'), @('preview.glb', $made[1], 'model/gltf-binary'))) {
         if (!$pair[1]) { throw "SOLIDWORKS did not make $($pair[0]) for $path." }
-        Invoke-WebRequest -UseBasicParsing -Method Put -Uri "$portal/blobs/$oid/$($pair[0])" -Headers $portalHeaders `
+        Invoke-WebRequest -UseBasicParsing -DisableKeepAlive -Method Put -Uri "$portal/blobs/$oid/$($pair[0])" -Headers $portalHeaders `
             -ContentType $pair[2] -InFile $pair[1] | Out-Null
     }
     Write-LibraryLog "Saved previews for $path."

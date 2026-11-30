@@ -22,7 +22,8 @@ function Invoke-VaultGit {
 }
 
 function Invoke-Portal([string]$path, [string]$method = 'Get', $data = $null) {
-    $params = @{ Uri = "$portal/$path"; Method = $method; Headers = $portalHeaders }
+    # A fresh connection each time. Reused ones get closed by Cloudflare and fail at random.
+    $params = @{ Uri = "$portal/$path"; Method = $method; Headers = $portalHeaders; DisableKeepAlive = $true }
     if ($null -ne $data) {
         $params.ContentType = 'application/json'
         $params.Body = ConvertTo-Json -InputObject $data -Compress
