@@ -5,7 +5,7 @@ Last updated: 2026-11-29.
 ## Public repo, GitHub builds, add-in 0.9.26
 
 - The repo is public at https://github.com/LukeGus/6147-GIT-PDM under the MIT license (`LICENSE`). Before that, Gitleaks 8.30.1 found no secrets in all 101 commits, and history was rewritten to remove a screenshot with a teammate's full name. The screenshot test now masks names.
-- Goal: free code signing from SignPath Foundation, so Windows Smart App Control stops blocking the add-in. Not applied for yet. They want proof the project has users, so it may be turned down. Backup plan: Azure Trusted Signing (paid).
+- Goal: free code signing from SignPath Foundation, so Windows Smart App Control stops blocking the add-in. Applied on 2026-11-29, waiting for an answer. They want proof the project has users, so it may be turned down. Backup plan: Azure Trusted Signing (paid).
 - `docs/CODE_SIGNING.md` (policy, roles: Luke for all three) and `docs/PRIVACY.md`. The README links both and says where to download.
 - `.github/workflows/addin.yml`: builds, runs the 56 unit tests and makes the three installers on GitHub's Windows runners. A `v<version>` tag makes a GitHub release. Signing steps are ready and turn on when the SignPath variables are set (see RUNBOOK). Artifact configs in `.signpath/artifact-configurations/`.
 - The add-in no longer ships Dassault's interop DLLs. It builds against the SolidWorks.Interop 32.1.0 NuGet packages (signed by Dassault) with embedded types, so it builds without SOLIDWORKS. `IsActiveTab` and `GetTaskpaneViewWndx64` are late bound because they are newer than 2024.
@@ -15,7 +15,7 @@ Last updated: 2026-11-29.
 - Checked: 56 unit tests pass. `Test-CadHost.ps1` passed in SOLIDWORKS 2026 SP4.1 with the new build. 0.9.26 MSI installed on Luke's PC, and `Test-InstalledAddin.ps1 -ExpectedVersion 0.9.26` passed (add-in loaded and started). No `SolidWorks.Interop*` files in the install folder.
 - Known, old: at SOLIDWORKS exit the add-in logs `Refresh: ObjectDisposedException`. Harmless, also in 0.9.25.
 - GitHub release v0.9.26 (unsigned) was built by the workflow: https://github.com/LukeGus/6147-GIT-PDM/releases/tag/v0.9.26. The workflow passes on GitHub's `windows-2025` runner. Fixed on the way: a unit test that failed with short 8.3 TEMP paths, and the Inno Setup install folder quoting.
-- Not done yet: 0.9.26 is not on the team update feed (still 0.9.25), and the SignPath application is not sent. GitHub can still show the old commits by their exact ID until GitHub Support removes them.
+- Not done yet: 0.9.26 is not on the team update feed (still 0.9.25). The SignPath application was sent on 2026-11-29. GitHub can still show the old commits by their exact ID until GitHub Support removes them.
 - Pinned: actions/checkout v7.0.1, actions/upload-artifact v7.0.2, signpath/github-action-submit-signing-request v3.2 (by commit), Inno Setup 7.1.1 x64 (SHA256 in config, signed by Pyrsys B.V.).
 
 ## Behind the Cloudflare proxy
