@@ -65,6 +65,7 @@ namespace Frc6147.Pdm.AddIn
         private readonly DispatcherTimer _refreshTimer;
         private readonly DispatcherTimer _soonTimer;
         private readonly DispatcherTimer _previewTimer;
+        private bool _closed;
         private bool _soonFetch;
         private bool _warnedVersion;
         private bool _flushingPreviews;
@@ -342,7 +343,7 @@ namespace Frc6147.Pdm.AddIn
 
         public async Task RefreshAsync(bool fetch)
         {
-            if (Vault == null || Busy) return;
+            if (_closed || Vault == null || Busy) return;
             try
             {
                 var vault = Vault;
@@ -368,6 +369,8 @@ namespace Frc6147.Pdm.AddIn
                 if (Status.Problem != null) Log.Warn("Refresh: " + Status.Problem);
             }
             catch (SignInNeededException) { SignOut(); return; }
+            // A refresh that was running when SOLIDWORKS closed.
+            catch (ObjectDisposedException) when (_closed) { return; }
             catch (Exception ex) { Log.Error("Refresh", ex); }
             Raise();
         }
@@ -628,6 +631,7 @@ namespace Frc6147.Pdm.AddIn
 
         public void Dispose()
         {
+            _closed = true;
             DetachAll();
             Session.Dispose();
         }
