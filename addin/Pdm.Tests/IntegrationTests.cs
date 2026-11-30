@@ -104,6 +104,25 @@ namespace Frc6147.Pdm.Tests
             Assert.True(r.Ok, string.Join("\n", r.Problems.Concat(r.OutOfDate).Concat(r.Unsaved).Concat(new[] { r.Message ?? "" })));
 
         [Fact]
+        public async Task FileOverTheLimitIsRefusedBeforeUpload()
+        {
+            Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);
+            var a = A();
+            await a.Setup();
+            Assert.True(a.V.Settings.MaxFileMb > 0);
+            var head = await a.Git("ls-remote", "origin", "refs/heads/" + a.V.Settings.Branch);
+            var vp = NewName("Too big");
+            var full = Path.Combine(a.V.Root, vp.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            using (var f = File.Create(full)) f.SetLength((a.V.Settings.MaxFileMb + 1) * 1024L * 1024L);
+            var r = await a.V.CheckInAsync(new CheckInRequest { Files = { vp }, Comment = "Add a big part" }, null, Ct);
+            Assert.False(r.Ok);
+            Assert.Contains(r.Problems, p => p.Contains("The server takes files up to " + a.V.Settings.MaxFileMb + " MB"));
+            Assert.Equal(head, await a.Git("ls-remote", "origin", "refs/heads/" + a.V.Settings.Branch));
+            File.Delete(full);
+        }
+
+        [Fact]
         public async Task HistoricalBytesSurviveDeleteAndCanBeRestored()
         {
             Assert.SkipUnless(TestEnv.Available, TestEnv.SkipReason);

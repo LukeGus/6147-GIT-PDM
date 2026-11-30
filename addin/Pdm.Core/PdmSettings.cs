@@ -29,6 +29,8 @@ namespace Frc6147.Pdm.Core
         public string VaultFallback { get; set; } = "";
         public int LfsConcurrentTransfers { get; set; } = 8;
         public int LfsPruneDays { get; set; } = 7;
+        // Biggest file the server takes (Cloudflare stops uploads over 100 MB). 0 means no limit.
+        public int MaxFileMb { get; set; }
         public string LogDir { get; set; } = "";
         public int LogKeepDays { get; set; } = 14;
         public string UserEmailDomain { get; set; } = "pdm.invalid";

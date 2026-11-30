@@ -18,7 +18,20 @@ pdm_require ADDIN_UPDATE_DIR CADDY_ADMIN_PORT
 # Host names Caddy gets certificates for, taken from the URLs.
 GITEA_HOST="${GITEA_URL#https://}"; GITEA_HOST="${GITEA_HOST%%/*}"
 PORTAL_HOST="${PORTAL_URL#https://}"; PORTAL_HOST="${PORTAL_HOST%%/*}"
-KEYS+=(GITEA_HOST PORTAL_HOST)
+KEYS+=(GITEA_HOST PORTAL_HOST CADDY_PROXY_LINES)
+# Behind Cloudflare, Caddy takes the client IP from CF-Connecting-IP, but only from Cloudflare's own ranges.
+# shellcheck disable=SC2034 # sent to the server by name
+CADDY_PROXY_LINES="# No Cloudflare proxy"
+CLOUDFLARE_ZONE_ID="" CLOUDFLARE_F2B_TOKEN=""
+if [[ "${CLOUDFLARE_PROXY:-false}" == true ]]; then
+    pdm_require CLOUDFLARE_ZONE
+    # shellcheck disable=SC2034
+    CADDY_PROXY_LINES="trusted_proxies static $(pdm_cloudflare_ips)"$'\n\t\t'"client_ip_headers CF-Connecting-IP"
+    CLOUDFLARE_ZONE_ID="$(pdm_cf_zone_id)"
+    [[ -n "$CLOUDFLARE_ZONE_ID" ]] || pdm_die "Cloudflare zone $CLOUDFLARE_ZONE not found"
+    # shellcheck disable=SC2034
+    CLOUDFLARE_F2B_TOKEN="$(pdm_secret CLOUDFLARE_F2B_TOKEN)"
+fi
 
 pdm_ensure_secret GITEA_DB_PASSWORD
 pdm_ensure_secret PORTAL_DB_PASSWORD
@@ -37,7 +50,7 @@ chmod 700 "$work"
 cp "$here/setup.sh" "$here/app.ini.template" "$here/Caddyfile.template" "$here/gitea.service.template" \
     "$here/postgres.conf.template" "$work/"
 pdm_write_env "$work/env.sh" "${KEYS[@]}" GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD GITEA_SECRET_KEY \
-    GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET GITEA_OAUTH2_JWT_SECRET
+    GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET GITEA_OAUTH2_JWT_SECRET CLOUDFLARE_ZONE_ID CLOUDFLARE_F2B_TOKEN
 
 pdm_log "Running server/gitea/setup.sh on $CT_HOSTNAME ($CT_IP)"
 pdm_ct_run_dir "$work" setup.sh

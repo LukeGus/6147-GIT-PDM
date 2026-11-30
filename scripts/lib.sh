@@ -9,7 +9,7 @@ PDM_INT_KEYS=(TEAM_NUMBER SEASON SSH_PORT CADDY_ADMIN_PORT
     GITEA_INTERNAL_PORT PORTAL_INTERNAL_PORT SW_MAJOR SW_YEAR POSTGRES_PORT POSTGRES_MAJOR LFS_TEST_SIZE_MB ADDIN_LOG_KEEP_DAYS LFS_CONCURRENT_TRANSFERS LFS_PRUNE_DAYS
     PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB PG_MAX_CONNECTIONS PORTAL_LOCK_POLL_SECONDS PORTAL_MAX_PREVIEW_MB
     PORTAL_MAX_SHOP_FILE_MB PORTAL_MAX_CHECKIN_MB PORTAL_TEST_TUNNEL_PORT
-    BACKUP_KEEP_DAYS BACKUP_KEEP_MONTHS BACKUP_LOCK_DAYS BACKUP_CHECK_PERCENT BACKUP_MAX_AGE_HOURS GITEA_MIN_PASSWORD_LENGTH)
+    BACKUP_KEEP_DAYS BACKUP_KEEP_MONTHS BACKUP_LOCK_DAYS BACKUP_CHECK_PERCENT BACKUP_MAX_AGE_HOURS GITEA_MIN_PASSWORD_LENGTH LFS_MAX_FILE_MB)
 PDM_IP_KEYS=(CT_IP PUBLIC_IP)
 PDM_URL_KEYS=(GITEA_URL PORTAL_URL ADDIN_UPDATE_URL)
 
@@ -235,3 +235,35 @@ pdm_dotnet() {
     [[ -x "$DOTNET_ROOT/dotnet.exe" || -x "$DOTNET_ROOT/dotnet" ]] || pdm_die "No .NET SDK in $DOTNET_ROOT. Run: powershell -File scripts\Install-DotnetSdk.ps1"
     PDM_DOTNET="$DOTNET_ROOT/dotnet"
 }
+
+# Cloudflare's current IP ranges (IPv4 and IPv6), space separated. Public list, no token needed.
+pdm_cloudflare_ips() {
+    local ips
+    ips="$(curl -fsS --retry 3 https://api.cloudflare.com/client/v4/ips | jq -r '.result.ipv4_cidrs[], .result.ipv6_cidrs[]' | tr -d '\r')" ||
+        pdm_die "Could not get Cloudflare's IP ranges"
+    (($(wc -l <<< "$ips") >= 10)) || pdm_die "Cloudflare's IP list looks wrong"
+    printf '%s' "$ips" | tr '\n' ' '
+}
+
+# Cloudflare API with CLOUDFLARE_API_TOKEN. pdm_cf METHOD PATH [JSON body]. Sets CF_BODY, stops on an error.
+pdm_cf() {
+    local method="$1" path="$2" body="${3:-}" hdr args
+    hdr="$(mktemp)"
+    chmod 600 "$hdr"
+    printf 'Authorization: Bearer %s\n' "$(pdm_secret CLOUDFLARE_API_TOKEN)" > "$hdr"
+    args=(-sS -X "$method" -H "@$hdr" -H "Content-Type: application/json")
+    if [[ -n "$body" ]]; then CF_BODY="$(printf '%s' "$body" | curl "${args[@]}" --data-binary @- "https://api.cloudflare.com/client/v4$path")"
+    else CF_BODY="$(curl "${args[@]}" "https://api.cloudflare.com/client/v4$path")"; fi
+    rm -f "$hdr"
+    jq -e '.success == true' <<< "$CF_BODY" >/dev/null ||
+        pdm_die "Cloudflare API $method $path: $(jq -c '.errors' <<< "$CF_BODY" 2>/dev/null | head -c 300)"
+}
+
+# Zone id of CLOUDFLARE_ZONE.
+pdm_cf_zone_id() {
+    pdm_cf GET "/zones?name=$CLOUDFLARE_ZONE"
+    jq -r '.result[0].id // empty' <<< "$CF_BODY" | tr -d '\r'
+}
+
+# Host name from a URL: https://git.example.org/ gives git.example.org
+pdm_host() { local h="${1#*://}"; printf '%s\n' "${h%%/*}"; }

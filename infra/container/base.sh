@@ -92,6 +92,18 @@ done
 systemctl daemon-reload
 
 log "Firewall"
+# With CLOUDFLARE_IPS set, the websites only take connections from Cloudflare. Admin access stays on Tailscale.
+v4="" v6=""
+for r in ${CLOUDFLARE_IPS:-}; do
+    if [[ "$r" == *:* ]]; then v6+="${v6:+, }$r"; else v4+="${v4:+, }$r"; fi
+done
+nl=$'\n        '
+if [[ -n "$v4" ]]; then
+    web_rules="ip saddr { $v4 } tcp dport { 80, 443 } counter accept comment \"Cloudflare\""
+    [[ -z "$v6" ]] || web_rules+="${nl}ip6 saddr { $v6 } tcp dport { 80, 443 } counter accept comment \"Cloudflare\""
+else
+    web_rules="tcp dport { 80, 443 } counter accept${nl}udp dport 443 counter accept"
+fi
 cat > /etc/nftables.conf <<EOF
 #!/usr/sbin/nft -f
 # 6147 PDM server firewall. Written by infra/container/base.sh, do not edit by hand.
@@ -109,8 +121,7 @@ table inet pdm {
         ip protocol icmp accept
         ip6 nexthdr ipv6-icmp accept
         udp sport 67 udp dport 68 accept
-        tcp dport { 80, 443 } counter accept
-        udp dport 443 counter accept
+        $web_rules
         udp dport 41641 accept comment "Tailscale direct"
         counter comment "dropped"
     }

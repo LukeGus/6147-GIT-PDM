@@ -2,6 +2,21 @@
 
 Last updated: 2026-11-29.
 
+## Behind the Cloudflare proxy
+
+- `git.tonkabots.site` and `pdm.tonkabots.site` are proxied by Cloudflare (orange cloud, free plan), set up by `server/cloudflare/run-setup.sh`. Settings: SSL Full (strict), minimum TLS 1.2, Always Use HTTPS off.
+- Firewall: TCP 80 and 443 only from Cloudflare's 22 IP ranges. UDP 443 is closed. Tailscale is unchanged.
+- Caddy: `trusted_proxies` Cloudflare ranges, `client_ip_headers CF-Connecting-IP`, and `header_up X-Forwarded-For {client_ip}` to Gitea and the portal, so both see the real client.
+- fail2ban: the `pdm-gitea` jail bans with the new `pdm-cloudflare` action (Cloudflare IP Access Rules). Its token is in a root-only header file, never on a command line.
+- The server keeps its Let's Encrypt certificates. Renewal goes over plain http through Cloudflare. `server/cloudflare/check.sh` fails if one has less than 20 days left.
+- 95 MB limit per file, because Cloudflare stops uploads over 100 MB: new `LFS_MAX_FILE_MB=95` (add-in refuses bigger files before uploading, new integration test), `PORTAL_MAX_CHECKIN_MB` 300 to 95, `PORTAL_MAX_SHOP_FILE_MB` 200 to 95, `LIBRARY_MAX_FIELD_MB` 250 to 95. The biggest vault file is 44 MB.
+- New config keys: `CLOUDFLARE_ZONE`, `CLOUDFLARE_PROXY`, `LFS_MAX_FILE_MB`. New secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_F2B_TOKEN`.
+- Checked: `server/cloudflare/check.sh` all 12 pass (both sites through Cloudflare, ports 80 and 443 closed to direct connections, Gitea logs the real client IP, a fail2ban ban appears in Cloudflare and the unban removes it, certificates 89 days left). `scripts/test-server.sh` 124 pass through Cloudflare, including the 50 MB LFS upload at 2.6 MB/s. `infra/container/check.sh` passes.
+- Add-in 0.9.25 is published (feed serves it). It refuses files over 95 MB before uploading. Older add-ins still work; they would only get an unclear error for a file over 100 MB.
+- Also passed after the switch: add-in suite 72 (with the new size test), portal suite 120, Playwright 26 passed and 1 skipped (the admin test now expects three word temporary passwords), backup check.
+- Not tested: a real upload over 100 MB through Cloudflare (it is documented to fail with 413), and a real certificate renewal behind Cloudflare (first one is due in about 60 days; the check above watches for it).
+- Windows Defender on Luke's PC flagged Git Bash when a quick manual test fetched the PC's public IP and probed the login page. The check now does that probe from the server instead.
+
 ## Passwords at least 12 characters
 
 - Gitea `[security] MIN_PASSWORD_LENGTH = 12` (config `GITEA_MIN_PASSWORD_LENGTH`). It counts when a password is set or changed, so old passwords keep working until the next change. No leaked password check (Luke's choice).
@@ -35,7 +50,7 @@ Last updated: 2026-11-29.
 - The add-in's offline messages say "Check your internet connection" instead of Tailscale.
 - `Test-CadVault.ps1 -HandsOn` no longer turns Tailscale off to go offline (the server is public now). It points the test clone at an address that never answers, then puts it back. The CAD test project builds. A full run needs SOLIDWORKS closed.
 - `release-addin.ps1` finds Git Bash from both PowerShell and Git Bash.
-- The feed serves 0.9.24. 56 add-in unit tests pass.
+- The feed served 0.9.24. 56 add-in unit tests pass.
 
 ## Moved to a public Vultr server (add-in 0.9.23)
 
@@ -75,7 +90,6 @@ Last updated: 2026-11-29.
   - Unit tests: 56 add-in and 26 web.
 - The server runs API `20261129-145034-b1c2246d72-dirty`, web `20261129-150613-b1c2246d72-dirty`, Gitea 28.4.0, Caddy 2.11.9 and PostgreSQL 17.12. The feed serves add-in 0.9.23.
 - Not done yet:
-  - Cloudflare proxy and Access.
   - Nothing from the move itself. Luke signed in on 0.9.24, his clone moved by itself and a check in from SOLIDWORKS worked.
 
 ## Easier website work (add-in 0.9.22)
@@ -293,11 +307,11 @@ G8 verified add-in 0.8.0 in SOLIDWORKS. Click and drag to insert both passed (dr
 | CPU, RAM, swap | 1 vCPU, 2 GB, 5.4 GB swap |
 | Disks | 55 GB root (`/dev/vda2`). 200 GB volume `/dev/vdb` (ext4, label `pdm-data`) on `/mnt/pdm-data`, bind mounted onto `/var/lib/gitea`, `/var/lib/postgresql`, `/var/lib/pdm-portal` and `/srv/6147-pdm` (fstab, no `nofail`) |
 | Network | Public 64.177.15.186, Tailscale 100.126.255.55 |
-| DNS | `pdm.tonkabots.site` and `git.tonkabots.site`, A records for 64.177.15.186 in Cloudflare, DNS only (gray cloud) |
+| DNS | `pdm.tonkabots.site` and `git.tonkabots.site`, A records for 64.177.15.186 in Cloudflare, proxied (orange cloud) |
 | Time zone | America/Chicago, chrony keeps the clock |
 | Login | Tailscale SSH only: `ssh pdmadmin@100.126.255.55` (sudo without password) or root. OpenSSH is off. If Tailscale is down, use the Vultr console. |
-| Firewall | nftables table `inet pdm` (only this table is replaced, so Tailscale's rules stay). Inbound policy drop. Allows loopback, established, ping, all on `tailscale0`, TCP 80 and 443, UDP 443 (HTTP/3), UDP 41641 (Tailscale direct). ufw was removed. Rules in `/etc/nftables.conf`, written by `base.sh`. |
-| fail2ban | `pdm-gitea` jail (Gitea log in the journal, filter from the Gitea docs). 10 failures in 10 minutes bans the IP for 30 minutes on 80 and 443. Tailscale addresses are never banned. The sshd jail is off. |
+| Firewall | nftables table `inet pdm` (only this table is replaced, so Tailscale's rules stay). Inbound policy drop. Allows loopback, established, ping, all on `tailscale0`, TCP 80 and 443 from Cloudflare's ranges only, UDP 41641 (Tailscale direct). ufw was removed. Rules in `/etc/nftables.conf`, written by `base.sh`. |
+| fail2ban | `pdm-gitea` jail (Gitea log in the journal, filter from the Gitea docs). 10 failures in 10 minutes bans the IP for 30 minutes as a Cloudflare IP Access Rule. Tailscale addresses are never banned. The sshd jail is off. |
 | Updates | unattended-upgrades, daily, Debian security archive only |
 
 ## Git server (G3)
@@ -448,7 +462,6 @@ Vault changes in G7: subsystems were RB and EE (an Admin page test on 2026-11-22
 - To repeat the G12 handoff and offline check, use `addin/Pdm.Tests/Test-CadVault.ps1 -HandsOn` after setting up the test repo and the `second` profile. Add `-WindowsUser PdmRehearsal` to run B under a separate Windows account.
 ## Later
 - [ ] Add the team roster now that the server is public
-- [ ] Cloudflare proxy and maybe Access (see DESIGN section 13)
 - [ ] Rehearse a full rebuild of a new server from the backup
 - [ ] Alerts when a backup fails (now only `server/backup/check.sh`)
 - [ ] Add official 2027 Field and Kit of Parts CAD after kickoff

@@ -74,6 +74,7 @@ $settings = [ordered]@{
     vaultFallback          = Get-PdmConfig VAULT_FALLBACK
     lfsConcurrentTransfers = [int](Get-PdmConfig LFS_CONCURRENT_TRANSFERS)
     lfsPruneDays           = [int](Get-PdmConfig LFS_PRUNE_DAYS)
+    maxFileMb              = [int](Get-PdmConfig LFS_MAX_FILE_MB)
     logDir                 = Get-PdmConfig ADDIN_LOG_DIR
     logKeepDays            = [int](Get-PdmConfig ADDIN_LOG_KEEP_DAYS)
     userEmailDomain        = Get-PdmConfig USER_EMAIL_DOMAIN

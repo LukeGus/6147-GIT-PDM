@@ -91,13 +91,25 @@ All scripts run from your PC in Git Bash, read `config/vultr.env`, and are safe 
    ```
    `--reboot` restarts the server first. Ends with "All checks passed".
 
-Log in: `ssh pdmadmin@100.126.255.55` (Tailscale). If Tailscale is down, use the console in the Vultr dashboard. To lift a fail2ban ban: `sudo fail2ban-client unban <ip>`.
+Log in: `ssh pdmadmin@100.126.255.55` (Tailscale). If Tailscale is down, use the console in the Vultr dashboard. To lift a fail2ban ban: `sudo fail2ban-client set pdm-gitea unbanip <ip>` (this also removes it from Cloudflare).
 
-Firewall: the server's own nftables table `inet pdm` lets in TCP 80 and 443, UDP 443 (HTTP/3) and UDP 41641 (direct Tailscale path) from anywhere, and everything on `tailscale0`. The Vultr firewall group should match: TCP 80 and 443 in, nothing else needed.
+Firewall: the server's own nftables table `inet pdm` lets in TCP 80 and 443 from Cloudflare's IP ranges only, UDP 41641 (direct Tailscale path) from anywhere, and everything on `tailscale0`. The Vultr firewall group can stay at TCP 80 and 443 in.
 
-DNS: `pdm.tonkabots.site` and `git.tonkabots.site` are A records for 64.177.15.186 in Cloudflare. Caddy renews the certificates by itself.
+DNS: `pdm.tonkabots.site` and `git.tonkabots.site` are A records for 64.177.15.186 in Cloudflare, proxied (orange cloud). Caddy renews the Let's Encrypt certificates by itself over plain http, which Cloudflare passes through. See [Cloudflare](#cloudflare).
 
-fail2ban bans an IP for 30 minutes after 10 failed Gitea sign ins in 10 minutes. A whole school shares one IP, so keep the limits generous.
+fail2ban bans an IP for 30 minutes after 10 failed Gitea sign ins in 10 minutes. A whole school shares one IP, so keep the limits generous. The ban is an IP Access Rule in Cloudflare (notes "fail2ban pdm-gitea"), because a ban on the server would block Cloudflare itself.
+
+### Cloudflare
+
+Both sites go through the Cloudflare proxy (free plan). Cloudflare blocks known attacks and floods before they reach the server, and the server only answers Cloudflare.
+- Turn on or off: set `CLOUDFLARE_PROXY=true` or `false` in `config/vultr.env`, then `bash server/cloudflare/run-setup.sh`. It changes things in a safe order so nobody is cut off. It waits 5 minutes for DNS caches.
+- Check: `bash server/cloudflare/check.sh`. It checks both sites go through Cloudflare, the server does not answer directly, Gitea logs real client IPs, a fail2ban ban reaches Cloudflare, and the server's certificate has at least 20 days left. If the certificate check fails, Let's Encrypt renewal behind Cloudflare has a problem: look at `journalctl -u caddy`.
+- Settings it sets: SSL "Full (strict)", minimum TLS 1.2, "Always Use HTTPS" off (Caddy redirects, and Let's Encrypt needs plain http). Do not turn on Bot Fight Mode. It blocks git and the add-in.
+- Upload limit: Cloudflare stops any single upload over 100 MB. So the add-in refuses files over `LFS_MAX_FILE_MB` (95) with a plain message, and the website check in, shop files and field parts are limited to 95 MB.
+- Real client IPs: Caddy takes the IP from `CF-Connecting-IP`, only from Cloudflare's ranges, and passes it on as `X-Forwarded-For`. Cloudflare's ranges are read fresh each time `server/gitea/run-setup.sh` or `infra/container/run-base.sh` runs.
+- Tokens (user API tokens in the Cloudflare dashboard, User settings, API credentials, API tokens):
+  - `CLOUDFLARE_API_TOKEN` (`6147 PDM setup`), only on the admin PC: a Zone policy for tonkabots.site with DNS Edit and Zone Settings Edit. Make it from the "Edit zone DNS" template, then edit the policy, pick the zone and add Zone Settings Edit.
+  - `CLOUDFLARE_F2B_TOKEN` (`6147 PDM fail2ban`), on the server in `/etc/fail2ban/pdm-cloudflare.hdr`: a Zone policy for tonkabots.site with only Firewall Services Edit.
 
 ### Move to a new server
 

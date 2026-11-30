@@ -25,7 +25,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 |---|---|---|
 | Config | `config/vultr.env` holds every value: IPs, data disk, versions, ports, URLs. All scripts read it through `scripts/lib.sh` or `scripts/Lib.psm1`. | Moving to another server only needs a new config file and `scripts/migrate-server.sh`. |
 | Secrets | `C:\Users\Luke\.6147-pdm\secrets.env` on the admin PC, read by name. | Passwords never go in the repo. |
-| Server | Vultr VPS `6147-pdm`: Debian 13, 1 vCPU, 2 GB RAM, 55 GB root disk, plus a 200 GB volume that holds all live data (bind mounted onto the Gitea, PostgreSQL, portal and feed folders). Public IP 64.177.15.186. The firewall opens only TCP 80 and 443 (and UDP 443) to the internet. Admin SSH is Tailscale SSH only, OpenSSH is off. fail2ban watches Gitea sign ins. Unattended security updates. Nightly encrypted backups to Cloudflare R2. | Moved off hera on 2026-11-29 so the team can reach it from anywhere. One small box is easy to rebuild from scripts. Data on the volume can move to a new VPS. |
+| Server | Vultr VPS `6147-pdm`: Debian 13, 1 vCPU, 2 GB RAM, 55 GB root disk, plus a 200 GB volume that holds all live data (bind mounted onto the Gitea, PostgreSQL, portal and feed folders). Public IP 64.177.15.186. Both sites go through the Cloudflare proxy, and the firewall takes TCP 80 and 443 from Cloudflare only. Admin SSH is Tailscale SSH only, OpenSSH is off. fail2ban watches Gitea sign ins and bans at Cloudflare. Unattended security updates. Nightly encrypted backups to Cloudflare R2. | Moved off hera on 2026-11-29 so the team can reach it from anywhere. One small box is easy to rebuild from scripts. Data on the volume can move to a new VPS. |
 | Gitea | Pinned version (`GITEA_VERSION`). Org `frc6147`, repo `vault`, teams Team and Admins. LFS and LFS locks on. No open registration, no anonymous access. `main` is protected: no force push, no deletion. | Free, light, has LFS locks, an OAuth2 provider and a good API. |
 | PostgreSQL | Debian package, local only. Databases `gitea` and `portal`, each with its own user. | One database server for both, already in Debian. |
 | Pre-receive hook | Installed into the vault repo by script. Refuses pushes that change files locked by someone else or anything in `Archive`. Reads locks with the read only `pdm-bot` account and asks the portal about files in the older revise state. | The LFS lock spec leaves enforcement to the server. The hook makes locks mandatory even for plain Git. |
@@ -38,7 +38,7 @@ Why: Git LFS has file locking built in, which is the same idea as PDM check out,
 Logins: local Gitea accounts made by a script. The portal and add-in sign in through Gitea OAuth2 (PKCE), so each person has one password.
 Why: no outside identity provider, nothing to pay for, works offline from the internet.
 
-Access now: the portal and Gitea are on the internet at https://pdm.tonkabots.site/ and https://git.tonkabots.site/, behind a Gitea sign in (no sign up, no anonymous pages). Cloudflare (proxy and maybe Access) goes in front later. Admin SSH is Tailscale only.
+Access now: the portal and Gitea are on the internet at https://pdm.tonkabots.site/ and https://git.tonkabots.site/, behind the Cloudflare proxy and a Gitea sign in (no sign up, no anonymous pages, passwords at least 12 characters). No Cloudflare Access: it cannot do git and the add-in, and every student would sign in twice. Admin SSH is Tailscale only.
 
 ## 3. Vault layout
 
@@ -239,6 +239,6 @@ Why git plumbing and not the Gitea file API: the hook needs push options (`pdm-c
 
 ## 13. Later (not in G0 to G14)
 
-1. Cloudflare in front of the server. Turning on the proxy limits uploads to 100 MB per request on the free plan, so big LFS files and the website check in need a plan. Cloudflare Access cannot do a browser login for Git and the add-in, so those need a bypass rule or service tokens.
+1. Cloudflare proxy: done. Files are limited to 95 MB because Cloudflare stops uploads over 100 MB. No Cloudflare Access (Luke's choice).
 2. Backups: done (nightly to Cloudflare R2, see section 9).
 3. Season rollover: a script starts the next season folder (Field, Robot, Offseason) and its number counters. Old seasons stay where they are.

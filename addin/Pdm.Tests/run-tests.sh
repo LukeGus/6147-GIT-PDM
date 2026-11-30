@@ -9,7 +9,7 @@ source "$PDM_ROOT/scripts/gitea-api.sh"
 [[ "${1:-}" == --unit ]] || pdm_with_test_accounts "$@"
 pdm_load_config
 pdm_require GITEA_URL PORTAL_URL GITEA_ORG VAULT_BRANCH GITEA_TEST_USER_A GITEA_TEST_USER_B GITEA_ADMIN_USER \
-    ADDIN_TEST_REPO GITEA_BOT_USER PORTAL_TEST_TEAM PORTAL_TEST_ADMINS USER_EMAIL_DOMAIN TEAM_NUMBER ARCHIVE_DIR
+    ADDIN_TEST_REPO GITEA_BOT_USER PORTAL_TEST_TEAM PORTAL_TEST_ADMINS USER_EMAIL_DOMAIN TEAM_NUMBER ARCHIVE_DIR LFS_MAX_FILE_MB
 
 addin="$PDM_ROOT/addin"
 echo "== Build (pdm.exe and tests, staged in addin/out/test)"
@@ -95,8 +95,9 @@ PDM_TEST_TOKEN_B="$(user_token "$B" "$(pdm_secret GITEA_TEST_B_PASSWORD)")"
 mkdir -p "$work/data"
 jq -n --arg g "$GITEA_URL" --arg p "$PORTAL_URL" --arg o "$GITEA_ORG" --arg r "$REPO" --arg b "$VAULT_BRANCH" \
     --arg log "$(cygpath -w "$work/logs")" --arg d "$USER_EMAIL_DOMAIN" --argjson t "$TEAM_NUMBER" --arg a "$ARCHIVE_DIR" \
+    --argjson m "$LFS_MAX_FILE_MB" \
     '{giteaUrl: $g, portalUrl: $p, org: $o, repo: $r, branch: $b, vaultPath: "C:\\no-vault-in-tests", vaultFallback: "%TEMP%\\pdm-no-vault",
-      lfsConcurrentTransfers: 8, lfsPruneDays: 7, logDir: $log, logKeepDays: 2, userEmailDomain: $d, teamNumber: $t, archiveDir: $a}' \
+      lfsConcurrentTransfers: 8, lfsPruneDays: 7, logDir: $log, logKeepDays: 2, userEmailDomain: $d, teamNumber: $t, archiveDir: $a, maxFileMb: $m}' \
     > "$work/pdm.settings.json"
 
 export PDM_SETTINGS PDM_EXE PDM_TOOLS_DIR PDM_DATA_DIR PDM_TEST_WORK PDM_TEST_USER_A="$A" PDM_TEST_USER_B="$B"

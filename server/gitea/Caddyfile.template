@@ -8,6 +8,7 @@
 			read_header 1m
 			idle 5m
 		}
+		{{CADDY_PROXY_LINES}}
 	}
 }
 
@@ -25,6 +26,8 @@
 	import common_headers
 	reverse_proxy 127.0.0.1:{{GITEA_INTERNAL_PORT}} {
 		flush_interval -1
+		# One clean client IP for Gitea, the portal and fail2ban.
+		header_up X-Forwarded-For {client_ip}
 	}
 }
 
@@ -43,6 +46,7 @@
 		# No buffering, so live events (Server-Sent Events) arrive at once.
 		reverse_proxy 127.0.0.1:{{PORTAL_INTERNAL_PORT}} {
 			flush_interval -1
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 	handle_path /updates/* {

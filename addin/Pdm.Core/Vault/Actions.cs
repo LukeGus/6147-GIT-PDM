@@ -296,6 +296,17 @@ namespace Frc6147.Pdm.Core.Vault
 
         // ---------------- Check in ----------------
 
+        // The server cannot take files over Settings.MaxFileMb. Says so before anything is sent.
+        public string TooBig(string vaultPath)
+        {
+            if (Settings.MaxFileMb <= 0) return null;
+            var f = new FileInfo(Full(vaultPath));
+            if (!f.Exists || f.Length <= Settings.MaxFileMb * 1024L * 1024L) return null;
+            var mb = Math.Ceiling(f.Length / 1024.0 / 1024.0);
+            return VaultPaths.FileName(vaultPath) + " is " + mb + " MB. The server takes files up to " + Settings.MaxFileMb +
+                " MB. Make it smaller, for example by splitting it into a few parts, then try again.";
+        }
+
         public async Task<ActionResult> CheckInAsync(CheckInRequest req, IProgress<OpProgress> progress, CancellationToken ct)
         {
             try { return await CheckInCoreAsync(req, progress, ct).ConfigureAwait(false); }
@@ -363,6 +374,8 @@ namespace Frc6147.Pdm.Core.Vault
                 var s = st.Get(p);
                 if (s == null) { res.Problems.Add(VaultPaths.FileName(p) + " is not in the vault."); continue; }
                 if (s.NotOnThisPc) { res.Problems.Add(s.Name + " is not on this PC yet. Choose Get latest first."); continue; }
+                var tooBig = TooBig(p);
+                if (tooBig != null) { res.Problems.Add(tooBig); continue; }
                 if (s.New || !s.Lockable) continue;
                 if (s.Lock == null || !s.LockMine)
                     res.Problems.Add(s.Lock != null

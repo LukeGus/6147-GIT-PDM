@@ -47,7 +47,7 @@ test("admins add a person, reset the password, turn them off and on", async ({ p
     await add.getByRole("button", { name: "Add Pat" }).click();
 
     const pw = page.getByRole("dialog", { name: "Account made" });
-    await expect(pw.getByTestId("temp-password")).toHaveText(/^[a-z]+-[a-z]+-\d{2}$/);
+    await expect(pw.getByTestId("temp-password")).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-\d{2}$/);
     await expect(pw.getByRole("button", { name: "Copy password" })).toBeVisible();
     await pw.getByRole("button", { name: "I wrote it down" }).click();
 
@@ -57,7 +57,7 @@ test("admins add a person, reset the password, turn them off and on", async ({ p
 
     await row.getByRole("button", { name: "Reset password" }).click();
     await page.getByRole("button", { name: `Reset ${PERSON}'s password` }).click();
-    await expect(page.getByRole("dialog", { name: "New temporary password" }).getByTestId("temp-password")).toHaveText(/^[a-z]+-[a-z]+-\d{2}$/);
+    await expect(page.getByRole("dialog", { name: "New temporary password" }).getByTestId("temp-password")).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-\d{2}$/);
     await page.getByRole("button", { name: "I wrote it down" }).click();
 
     await row.getByRole("button", { name: "Turn off" }).click();

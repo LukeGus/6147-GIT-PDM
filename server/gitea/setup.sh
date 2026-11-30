@@ -15,7 +15,7 @@ KEYS=(GITEA_URL GITEA_VERSION GITEA_SHA256 GITEA_GPG_FINGERPRINT CADDY_VERSION C
     WEBHOOK_ALLOWED_HOSTS PG_SHARED_BUFFERS_MB PG_EFFECTIVE_CACHE_MB PG_WORK_MEM_MB PG_MAINT_WORK_MEM_MB
     PG_MAX_CONNECTIONS GITEA_DB_PASSWORD PORTAL_DB_PASSWORD GITEA_SECRET_KEY GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET
     GITEA_OAUTH2_JWT_SECRET PORTAL_INTERNAL_PORT PORTAL_MAX_CHECKIN_MB PORTAL_TEST_DB_NAME PORTAL_TEST_DB_USER PORTAL_WEB_DIR
-    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_DIR CADDY_ADMIN_PORT GITEA_HOST PORTAL_HOST GITEA_MIN_PASSWORD_LENGTH)
+    PORTAL_TEST_DB_PASSWORD ADDIN_UPDATE_DIR CADDY_ADMIN_PORT GITEA_HOST PORTAL_HOST GITEA_MIN_PASSWORD_LENGTH CADDY_PROXY_LINES)
 for k in "${KEYS[@]}"; do [[ -n "${!k:-}" ]] || die "$k is not set"; done
 for k in GITEA_DB_PASSWORD PORTAL_DB_PASSWORD PORTAL_TEST_DB_PASSWORD; do
     [[ "${!k}" =~ ^[A-Za-z0-9]+$ ]] || die "$k must be letters and digits only"
@@ -202,13 +202,38 @@ failregex = .*(Failed authentication attempt|invalid credentials|Attempted acces
 ignoreregex =
 journalmatch = _SYSTEMD_UNIT=gitea.service
 EOF
-put_file /etc/fail2ban/jail.d/pdm-gitea.conf 644 root:root <<'EOF' || true
+# Behind Cloudflare a firewall ban would block Cloudflare itself, so bans go to Cloudflare's IP block list.
+# The token sits in a root-only file and never on a command line.
+if [[ -n "${CLOUDFLARE_ZONE_ID:-}" ]]; then
+    [[ -n "${CLOUDFLARE_F2B_TOKEN:-}" ]] || die "CLOUDFLARE_F2B_TOKEN is not set"
+    put_file /etc/fail2ban/pdm-cloudflare.hdr 600 root:root <<< "Authorization: Bearer $CLOUDFLARE_F2B_TOKEN" || true
+    put_file /etc/fail2ban/action.d/pdm-cloudflare.conf 644 root:root <<'EOF' || true
+[Definition]
+actionstart =
+actionstop =
+actioncheck =
+_cf = https://api.cloudflare.com/client/v4/zones/<cfzone>/firewall/access_rules/rules
+actionban = curl -sS -o /dev/null --max-time 20 -X POST -H @/etc/fail2ban/pdm-cloudflare.hdr -H "Content-Type: application/json" --data '{"mode":"block","configuration":{"target":"<cftarget>","value":"<ip>"},"notes":"fail2ban <name>"}' "<_cf>"
+actionunban = id=$(curl -sS --max-time 20 -G -H @/etc/fail2ban/pdm-cloudflare.hdr --data-urlencode "configuration.value=<ip>" "<_cf>" | jq -r '.result[0].id // empty'); [ -z "$id" ] || curl -sS -o /dev/null --max-time 20 -X DELETE -H @/etc/fail2ban/pdm-cloudflare.hdr "<_cf>/$id"
+
+[Init]
+cftarget = ip
+
+[Init?family=inet6]
+cftarget = ip6
+EOF
+    ban_line="action = pdm-cloudflare[cfzone=$CLOUDFLARE_ZONE_ID]"
+else
+    rm -f /etc/fail2ban/pdm-cloudflare.hdr
+    ban_line="banaction = nftables-multiport"
+fi
+put_file /etc/fail2ban/jail.d/pdm-gitea.conf 644 root:root <<EOF || true
 [pdm-gitea]
 enabled = true
 filter = pdm-gitea
 backend = systemd
 port = http,https
-banaction = nftables-multiport
+$ban_line
 maxretry = 10
 findtime = 10m
 bantime = 30m

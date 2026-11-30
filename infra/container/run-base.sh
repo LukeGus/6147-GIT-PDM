@@ -5,9 +5,14 @@ set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 pdm_load_config
 pdm_require CT_IP CT_HOSTNAME CT_ADMIN_USER TIMEZONE ADMIN_INTERFACE DATA_DISK DATA_MOUNT DATA_BIND_DIRS
+cf_ips=""
+if [[ "${CLOUDFLARE_PROXY:-false}" == true ]]; then
+    cf_ips="$(pdm_cloudflare_ips)"
+    pdm_log "Websites take connections from Cloudflare only ($(wc -w <<< "$cf_ips") ranges)"
+fi
 
 envs="$(pdm_quote "TIMEZONE=$TIMEZONE" "CT_HOSTNAME=$CT_HOSTNAME" "CT_ADMIN_USER=$CT_ADMIN_USER" \
-    "ADMIN_INTERFACE=$ADMIN_INTERFACE" "DATA_DISK=$DATA_DISK" "DATA_MOUNT=$DATA_MOUNT" "DATA_BIND_DIRS=$DATA_BIND_DIRS")"
+    "ADMIN_INTERFACE=$ADMIN_INTERFACE" "DATA_DISK=$DATA_DISK" "DATA_MOUNT=$DATA_MOUNT" "DATA_BIND_DIRS=$DATA_BIND_DIRS" "CLOUDFLARE_IPS=$cf_ips")"
 script="$(dirname "$0")/base.sh"
 
 if PDM_CT_USER="$CT_ADMIN_USER" pdm_ssh_ct true 2>/dev/null; then
