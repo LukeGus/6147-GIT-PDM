@@ -193,7 +193,7 @@ What each PDM action runs. `<p>` is a vault path, `<c>` a commit. The add-in run
 
 | PDM action | Git and LFS commands |
 |---|---|
-| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "Library,2027/Robot/Drivetrain"`; `git config lfs.concurrenttransfers 8`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
+| Setup (first time) | `GIT_LFS_SKIP_SMUDGE=1 git clone <GITEA_URL>frc6147/vault.git "C:\6147 Vault"`; `git lfs install --local`; `git config lfs.fetchinclude "Library,2027/Robot/Drivetrain"`; `git config lfs.concurrenttransfers 4`; `git config lfs.transfer.maxretries 20`; `git config lfs.fetchrecentrefsdays 0`; `git config lfs.<GITEA_URL>frc6147/vault.git/info/lfs.locksverify true`; `git config credential.helper "<addin>\pdm.exe credential"`; `git lfs post-checkout 0000000000000000000000000000000000000000 HEAD 1` (makes lockable files read-only, see below); `git lfs pull` |
 | Pick folders | `git config lfs.fetchinclude "<folders>"`; `git lfs pull`. Files outside stay as small pointer files, shown as "not downloaded". |
 | Download one file on demand | `git lfs pull --include "<p>"` |
 | Get latest | `git fetch origin`; `git merge --ff-only origin/main` when nothing is waiting to check in, else `git rebase origin/main`; `git lfs pull` |

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Frc6147.Pdm.Core.Auth;
@@ -278,9 +279,15 @@ namespace Frc6147.Pdm.Core.Vault
             var file = Path.Combine(DataDir, "lfs-progress-" + Guid.NewGuid().ToString("N") + ".txt");
             var opt = new GitOptions();
             opt.Env["GIT_LFS_PROGRESS"] = file;
+            // Command line settings, so clones made before these values changed get them too.
+            var all = new[]
+            {
+                "-c", "lfs.concurrenttransfers=" + Settings.LfsConcurrentTransfers,
+                "-c", "lfs.transfer.maxretries=" + Settings.LfsMaxRetries,
+            }.Concat(args).ToArray();
             using (var watch = new LfsProgressWatcher(file, verb, progress))
             {
-                try { return await Git.RunAsync(Root, args, ct, opt).ConfigureAwait(false); }
+                try { return await Git.RunAsync(Root, all, ct, opt).ConfigureAwait(false); }
                 finally { watch.Stop(); try { File.Delete(file); } catch { } }
             }
         }
@@ -307,11 +314,53 @@ namespace Frc6147.Pdm.Core.Vault
         // A GIT_LFS_PROGRESS line: "download 12/40 1048576/4194304 path"
         public static OpProgress FromLfs(string line, string verb)
         {
+            var t = new LfsTally();
+            t.Add(line);
+            return t.Progress(verb);
+        }
+    }
+
+    // Counts finished files from all GIT_LFS_PROGRESS lines. The "12/40" in a line is the index of the file
+    // being sent, which jumps around with parallel transfers and retries, so it is not used as the count.
+    public sealed class LfsTally
+    {
+        private sealed class Phase
+        {
+            public readonly Dictionary<string, bool> Files = new Dictionary<string, bool>(StringComparer.Ordinal);
+            public int Total;
+            public int Done => Files.Values.Count(d => d);
+        }
+
+        private readonly Dictionary<string, Phase> _phases = new Dictionary<string, Phase>(StringComparer.Ordinal);
+
+        public void Add(string line)
+        {
             var parts = (line ?? "").Split(new[] { ' ' }, 4);
-            if (parts.Length < 2) return null;
+            if (parts.Length < 3) return;
             var nm = parts[1].Split('/');
-            if (nm.Length != 2 || !int.TryParse(nm[0], out var done) || !int.TryParse(nm[1], out var total)) return null;
-            return new OpProgress(verb + " " + done + " of " + total + (total == 1 ? " file" : " files"), done, total);
+            var bytes = parts[2].Split('/');
+            if (nm.Length != 2 || !int.TryParse(nm[1], out var total)) return;
+            if (bytes.Length != 2 || !long.TryParse(bytes[0], out var got) || !long.TryParse(bytes[1], out var size)) return;
+            if (!_phases.TryGetValue(parts[0], out var ph)) _phases[parts[0]] = ph = new Phase();
+            ph.Total = Math.Max(ph.Total, total);
+            var name = parts.Length > 3 ? parts[3] : parts[1];
+            ph.Files.TryGetValue(name, out var was);
+            ph.Files[name] = was || got >= size;
+        }
+
+        public OpProgress Progress(string verb)
+        {
+            _phases.TryGetValue("download", out var down);
+            _phases.TryGetValue("checkout", out var check);
+            _phases.TryGetValue("upload", out var up);
+            var ph = up ?? down;
+            var words = verb;
+            if (check != null && (ph == null || ph.Done >= ph.Total)) { ph = check; words = "Updating"; }
+            if (ph == null) ph = _phases.Values.FirstOrDefault();
+            if (ph == null) return null;
+            var done = ph.Done;
+            var total = Math.Max(ph.Total, done);
+            return new OpProgress(words + " " + done + " of " + total + (total == 1 ? " file" : " files"), done, total);
         }
     }
 
@@ -321,6 +370,9 @@ namespace Frc6147.Pdm.Core.Vault
         private readonly string _file;
         private readonly string _verb;
         private readonly IProgress<OpProgress> _progress;
+        private readonly LfsTally _tally = new LfsTally();
+        private readonly object _gate = new object();
+        private long _read;
         private string _last;
 
         public LfsProgressWatcher(string file, string verb, IProgress<OpProgress> progress)
@@ -331,30 +383,41 @@ namespace Frc6147.Pdm.Core.Vault
             if (progress != null) _timer = new Timer(_ => Tick(), null, 300, 300);
         }
 
-        private void Tick()
+        private void Tick(bool wait = false)
         {
+            if (wait) Monitor.Enter(_gate);
+            else if (!Monitor.TryEnter(_gate)) return;
             try
             {
                 if (!File.Exists(_file)) return;
-                string last = null;
+                byte[] bytes;
                 using (var fs = new FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var r = new StreamReader(fs))
                 {
-                    string line;
-                    while ((line = r.ReadLine()) != null) if (line.Length > 0) last = line;
+                    if (fs.Length <= _read) return;
+                    fs.Seek(_read, SeekOrigin.Begin);
+                    bytes = new byte[fs.Length - _read];
+                    var n = 0;
+                    while (n < bytes.Length) { var k = fs.Read(bytes, n, bytes.Length - n); if (k <= 0) break; n += k; }
+                    if (n < bytes.Length) Array.Resize(ref bytes, n);
                 }
-                if (last == null || last == _last) return;
-                _last = last;
-                var p = ProgressWords.FromLfs(last, _verb);
-                if (p != null) _progress.Report(p);
+                // Only whole lines. A half written line is read on the next tick.
+                var end = Array.LastIndexOf(bytes, (byte)'\n');
+                if (end < 0) return;
+                _read += end + 1;
+                foreach (var line in Encoding.UTF8.GetString(bytes, 0, end).Split('\n')) _tally.Add(line.TrimEnd('\r'));
+                var p = _tally.Progress(_verb);
+                if (p == null || p.Text == _last) return;
+                _last = p.Text;
+                _progress.Report(p);
             }
             catch (IOException) { }
+            finally { Monitor.Exit(_gate); }
         }
 
         public void Stop()
         {
             _timer?.Dispose();
-            if (_progress != null) Tick();
+            if (_progress != null) Tick(true);
         }
 
         public void Dispose() => Stop();

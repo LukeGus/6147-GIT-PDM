@@ -1,6 +1,14 @@
 # State
 
-Last updated: 2026-11-30.
+Last updated: 2026-12-03.
+
+## Steadier vault downloads, add-in 0.9.31
+
+- Found on the server: big files (20 to 75 MB) sent through Cloudflare were cut off partway, then git-lfs tried again. With 8 files at once on slow Wi-Fi this kept happening.
+- The download counter used the file number from each git-lfs progress line. That number jumps around when files download at the same time or try again, and can go past the total (the "70 of 60" bug). It now counts files that finished, so it only goes up.
+- Downloads now use 4 files at once (`LFS_CONCURRENT_TRANSFERS`) and try each file up to 20 times (`LFS_MAX_RETRIES`, `lfs.transfer.maxretries`). Both are passed on the git command line too, so old clones get them without setup again.
+- Not fixed yet: one laptop showed online but setup said it could not reach the server. The server never got a git request from it, only website requests, so something on that PC or network blocks git to git.tonkabots.site. Needs that PC's add-in log.
+- Checked: add-in unit 73 passed (new `LfsTallyCountsFinishedFilesOnly`), full add-in suite 88 passed against the live server.
 
 ## Browse home and folder tree, add-in 0.9.30
 
@@ -430,7 +438,7 @@ Screenshots (`docs/screenshots/g6`): [home dark](screenshots/g6/home-dark.png), 
 | On Luke's PC | Portal installer uses `%LOCALAPPDATA%\6147 PDM\app`. The earlier HKLM key made by `Register-Machine.ps1` also works with this installer. Vault at `C:\6147 Vault`. |
 | Second person | pdm.exe profile `second` signed in as `pdm-e2e`, clone at `%USERPROFILE%\6147 Vault Second` |
 | Bundled tools | MinGit 2.56.1 (64-bit) and git-lfs 3.8.1 (windows-amd64), SHA256 in config. The PC's own Git and Git config are never used |
-| Clone settings | `lfs.fetchinclude` from the folder picker, `lfs.concurrenttransfers` 8, fetchrecent 0 days, `lfs.pruneoffsetdays` 0, `locksverify` on, `core.longpaths`, `core.autocrlf false`, credential helper `pdm.exe --profile <name> credential`, read-only fix after the clone |
+| Clone settings | `lfs.fetchinclude` from the folder picker, `lfs.concurrenttransfers` 4 (`LFS_CONCURRENT_TRANSFERS`), `lfs.transfer.maxretries` 20 (`LFS_MAX_RETRIES`), fetchrecent 0 days, `lfs.pruneoffsetdays` 0, `locksverify` on, `core.longpaths`, `core.autocrlf false`, credential helper `pdm.exe --profile <name> credential`, read-only fix after the clone |
 | Sign in | Gitea OAuth2 public client, loopback on a free port, PKCE. Access token 1 hour (renewed by itself), refresh token 730 hours (Gitea default), stored in Windows Credential Manager |
 | Status | git status, server changes since the last Get latest, LFS locks (cached for offline), portal released and revising states, live events from `/api/events` (refresh within about 1.5 s of a lock or push) |
 | Previews | PNG and GLB made at check in (a file not open is shown for a moment, isometric), uploaded by the file's LFS oid read from Git, retried for a day |

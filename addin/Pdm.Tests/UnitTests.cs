@@ -542,9 +542,29 @@ namespace Frc6147.Pdm.Tests
         {
             Assert.Equal("Getting the file list, 45%", Core.Vault.ProgressWords.FromGit("Receiving objects:  45% (123/273)"));
             var p = Core.Vault.ProgressWords.FromLfs("download 12/40 1048576/4194304 a/b.SLDPRT", "Downloading");
-            Assert.Equal("Downloading 12 of 40 files", p.Text);
-            Assert.Equal(12, p.Done);
+            Assert.Equal("Downloading 0 of 40 files", p.Text);
+            Assert.Equal(0, p.Done);
             Assert.Equal("Downloading 1 of 1 file", Core.Vault.ProgressWords.FromLfs("download 1/1 1/1 x", "Downloading").Text);
+        }
+
+        [Fact]
+        public void LfsTallyCountsFinishedFilesOnly()
+        {
+            // Parallel transfers and retries make the index in each line jump around, even past the total.
+            var t = new Core.Vault.LfsTally();
+            t.Add("download 10/60 100/100 a b.SLDPRT");
+            t.Add("download 7/60 50/200 c.SLDPRT");
+            t.Add("download 8/60 10/10 d.SLDPRT");
+            t.Add("download 1/60 0/300 e.SLDASM");
+            Assert.Equal("Downloading 2 of 60 files", t.Progress("Downloading").Text);
+            t.Add("download 70/60 0/200 c.SLDPRT");
+            t.Add("download 68/60 200/200 c.SLDPRT");
+            t.Add("download 3/60 20/300 e.SLDASM");
+            var p = t.Progress("Downloading");
+            Assert.Equal(3, p.Done);
+            Assert.Equal(60, p.Total);
+            t.Add("checkout 1/2 100/100 a b.SLDPRT");
+            Assert.Equal("Downloading 3 of 60 files", t.Progress("Downloading").Text);
         }
 
         [Fact]

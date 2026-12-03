@@ -125,6 +125,7 @@ namespace Frc6147.Pdm.Core.Vault
             async Task Set(string key, string value) => await v.GCheck(ct, "config", "--local", key, value).ConfigureAwait(false);
             await v.GCheck(ct, "lfs", "install", "--local", "--force").ConfigureAwait(false);
             await Set("lfs.concurrenttransfers", s.LfsConcurrentTransfers.ToString()).ConfigureAwait(false);
+            await Set("lfs.transfer.maxretries", s.LfsMaxRetries.ToString()).ConfigureAwait(false);
             await Set("lfs.fetchrecentrefsdays", "0").ConfigureAwait(false);
             await Set("lfs.fetchrecentcommitsdays", "0").ConfigureAwait(false);
             await Set("lfs.fetchrecentalways", "false").ConfigureAwait(false);
