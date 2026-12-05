@@ -118,7 +118,7 @@ pdm_expand_path() {
     local p="$1" home="${USERPROFILE:-$HOME}"
     p="${p//%USERPROFILE%/$home}"
     [[ "$p" == "~"* ]] && p="$HOME${p:1}"
-    if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")"; fi
+    if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")"; else p="${p//\\//}"; fi
     printf '%s\n' "$p"
 }
 
