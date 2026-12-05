@@ -361,7 +361,7 @@ G8 verified add-in 0.8.0 in SOLIDWORKS. Click and drag to insert both passed (dr
 - `portal/api.Tests`: 37 unit tests and 10 integration tests against the real Gitea and a `portal_test` database. All pass (`bash portal/api.Tests/run-tests.sh`, about 4 minutes).
 - `portal/api/gitea-setup.sh`, `portal/run-deploy.sh`, `portal/reindex.sh`. `server/gitea/admin-setup.sh` now runs `gitea-setup.sh`.
 - `scripts/test-server.sh` now also checks the portal: health, OpenAPI, sign in like a browser and like the add-in, a live check-in indexed through the webhook, a release, and the hook refusing a change to the released part. All checks pass.
-- `scripts/lib.sh` has `pdm_dotnet` (finds the per user .NET SDK).
+- `scripts/lib.sh` has `pdm_dotnet` (finds the per user .NET SDK on Windows, or `~/.dotnet` or a system install on Linux).
 - `docs/UI.md` (G6): the style guide for the portal and the add-in. Tokens (colors with checked contrast, 4px spacing, one radius, 5 type sizes), Lucide icons, the status table (same icon, color and words in portal and add-in), components, words, keyboard.
 - Portal web app (G6) in `portal/web`, live at http://10.10.10.11/. See "Portal web app" below and `portal/web/README.md`.
 - Portal API G6 additions: folders, newest releases, shop with made marks, download any version, admin (people, settings, storage, add-in versions). Migration `ShopMarksAndClients` (tables `shop_marks`, `clients_seen`). Turned off accounts lose access. New unit and integration tests: `run-tests.sh` gives 65 of 65 passing.

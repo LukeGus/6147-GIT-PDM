@@ -227,13 +227,20 @@ pdm_write_env() {
     for key in "$@"; do printf '%s=%q\n' "$key" "${!key}" >> "$file"; done
 }
 
-# Finds the per user .NET SDK from scripts/Install-DotnetSdk.ps1. Sets PDM_DOTNET and DOTNET_ROOT.
+# Finds the .NET SDK: the per user one from scripts/Install-DotnetSdk.ps1 on Windows, else $DOTNET_ROOT, ~/.dotnet
+# or a system install on Linux. Sets PDM_DOTNET and DOTNET_ROOT.
 pdm_dotnet() {
-    local base="${LOCALAPPDATA:-$HOME/AppData/Local}"
+    local base="${LOCALAPPDATA:-$HOME/AppData/Local}" dir
     command -v cygpath >/dev/null 2>&1 && base="$(cygpath -u "$base")"
-    export DOTNET_ROOT="$base/Microsoft/dotnet" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-    [[ -x "$DOTNET_ROOT/dotnet.exe" || -x "$DOTNET_ROOT/dotnet" ]] || pdm_die "No .NET SDK in $DOTNET_ROOT. Run: powershell -File scripts\Install-DotnetSdk.ps1"
-    PDM_DOTNET="$DOTNET_ROOT/dotnet"
+    export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+    for dir in "$base/Microsoft/dotnet" ${DOTNET_ROOT:+"$DOTNET_ROOT"} "$HOME/.dotnet" /usr/share/dotnet /usr/lib/dotnet; do
+        if [[ -x "$dir/dotnet.exe" || -x "$dir/dotnet" ]]; then
+            export DOTNET_ROOT="$dir"
+            PDM_DOTNET="$dir/dotnet"
+            return
+        fi
+    done
+    pdm_die "No .NET SDK found. Windows: powershell -File scripts\Install-DotnetSdk.ps1. Linux: install it to ~/.dotnet"
 }
 
 # Cloudflare's current IP ranges (IPv4 and IPv6), space separated. Public list, no token needed.
